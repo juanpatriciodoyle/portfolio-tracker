@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n/useTranslation';
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import Modal from '../Modal';
 import MilestoneBar, { type WizardStepInfo } from './MilestoneBar';
 
@@ -52,6 +52,9 @@ export default function WizardModal({
   const fields = useRef<HTMLDivElement>(null);
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === steps.length - 1;
+  // Which way the last move went, so the new step comes in from that side.
+  const [move, setMove] = useState({ index: stepIndex, back: false });
+  if (move.index !== stepIndex) setMove({ index: stepIndex, back: stepIndex < move.index });
 
   // Each step opens with its first field ready to type in.
   useEffect(() => {
@@ -77,7 +80,7 @@ export default function WizardModal({
         </header>
 
         <div className="wizard__body" onKeyDown={handleKeyDown}>
-          <div key={steps[stepIndex].id} className="wizard__step" role="group" aria-labelledby={`${id}-heading`}>
+          <div key={steps[stepIndex].id} className="wizard__step" data-direction={move.back ? 'back' : 'forward'} role="group" aria-labelledby={`${id}-heading`}>
             <h2 className="wizard__heading" id={`${id}-heading`}>
               {heading}
             </h2>

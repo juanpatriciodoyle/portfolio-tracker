@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react';
 import { intlLocale } from '../i18n/locale';
 import { useTranslation } from '../i18n/useTranslation';
 import { useState } from 'react';
@@ -72,25 +73,29 @@ export default function CapitalHorizonCard({ capitalHorizon, onSave }: CapitalHo
         </div>
       )}
 
-      {editing?.kind === 'new' && (
-        <CapitalMilestoneEditor
-          initial={editing.form}
-          id={crypto.randomUUID()}
-          currency={capitalHorizon.currency}
-          onSave={save}
-          onClose={() => setEditing(null)}
-        />
-      )}
-      {existing && (
-        <CapitalMilestoneEditor
-          initial={formFromMilestone(existing, capitalHorizon.currency)}
-          id={existing.id}
-          currency={capitalHorizon.currency}
-          onSave={save}
-          onDelete={() => onSave(stored.filter(({ id }) => id !== existing.id))}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      <AnimatePresence>
+        {editing?.kind === 'new' && (
+          <CapitalMilestoneEditor
+            key="new"
+            initial={editing.form}
+            id={crypto.randomUUID()}
+            currency={capitalHorizon.currency}
+            onSave={save}
+            onClose={() => setEditing(null)}
+          />
+        )}
+        {existing && (
+          <CapitalMilestoneEditor
+            key={existing.id}
+            initial={formFromMilestone(existing, capitalHorizon.currency)}
+            id={existing.id}
+            currency={capitalHorizon.currency}
+            onSave={save}
+            onDelete={() => onSave(stored.filter(({ id }) => id !== existing.id))}
+            onClose={() => setEditing(null)}
+          />
+        )}
+      </AnimatePresence>
     </section>
   );
 }

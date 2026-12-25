@@ -587,65 +587,11 @@ select:disabled {
    CUSTOM REPORTING MODAL
    ========================================================================= */
 
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background-color: var(--bg-modal-overlay);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 16px;
-}
-
-.modal-content.custom-period-modal {
-  background-color: var(--bg-card-subtle);
-  border: 1px solid var(--border-subtle-color);
-  border-radius: 16px;
-  width: 100%;
-  max-width: 440px;
-  padding: 20px 24px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
-}
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 18px;
-}
-
-.modal-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.modal-close-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.modal-close-btn:hover {
-  color: var(--text-primary);
-  background-color: var(--border-subtle-color);
-}
-
 .form-row-dates {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
-  margin-bottom: 12px;
+  margin: 20px 0 12px;
 }
 
 .form-group {
@@ -685,6 +631,47 @@ select:disabled {
   align-items: center;
   gap: 10px;
   margin-top: 20px;
+}
+
+/* Inflation settings, inside the shared dialog */
+.inflation-dialog { display: flex; flex-direction: column; gap: 20px; }
+.inflation-dialog__header { display: flex; align-items: center; gap: 12px; }
+.inflation-dialog__icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background-color: var(--color-loss-bg);
+  color: var(--color-loss);
+}
+.inflation-dialog__subtitle { margin: 4px 0 0; padding-right: 32px; font-size: 13px; color: var(--text-secondary); }
+.inflation-dialog__source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle-color);
+  border-radius: 10px;
+  background-color: var(--bg-canvas);
+}
+.inflation-dialog__source-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.inflation-dialog__source-note { margin: 0; font-size: var(--text-xs); color: var(--text-secondary); }
+.inflation-dialog__sync,
+.inflation-dialog__save { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.inflation-dialog__sync { flex: none; }
+.inflation-dialog__form { display: flex; flex-direction: column; gap: 16px; }
+.inflation-dialog__form .form-input { width: 100%; min-height: var(--touch-target); }
+.inflation-dialog__form .modal-footer { margin-top: 4px; }
+.inflation-dialog__rate { position: relative; display: flex; align-items: center; }
+.inflation-dialog__rate svg { position: absolute; right: 14px; color: var(--text-secondary); pointer-events: none; }
+.inflation-dialog__rate input { padding-right: 40px; }
+@media (pointer: coarse) {
+  .inflation-dialog__sync,
+  .inflation-dialog__form .modal-footer button { min-height: var(--touch-target); }
 }
 
 .btn-primary-apply {
@@ -981,16 +968,18 @@ select:disabled {
   flex-wrap: wrap;
 }
 
+/* Nothing in the legend may move the donut: a long name is cut short instead of widening its column, and every
+   view's list starts at the same height and never grows past the donut beside it. */
 .dashboard-allocation__content {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 320px minmax(0, 1fr);
   gap: 32px;
-  align-items: center;
+  align-items: start;
 }
 
 @media (max-width: 860px) {
   .dashboard-allocation__content {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
 }
@@ -1010,13 +999,32 @@ select:disabled {
   justify-content: center;
 }
 
-.dashboard-allocation__donut-svg {
+.dashboard-allocation__donut-ring,
+.dashboard-allocation__donut-layer {
   position: absolute;
-  top: 0;
-  left: 0;
+  inset: 0;
   width: 100%;
   height: 100%;
 }
+
+/* One layer per slice, so lifting and dimming are a transform and an opacity on a whole element. The 1.05 is `DONUT_LIFT`. */
+.dashboard-allocation__donut-slice {
+  overflow: visible;
+  transition: transform var(--spring-press), opacity var(--motion-base) var(--ease-out);
+}
+.dashboard-allocation__donut-slice[data-state='lifted'] { transform: scale(1.05); }
+.dashboard-allocation__donut-slice[data-state='dimmed'] { opacity: 0.45; }
+
+.dashboard-allocation__donut-hits { pointer-events: none; }
+.dashboard-allocation__donut-hit { fill: transparent; pointer-events: all; cursor: pointer; }
+
+.dashboard-allocation__center-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: center-swap var(--motion-base) var(--ease-out);
+}
+@keyframes center-swap { from { opacity: 0.2; } }
 
 .dashboard-allocation__center-overlay {
   display: flex;
@@ -1061,7 +1069,7 @@ select:disabled {
 .dashboard-allocation__legend-list {
   display: flex;
   flex-direction: column;
-  max-height: 290px;
+  max-height: 280px;
   overflow-y: auto;
   padding-right: 6px;
 }
@@ -1222,7 +1230,7 @@ select:disabled {
   color: var(--text-secondary);
 }
 .capital-horizon__track {
-  height: 8px;
+  height: 6px;
   border-radius: 999px;
   background-color: var(--bg-badge);
   overflow: hidden;
@@ -1232,7 +1240,6 @@ select:disabled {
   height: 100%;
   background-color: var(--color-portfolio);
   border-radius: 999px;
-  transition: transform 0.3s ease;
 }
 .capital-horizon__fill.is-achieved {
   background-color: var(--color-profit);
@@ -1801,6 +1808,16 @@ input, textarea { caret-color: var(--accent-blue-light); }
 @keyframes hero-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes soft-pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
 @keyframes bar-grow { from { transform: scaleX(0); } }
+
+/* Goal and ratio bars fill one way: slid in from the start of their track, then travelling to any new value (see `barSlide`). */
+.phase-bar__fill,
+.capital-horizon__fill,
+.second-salary-card__fill {
+  transition: transform var(--spring-move);
+  animation: bar-fill var(--motion-enter) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * var(--motion-stagger) + 0.1s);
+}
+@keyframes bar-fill { from { transform: translateX(-100%); } }
 @keyframes ring-open {
   from { clip-path: circle(0% at 50% 50%); opacity: 0; }
   to { clip-path: circle(75% at 50% 50%); opacity: 1; }
@@ -1813,7 +1830,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
   transform: none;
   transition: opacity var(--motion-enter) var(--ease-out), transform var(--motion-enter) var(--ease-out);
 }
-.reveal[data-reveal='shown'] .dashboard-allocation__donut-svg { animation: ring-open 0.8s var(--ease-out) backwards; }
+.reveal[data-reveal='shown'] .dashboard-allocation__donut-ring { animation: ring-open 0.8s var(--ease-out) backwards; }
 .dashboard-allocation__progress-fill {
   transform-origin: left center;
   animation: bar-grow var(--motion-enter) var(--ease-out) backwards;
@@ -1847,7 +1864,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
   .hero__enter { animation: hero-fade 0.25s ease backwards; animation-delay: 0s; }
   .reveal[data-reveal='pending'],
   .reveal[data-reveal='shown'] { opacity: 1; transform: none; transition: none; }
-  .reveal[data-reveal='shown'] .dashboard-allocation__donut-svg,
+  .reveal[data-reveal='shown'] .dashboard-allocation__donut-ring,
   .dashboard-allocation__progress-fill { animation: none; transform: none; }
   .hero__breakdown-inner { transform: none; }
   .hero__breakdown[data-open='true'] .hero__breakdown-inner { transition: opacity 0.2s linear; }
@@ -1855,6 +1872,11 @@ input, textarea { caret-color: var(--accent-blue-light); }
   .roll__strip,
   .dashboard-allocation__legend-item,
   .dashboard-allocation__progress-fill { transition: none; }
+  .dashboard-allocation__donut-slice { transition: none; }
+  .phase-bar__fill,
+  .capital-horizon__fill,
+  .second-salary-card__fill { animation: none; transition: none; }
+  .dashboard-allocation__donut-slice[data-state='lifted'] { transform: none; }
   .dashboard-allocation__legend-item:hover,
   .dashboard-allocation__legend-item.is-active { transform: none; }
   .hero__toggle svg,

@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react';
 import { useState } from 'react';
 import { useTranslation } from './i18n/useTranslation';
 import TransactionForm from './components/TransactionForm';
@@ -307,26 +308,31 @@ function App() {
       </main>
 
       {/* Centered dialog for logging a transaction */}
-      {isLogOpen && (
-        <Modal label={t('header.logTransaction')} onClose={() => setIsLogOpen(false)}>
-          <TransactionForm
-            onSuccess={handleTransactionSuccess}
-            positions={stats.positions}
-            currency={stats.baseCurrency || 'EUR'}
-            cashAvailable={cashHeldIn(stats.cashBalances, stats.baseCurrency || 'EUR')}
-          />
-        </Modal>
-      )}
+      <AnimatePresence>
+        {isLogOpen && (
+          <Modal key="log" label={t('header.logTransaction')} onClose={() => setIsLogOpen(false)}>
+            <TransactionForm
+              onSuccess={handleTransactionSuccess}
+              positions={stats.positions}
+              currency={stats.baseCurrency || 'EUR'}
+              cashAvailable={cashHeldIn(stats.cashBalances, stats.baseCurrency || 'EUR')}
+            />
+          </Modal>
+        )}
+      </AnimatePresence>
 
       {/* Inflation Settings Modal */}
-      {isInflationModalOpen && (
-        <InflationSettingsModal
-          currentCountry={stats.country}
-          currentRate={stats.annualInflationRate || 2.8}
-          onClose={() => setIsInflationModalOpen(false)}
-          onUpdate={applyCountry}
-        />
-      )}
+      <AnimatePresence>
+        {isInflationModalOpen && (
+          <InflationSettingsModal
+            key="inflation"
+            currentCountry={stats.country}
+            currentRate={stats.annualInflationRate || 2.8}
+            onClose={() => setIsInflationModalOpen(false)}
+            onUpdate={applyCountry}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -148,6 +148,16 @@ describe('ProfilePage loading', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it('lets the person sign out without going back to Home first', () => {
+    serve();
+    const { onBack, onSignedOut } = renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    expect(onSignedOut).toHaveBeenCalledTimes(1);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
   it('offers to sign in again when the session has ended', async () => {
     serve({ failures: { '/api/profile': new ApiError(401, 'Access denied', null), '/api/living-phases': new ApiError(401, 'Access denied', null) } });
     const { onSignedOut } = renderPage();

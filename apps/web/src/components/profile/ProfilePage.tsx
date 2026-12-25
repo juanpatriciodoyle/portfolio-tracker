@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react';
 import LanguageSelector from '../../i18n/LanguageSelector';
 import { useTranslation } from '../../i18n/useTranslation';
 import { ArrowLeft, Plus } from 'lucide-react';
@@ -38,6 +39,7 @@ import { panelId, profileTabsFor, readProfileTab, storeProfileTab, tabId, type P
 import { useUsageAnalytics } from '../../hooks/useUsageAnalytics';
 import { intlLocale } from '../../i18n/locale';
 import UsageAnalytics from './UsageAnalytics';
+import SignOutButton from '../SignOutButton';
 import SkipLink, { MAIN_CONTENT_ID } from '../SkipLink';
 import './profile.css';
 
@@ -252,6 +254,13 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
         </button>
         <h1 className="profile-page__title">{t('profile.title')}</h1>
         <LanguageSelector />
+        {/* Leaving from here lands on Home at the next sign-in, as leaving from Home does. */}
+        <SignOutButton
+          onSignOut={() => {
+            onBack();
+            onSignedOut();
+          }}
+        />
       </header>
 
       <main className="profile-page__main" id={MAIN_CONTENT_ID} tabIndex={-1}>
@@ -410,46 +419,54 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
         </div>
       </main>
 
-      {phaseWizardOpen && (
-        <PhaseWizard
-          key={editingPhase?.id ?? 'new'}
-          phase={editingPhase}
-          phases={phases}
-          hasCurrentPhase={hasCurrentPhase}
-          defaultCurrency={latestCurrency(phases)}
-          today={today}
-          onClose={() => setEditor(null)}
-          onSubmit={submitPhase}
-        />
-      )}
+      <AnimatePresence>
+        {phaseWizardOpen && (
+          <PhaseWizard
+            key={editingPhase?.id ?? 'new'}
+            phase={editingPhase}
+            phases={phases}
+            hasCurrentPhase={hasCurrentPhase}
+            defaultCurrency={latestCurrency(phases)}
+            today={today}
+            onClose={() => setEditor(null)}
+            onSubmit={submitPhase}
+          />
+        )}
+      </AnimatePresence>
 
-      {editor?.mode === 'onboarding' && profileApi.profile && (
-        <OnboardingWizard
-          profile={profileApi.profile}
-          accountName={accountName ?? null}
-          defaultCurrency={latestCurrency(phases)}
-          today={today}
-          onSaveProfile={profileApi.save}
-          onCreatePhase={createFirstPhase}
-          onClose={closeOnboarding}
-          onFinished={() => {
-            closeOnboarding();
-            setFirstHomeSaved(true);
-            announce(t('profile.announce.saved'));
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {editor?.mode === 'onboarding' && profileApi.profile && (
+          <OnboardingWizard
+            key="onboarding"
+            profile={profileApi.profile}
+            accountName={accountName ?? null}
+            defaultCurrency={latestCurrency(phases)}
+            today={today}
+            onSaveProfile={profileApi.save}
+            onCreatePhase={createFirstPhase}
+            onClose={closeOnboarding}
+            onFinished={() => {
+              closeOnboarding();
+              setFirstHomeSaved(true);
+              announce(t('profile.announce.saved'));
+            }}
+          />
+        )}
+      </AnimatePresence>
 
-      {expenseOpen && expensePhase && (
-        <ExpenseWizard
-          phases={phases}
-          context={expenseContext}
-          openedFromPhaseId={expensePhase.id}
-          onSubmitReceipt={addBill}
-          onSubmitRate={addRate}
-          onClose={() => setExpenseOpen(false)}
-        />
-      )}
+      <AnimatePresence>
+        {expenseOpen && expensePhase && (
+          <ExpenseWizard
+            key="expense"
+            phases={phases}
+            context={expenseContext}
+            openedFromPhaseId={expensePhase.id}
+            onSubmitReceipt={addBill}
+            onSubmitRate={addRate}
+            onClose={() => setExpenseOpen(false)}
+          />
+        )}
+      </AnimatePresence>
 
       {toast && (
         <p className="profile-toast" role="status">

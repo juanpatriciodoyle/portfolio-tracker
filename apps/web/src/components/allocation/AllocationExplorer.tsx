@@ -6,6 +6,7 @@ import { dataLabel, type DataKind } from '../../i18n/dataLabels';
 import { useTranslation } from '../../i18n/useTranslation';
 import { formatFixed } from '../../lib/money';
 import { barScale } from '../../lib/scale';
+import { DONUT_CENTRE, DONUT_HIT_RADIUS, DONUT_SIZE, sliceAngles, slicePath } from '../../lib/donut';
 import { type PositionItem } from '../HoldingsTable';
 import { COLOR_PALETTE } from './palette';
 
@@ -31,6 +32,7 @@ type TabType = 'sectors' | 'regions' | 'assetClasses' | 'holdings';
 
 /** The row that stands for uninvested money among the holdings. */
 const CASH_NAME = 'Cash';
+const DONUT_VIEW_BOX = `0 0 ${DONUT_SIZE} ${DONUT_SIZE}`;
 
 /** The four views of what is owned (sectors, regions, asset classes, holdings) as a donut and a legend. */
 export const AllocationExplorer: React.FC<AllocationExplorerProps> = ({
@@ -76,53 +78,16 @@ export const AllocationExplorer: React.FC<AllocationExplorerProps> = ({
     }));
   }, [activeTab, breakdowns, positions, cashBalance, netWorth]);
 
-  // Donut Arc Geometry Helper
+  // The shapes never change on hover: a slice is lifted by scaling its layer, which the compositor can do smoothly.
   const donutArcs = useMemo(() => {
-    const total = activeItems.reduce((acc, it) => acc + it.amount, 0);
-    if (total <= 0) return [];
-
-    let currentAngle = -Math.PI / 2; // Start from 12 o'clock
-    const cx = 140;
-    const cy = 140;
-
-    return activeItems.map((item, idx) => {
-      const sliceAngle = (item.amount / total) * (Math.PI * 2);
-      const startAngle = currentAngle;
-      const endAngle = currentAngle + sliceAngle;
-      currentAngle = endAngle;
-
-      const isHovered = hoveredIndex === idx;
-      const outerRadius = isHovered ? 124 : 118;
-      const innerRadius = isHovered ? 82 : 86;
-
-      // Handle full circle
-      if (sliceAngle >= Math.PI * 2 - 0.001) {
-        return {
-          ...item,
-          path: `M ${cx} ${cy - outerRadius} A ${outerRadius} ${outerRadius} 0 1 1 ${cx - 0.01} ${cy - outerRadius} M ${cx} ${cy - innerRadius} A ${innerRadius} ${innerRadius} 0 1 0 ${cx - 0.01} ${cy - innerRadius} Z`,
-        };
-      }
-
-      const x1 = cx + outerRadius * Math.cos(startAngle);
-      const y1 = cy + outerRadius * Math.sin(startAngle);
-      const x2 = cx + outerRadius * Math.cos(endAngle);
-      const y2 = cy + outerRadius * Math.sin(endAngle);
-
-      const x3 = cx + innerRadius * Math.cos(endAngle);
-      const y3 = cy + innerRadius * Math.sin(endAngle);
-      const x4 = cx + innerRadius * Math.cos(startAngle);
-      const y4 = cy + innerRadius * Math.sin(startAngle);
-
-      const largeArc = sliceAngle > Math.PI ? 1 : 0;
-
-      const path = `M ${x1} ${y1} A ${outerRadius} ${outerRadius} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${x4} ${y4} Z`;
-
-      return {
-        ...item,
-        path,
-      };
-    });
-  }, [activeItems, hoveredIndex]);
+    const angles = sliceAngles(activeItems.map((item) => item.amount));
+    return angles.map((angle, idx) => ({
+      name: activeItems[idx].name,
+      color: activeItems[idx].color,
+      path: slicePath(angle),
+      hitPath: slicePath(angle, DONUT_HIT_RADIUS),
+    }));
+  }, [activeItems]);
 
   const tabLabels: Record<TabType, string> = {
     sectors: t('allocation.sectors'),
@@ -166,42 +131,57 @@ export const AllocationExplorer: React.FC<AllocationExplorerProps> = ({
         {/* Left Column: Donut Chart with Center Text */}
         <div className="dashboard-allocation__chart-col">
           <div className="dashboard-allocation__donut-wrap">
-            <svg width="280" height="280" viewBox="0 0 280 280" className="dashboard-allocation__donut-svg">
+            <div className="dashboard-allocation__donut-ring">
               {donutArcs.length === 0 ? (
-                <circle cx="140" cy="140" r="100" fill="none" stroke="var(--border-divider-color)" strokeWidth="32" />
+                <svg viewBox={DONUT_VIEW_BOX} className="dashboard-allocation__donut-layer">
+                  <circle cx={DONUT_CENTRE} cy={DONUT_CENTRE} r="100" fill="none" stroke="var(--border-divider-color)" strokeWidth="32" />
+                </svg>
               ) : (
-                donutArcs.map((arc, i) => (
-                  <path
-                    key={arc.name}
-                    d={arc.path}
-                    fill={arc.color}
-                    className="dashboard-allocation__donut-slice"
-                    style={{
-                      cursor: 'pointer',
-                      opacity: hoveredIndex === null || hoveredIndex === i ? 1 : 0.45,
-                    }}
-                    onMouseEnter={() => setHoveredIndex(i)}
-                    onMouseLeave={() => setHoveredIndex(null)}
-                  />
-                ))
+                <>
+                  {donutArcs.map((arc, i) => (
+                    <svg
+                      key={arc.name}
+                      viewBox={DONUT_VIEW_BOX}
+                      className="dashboard-allocation__donut-layer dashboard-allocation__donut-slice"
+                      data-state={hoveredIndex === null ? 'rest' : hoveredIndex === i ? 'lifted' : 'dimmed'}
+                      aria-hidden="true"
+                    >
+                      <path d={arc.path} fill={arc.color} />
+                    </svg>
+                  ))}
+                  {/* The pointer is read on still shapes: were it read on the slice that grows, its edge would slip from under the pointer and flicker. */}
+                  <svg viewBox={DONUT_VIEW_BOX} className="dashboard-allocation__donut-layer dashboard-allocation__donut-hits">
+                    {donutArcs.map((arc, i) => (
+                      <path
+                        key={arc.name}
+                        d={arc.hitPath}
+                        className="dashboard-allocation__donut-hit"
+                        onMouseEnter={() => setHoveredIndex(i)}
+                        onMouseLeave={() => setHoveredIndex(null)}
+                      />
+                    ))}
+                  </svg>
+                </>
               )}
-            </svg>
+            </div>
 
             {/* Center Text Overlay */}
             <div className="dashboard-allocation__center-overlay">
-              <div className="dashboard-allocation__center-label">
-                {activeHoveredItem ? labelOf(activeHoveredItem) : tabLabels[activeTab]}
-              </div>
-              <div className="dashboard-allocation__center-amount">
-                {activeHoveredItem
-                  ? formatCurrency(activeHoveredItem.amount, currency)
-                  : formatCurrency(netWorth, currency)}
-              </div>
-              {activeHoveredItem && (
-                <div className="dashboard-allocation__center-pct">
-                  {formatFixed(activeHoveredItem.percentage, 1)}%
+              <div key={activeHoveredItem?.name ?? activeTab} className="dashboard-allocation__center-text">
+                <div className="dashboard-allocation__center-label">
+                  {activeHoveredItem ? labelOf(activeHoveredItem) : tabLabels[activeTab]}
                 </div>
-              )}
+                <div className="dashboard-allocation__center-amount">
+                  {activeHoveredItem
+                    ? formatCurrency(activeHoveredItem.amount, currency)
+                    : formatCurrency(netWorth, currency)}
+                </div>
+                {activeHoveredItem && (
+                  <div className="dashboard-allocation__center-pct">
+                    {formatFixed(activeHoveredItem.percentage, 1)}%
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

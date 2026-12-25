@@ -1,8 +1,10 @@
 import React, { useId, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
+import Modal from './Modal';
 import SlidingIndicator from './SlidingIndicator';
 import type { ReportingPeriod, DateRange } from '../data/sampleChartData';
-import { Calendar, X } from 'lucide-react';
+import { Calendar } from 'lucide-react';
 import type { MessageKey } from '../i18n/catalogs';
 import { useTranslation } from '../i18n/useTranslation';
 
@@ -101,24 +103,11 @@ export const ReportingPeriodBar: React.FC<ReportingPeriodBarProps> = ({
         </nav>
       </m.div>
 
-      {/* Custom Reporting Period Modal */}
-      {isModalOpen && (
-        <div className="modal-backdrop" onClick={() => setIsModalOpen(false)}>
-          <div className="modal-content custom-period-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">{t('period.customTitle')}</h3>
-              <button
-                type="button"
-                className="modal-close-btn"
-                onClick={() => setIsModalOpen(false)}
-                aria-label={t('common.close')}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
+      <AnimatePresence>
+        {isModalOpen && (
+          <Modal key="custom-range" label={t('period.customTitle')} onClose={() => setIsModalOpen(false)}>
+            <h2 className="dialog__title">{t('period.customTitle')}</h2>
             <form onSubmit={handleApplyCustom}>
-              <div className="modal-body">
                 <div className="form-row-dates">
                   <div className="form-group">
                     <label htmlFor="custom-from-date" className="form-label">
@@ -164,7 +153,6 @@ export const ReportingPeriodBar: React.FC<ReportingPeriodBarProps> = ({
                     {errorMessage}
                   </p>
                 )}
-              </div>
 
               <div className="modal-footer">
                 <button type="submit" className="btn-primary-apply">
@@ -179,9 +167,9 @@ export const ReportingPeriodBar: React.FC<ReportingPeriodBarProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </Modal>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

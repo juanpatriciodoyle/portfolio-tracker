@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react';
 import { useId } from 'react';
 import { useTranslation } from '../i18n/useTranslation';
 import Modal from './Modal';
@@ -37,8 +38,9 @@ export default function FirstTransaction({ open, currency, onSaved, onOpenProfil
         </button>
       </section>
 
+      <AnimatePresence>
       {open && (
-        <Modal label={t('firstTransaction.title')} onClose={onDismiss} calm>
+        <Modal key="first-transaction" label={t('firstTransaction.title')} onClose={onDismiss} calm>
           <div className="first-transaction">
             <h2 className="first-transaction__title">{t('firstTransaction.title')}</h2>
             <p className="first-transaction__intro">{t('firstTransaction.intro')}</p>
@@ -56,6 +58,7 @@ export default function FirstTransaction({ open, currency, onSaved, onOpenProfil
           </div>
         </Modal>
       )}
+      </AnimatePresence>
     </>
   );
 }

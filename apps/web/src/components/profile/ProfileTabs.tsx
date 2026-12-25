@@ -1,5 +1,6 @@
-import { Fragment, useRef, type KeyboardEvent } from 'react';
+import { Fragment, useId, useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from '../../i18n/useTranslation';
+import SlidingIndicator from '../SlidingIndicator';
 import { ANALYTICS_TAB, panelId, profileTabsFor, tabId, type ProfileTabId } from '../../lib/profileTab';
 
 interface ProfileTabsProps {
@@ -14,6 +15,7 @@ export default function ProfileTabs({ active, onChange, isAdmin = false }: Profi
   const { t } = useTranslation();
   const tabs = profileTabsFor(isAdmin);
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
+  const indicatorId = useId();
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const index = tabs.findIndex((tab) => tab.id === active);
@@ -48,6 +50,7 @@ export default function ProfileTabs({ active, onChange, isAdmin = false }: Profi
               onClick={() => onChange(tab.id)}
               onKeyDown={handleKeyDown}
             >
+              {tab.id === active && <SlidingIndicator id={indicatorId} choice={active} className="profile-tabs__indicator" />}
               {t(tab.label)}
               {/* A visual cue only: the tab keeps its plain name for assistive technology, and the panel says it again in words. */}
               {admin && (

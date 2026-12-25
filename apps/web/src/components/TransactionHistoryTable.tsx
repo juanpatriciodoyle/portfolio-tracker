@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react';
 import { useCallback, useState, useEffect, useRef } from 'react';
 import { ArrowUpRight, ArrowDownLeft, PlusCircle, MinusCircle, Search, Filter } from 'lucide-react';
 import * as m from 'motion/react-m';
@@ -290,17 +291,19 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
         </nav>
       )}
 
-      {editing && (
-        <Modal label={t('tx.editTitle')} onClose={() => setEditing(null)}>
-          <TransactionForm
-            editing={editing}
-            currency={editing.currency || 'EUR'}
-            cashAvailable={cashHeldIn(cashBalances, editing.currency || 'EUR') + (editing.paidWithCash ? editing.amount + editing.fee : 0)}
-            onSuccess={corrected}
-            onStale={reload}
-          />
-        </Modal>
-      )}
+      <AnimatePresence>
+        {editing && (
+          <Modal key="edit" label={t('tx.editTitle')} onClose={() => setEditing(null)}>
+            <TransactionForm
+              editing={editing}
+              currency={editing.currency || 'EUR'}
+              cashAvailable={cashHeldIn(cashBalances, editing.currency || 'EUR') + (editing.paidWithCash ? editing.amount + editing.fee : 0)}
+              onSuccess={corrected}
+              onStale={reload}
+            />
+          </Modal>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

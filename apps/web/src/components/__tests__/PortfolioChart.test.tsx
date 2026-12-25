@@ -105,8 +105,8 @@ describe('ReportingPeriodBar Component', () => {
     fireEvent.click(screen.getByText(/Custom/i));
     expect(screen.getByText('Custom Reporting Period')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/From/i), { target: { value: '2024-01-01' } });
-    fireEvent.change(screen.getByLabelText(/To/i), { target: { value: '2024-12-31' } });
+    fireEvent.change(screen.getByLabelText(/^From$/i), { target: { value: '2024-01-01' } });
+    fireEvent.change(screen.getByLabelText(/^To$/i), { target: { value: '2024-12-31' } });
 
     fireEvent.click(screen.getByText('Apply Period'));
     expect(onPeriodChange).toHaveBeenCalledWith('Custom', { fromDate: '2024-01-01', toDate: '2024-12-31' });
@@ -117,8 +117,8 @@ describe('ReportingPeriodBar Component', () => {
 
     fireEvent.click(screen.getByText(/Custom/i));
 
-    expect(screen.getByLabelText(/From/i)).toHaveAttribute('min', '2024-03-05');
-    expect(screen.getByLabelText(/To/i)).toHaveAttribute('min', '2024-03-05');
+    expect(screen.getByLabelText(/^From$/i)).toHaveAttribute('min', '2024-03-05');
+    expect(screen.getByLabelText(/^To$/i)).toHaveAttribute('min', '2024-03-05');
   });
 
   it('should show error message if From date is after To date', () => {
@@ -126,8 +126,8 @@ describe('ReportingPeriodBar Component', () => {
     render(<ReportingPeriodBar activePeriod="All" onPeriodChange={onPeriodChange} available={ALL_WINDOWS} />);
 
     fireEvent.click(screen.getByText(/Custom/i));
-    fireEvent.change(screen.getByLabelText(/From/i), { target: { value: '2025-01-01' } });
-    fireEvent.change(screen.getByLabelText(/To/i), { target: { value: '2024-01-01' } });
+    fireEvent.change(screen.getByLabelText(/^From$/i), { target: { value: '2025-01-01' } });
+    fireEvent.change(screen.getByLabelText(/^To$/i), { target: { value: '2024-01-01' } });
 
     fireEvent.click(screen.getByText('Apply Period'));
     expect(screen.getByText('From date cannot be after to date.')).toBeInTheDocument();

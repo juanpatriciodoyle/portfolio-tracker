@@ -198,7 +198,8 @@ describe('correcting a transaction', () => {
     expect(calls('PATCH')).toHaveLength(1);
     expect(calls('PATCH')[0][0]).toBe('/api/transactions/t2');
     expect(JSON.parse(String(calls('PATCH')[0][1]?.body))).toEqual({ amount: 1900 });
-    expect(screen.queryByRole('dialog', { name: 'Edit transaction' })).not.toBeInTheDocument();
+    // The dialog leaves a render after it is closed, once its exit has had its turn.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit transaction' })).not.toBeInTheDocument());
     expect(screen.getByRole('status')).toHaveTextContent('Transaction updated.');
   });
 

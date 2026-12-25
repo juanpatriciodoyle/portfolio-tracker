@@ -22,6 +22,10 @@
   -webkit-backdrop-filter: blur(var(--blur-focus));
 }
 
+.dialog-backdrop[inert] {
+  pointer-events: none;
+}
+
 .dialog {
   position: relative;
   display: flex;
@@ -121,8 +125,17 @@
   animation: wizard-step-in var(--motion-step) ease-out;
 }
 
+.wizard__step[data-direction='back'] {
+  animation-name: wizard-step-back;
+}
+
 @keyframes wizard-step-in {
   from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes wizard-step-back {
+  from { opacity: 0; transform: translateX(-10px); }
   to { opacity: 1; transform: none; }
 }
 
