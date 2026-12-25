@@ -104,7 +104,7 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
   );
 
   return (
-    <section className="portfolio-dashboard__section dashboard-section dashboard-section--flush" id="holdings">
+    <section className="portfolio-dashboard__section dashboard-section dashboard-section--flush home-section" id="holdings">
       <div className="dashboard-panel">
         <div className="dashboard-panel-header">
           <h2 className="dashboard-panel-title">{t('holdings.title')}</h2>

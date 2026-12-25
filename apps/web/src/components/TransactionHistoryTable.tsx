@@ -144,10 +144,10 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+    <div className="home-section" style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
         <div>
-          <h3 ref={heading} tabIndex={-1} style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)', outline: 'none' }}>
+          <h3 ref={heading} tabIndex={-1} className="dashboard-panel-title" style={{ outline: 'none' }}>
             {t('history.title')}
           </h3>
           <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>

@@ -157,6 +157,11 @@
   /* The faint light along the top edge of the one raised panel */
   --rim-light: rgba(255, 255, 255, 0.16);
   --space-section: 80px;
+  --section-inset: 40px;
+  /* How wide a screen's content gets: Home and Profile share it, so their left edge stays put between the two. */
+  --content-width: 1200px;
+  /* Titles: clearly above the body text, so each section announces itself */
+  --text-title: 1.75rem;
   --space-block: 24px;
   --space-row: 16px;
   --text-display: clamp(2.5rem, 7vw, 4rem);
@@ -718,10 +723,6 @@ select:disabled {
    PERFORMANCE ANALYSIS METRIC GRID STYLES
    ========================================================================== */
 
-.dashboard-section--flush {
-  margin-top: -10px;
-  margin-bottom: 24px;
-}
 
 /* ==========================================================================
    HOLDINGS BREAKDOWN TABLE STYLES
@@ -1266,14 +1267,10 @@ select:disabled {
   flex-wrap: wrap;
   gap: 12px;
 }
-.cash-row__title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--text-secondary);
-}
+/* Cash is one line between two section lines: the same room under it as over it, so it sits in the middle. */
+.cash-row.home-section { margin-bottom: calc(var(--section-inset) - var(--space-section)); }
+/* Beside a sentence, the title shares its first line instead of floating halfway down the block. */
+.cash-row:has(.cash-note) { align-items: baseline; }
 .cash-row__empty { font-size: 13px; color: var(--text-secondary); }
 .cash-row__list {
   display: flex;
@@ -1396,6 +1393,8 @@ select:disabled {
    ========================================================================= */
 
 html {
+  /* The room for the scrollbar is kept on short screens too: nothing steps sideways when a page gets long. */
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--border-subtle-color) transparent;
 }
@@ -1416,7 +1415,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
   padding: 48px 40px 96px;
 }
 .home__inner {
-  max-width: 1200px;
+  max-width: var(--content-width);
   width: 100%;
   margin: 0 auto;
   display: flex;
@@ -1430,16 +1429,22 @@ input, textarea { caret-color: var(--accent-blue-light); }
 }
 .home__greeting {
   margin: 0;
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--text-secondary);
+  font-size: clamp(1.75rem, 3.5vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--text-heading);
 }
 .dashboard-panel-title {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--text-title);
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
   color: var(--text-heading);
+}
+/* Where one section ends and the next begins: a line across, then room, then the title. */
+.home-section {
+  padding-top: var(--section-inset);
+  border-top: 1px solid var(--border-hover);
 }
 
 /* Home and Profile settle in when one replaces the other */
@@ -1829,7 +1834,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
   /* The groups of the actions take part in the header's own rows, so the Demo chip can share one of them. */
   .app-header__actions { display: contents; }
   .home { padding: 28px 16px 72px; }
-  :root { --space-section: 48px; }
+  :root { --space-section: 48px; --section-inset: 32px; --text-title: 1.5rem; }
   .hero__split { gap: 28px; }
 }
 @media (max-width: 520px) {

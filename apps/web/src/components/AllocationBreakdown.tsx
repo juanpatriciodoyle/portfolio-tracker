@@ -67,7 +67,7 @@ export const AllocationBreakdown: React.FC<AllocationBreakdownProps> = ({ breakd
   const nameOf = (share: SectorShare) => (share.kind === 'cash' ? t('cash.title') : share.kind === 'other' ? t('allocation.otherSector') : dataLabel(t, 'sector', share.sector));
 
   return (
-    <section className="portfolio-dashboard__section dashboard-section dashboard-section--flush" id="allocation-breakdown" data-dashboard-section="">
+    <section className="portfolio-dashboard__section dashboard-section dashboard-section--flush home-section" id="allocation-breakdown" data-dashboard-section="">
       <div className="dashboard-allocation-panel">
         <div className="dashboard-allocation__header">
           <h2 className="dashboard-panel-title">{t('allocation.title')}</h2>

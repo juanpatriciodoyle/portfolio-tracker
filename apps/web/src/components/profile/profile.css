@@ -76,7 +76,8 @@
 }
 
 .profile-page__content {
-  max-width: 960px;
+  width: 100%;
+  max-width: var(--content-width);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -216,9 +217,9 @@
 
 .profile-section__title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-title);
   font-weight: 600;
-  letter-spacing: -0.2px;
+  letter-spacing: -0.025em;
   color: var(--text-heading);
 }
 

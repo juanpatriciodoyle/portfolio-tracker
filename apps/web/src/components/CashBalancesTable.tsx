@@ -101,8 +101,8 @@ export const CashBalancesTable: React.FC<CashBalancesTableProps> = ({
   );
 
   return (
-    <section className="cash-row" id="cash-balances" data-dashboard-section="" aria-label={t('cash.title')}>
-      <h2 className="cash-row__title">{t('cash.title')}</h2>
+    <section className="cash-row home-section" id="cash-balances" data-dashboard-section="" aria-label={t('cash.title')}>
+      <h2 className="dashboard-panel-title">{t('cash.title')}</h2>
       {items.length === 0 ? (
         <span className="cash-row__empty">{t('cash.empty')}</span>
       ) : note && inflationRatePercent !== undefined ? (
