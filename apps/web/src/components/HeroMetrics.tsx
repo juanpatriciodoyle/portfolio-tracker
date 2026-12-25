@@ -24,7 +24,7 @@ interface HeroMetricsProps {
   loading?: boolean;
   /** The figures were already known when the screen opened (kept from the last visit): they appear in place, with no entrance. */
   settled?: boolean;
-  /** What drove the profit, in a sentence or two (null when there is nothing worth saying): it sits under the profit. */
+  /** What drove the profit, in a sentence or two (null when there is nothing worth saying): it is read inside "How this adds up", after the total. */
   story?: string | null;
   /** The whole-history return before and after inflation (null: not shown); `inflationRate` is the yearly rise it rests on. */
   inflation?: InflationLine | null;
@@ -48,7 +48,7 @@ function Money({ amount, currency, signed = false, quietCents = false, settled =
   return <RollingFigure text={formatMoney(amount, currency, { signed })} quietCents={quietCents} settled={settled} />;
 }
 
-function GainBreakdown({ parts, total, currency }: { parts: GainPart[]; total: number; currency: string }) {
+function GainBreakdown({ parts, total, currency, story }: { parts: GainPart[]; total: number; currency: string; story: string | null }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -77,6 +77,7 @@ function GainBreakdown({ parts, total, currency }: { parts: GainPart[]; total: n
               <span className={`hero__part-amount ${toneClass(total)}`}>{money(total)}</span>
             </li>
           </ul>
+          {story && <p className="hero__story">{story}</p>}
         </div>
       </div>
     </div>
@@ -136,20 +137,16 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
                 : t('hero.beforeInflation', { amount: money(totalValue.beforeInflation) })}
               {totalValue.beforeInflation === null && <HelpTip term={t('hero.moneyPutIn.term')} text={t('help.moneyPutIn')} />}
             </p>
-            {totalValue.beforeInflation === null ? (
-              <dl className="hero__split">
-                <div>
-                  <dt>{t('hero.invested')}</dt>
-                  <dd>{money(summary.holdingsValue)}</dd>
-                </div>
-                <div>
-                  <dt>{t('hero.cash')}</dt>
-                  <dd>{money(summary.cash)}</dd>
-                </div>
-              </dl>
-            ) : (
-              <span />
-            )}
+            <dl className="hero__split">
+              <div>
+                <dt>{t('hero.invested')}</dt>
+                <dd>{money(summary.holdingsValue)}</dd>
+              </div>
+              <div>
+                <dt>{t('hero.cash')}</dt>
+                <dd>{money(summary.cash)}</dd>
+              </div>
+            </dl>
           </div>
 
           <div className={`hero__figure hero__figure--profit hero__enter ${toneClass(gain.amount)}`} style={staggerStyle(1)}>
@@ -186,16 +183,13 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
           </div>
         </div>
 
-        {/* Across the page, not inside the profit's column: a line or two instead of five */}
-        {story && <p className="hero__story hero__enter" style={staggerStyle(2)}>{story}</p>}
-
         {!summary.pricesAvailable && (
           <div className="hero__context hero__enter" style={staggerStyle(2)}>
             <p className="hero__note hero__note--warning">{t('hero.pricesUnavailable')}</p>
           </div>
         )}
 
-        {summary.gainParts && <GainBreakdown parts={summary.gainParts} total={gain.amount} currency={currency} />}
+        {summary.gainParts && <GainBreakdown parts={summary.gainParts} total={gain.amount} currency={currency} story={story} />}
       </>
     );
   };

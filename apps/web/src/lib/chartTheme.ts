@@ -19,7 +19,7 @@ export const CHART_THEME_TOKENS = {
 /** The typeface token, and what stands in where the stylesheet is not there to give it. */
 export const FONT_TOKEN = '--font-sans';
 const FALLBACK_FAMILY = 'system-ui, sans-serif';
-/** The smallest text of the interface (`--text-xs`, 13px) as it is drawn: a canvas takes no `font-size-adjust`, so the enlargement is here. */
+/** The smallest text of the interface (`--text-xs`, 13px) as it is drawn, enlargement included: the stylesheet turns `font-size-adjust` off on the canvas. */
 const CHART_TEXT_SIZE = '16px';
 
 export type ChartTheme = Record<keyof typeof CHART_THEME_TOKENS, string>;

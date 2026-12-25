@@ -47,6 +47,30 @@ describe('heroSummary: the total value', () => {
   });
 });
 
+describe('heroSummary: holdings and cash after inflation', () => {
+  const real = (change: Partial<HeroFigures> = {}) => heroSummary({ ...input, figures: { ...figures, ...change }, isRealInflationMode: true });
+
+  it('lose the same percentage and add up to the adjusted total', () => {
+    const { holdingsValue, cash, totalValue } = real();
+    expect(sum([holdingsValue, cash])).toBe(totalValue.amount);
+    expect(holdingsValue / figures.openMarketValue).toBeCloseTo(480000 / 559342.51, 6);
+    expect(cash / figures.cashBalance).toBeCloseTo(480000 / 559342.51, 6);
+  });
+
+  it('put all of it on the one part there is', () => {
+    expect(real({ netWorth: 1000, realNetWorth: 900, openMarketValue: 1000, cashBalance: 0 })).toMatchObject({ holdingsValue: 900, cash: 0 });
+    expect(real({ netWorth: 1000, realNetWorth: 900, openMarketValue: 0, cashBalance: 1000 })).toMatchObject({ holdingsValue: 0, cash: 900 });
+  });
+
+  it('leave a cash debt as it is: only what is owned loses value', () => {
+    expect(real({ netWorth: 800, realNetWorth: 700, openMarketValue: 1000, cashBalance: -200 })).toMatchObject({ holdingsValue: 900, cash: -200 });
+  });
+
+  it('are zero for an empty portfolio', () => {
+    expect(real({ netWorth: 0, realNetWorth: 0, openMarketValue: 0, cashBalance: 0 })).toMatchObject({ holdingsValue: 0, cash: 0 });
+  });
+});
+
 describe('heroSummary: the gain', () => {
   it('on the whole history is the total gain', () => {
     const { gain } = heroSummary(input);

@@ -73,16 +73,6 @@ describe('HeroMetrics: one answer to "how am I doing?"', () => {
     expect(figuresBlock().queryByText('Already sold')).not.toBeInTheDocument();
   });
 
-  it('writes the story of the profit across the page, under both figures, not inside a column', () => {
-    render(<HeroMetrics {...props} story="Apple and Vanguard made €94,000. Nvidia is down €44,000." />);
-    const story = screen.getByText('Apple and Vanguard made €94,000. Nvidia is down €44,000.');
-    expect(story).toHaveClass('hero__story');
-    const figures = document.querySelector('.hero__figures')!;
-    expect(figures).not.toContainElement(story);
-    expect(figures.compareDocumentPosition(story) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(document.querySelector('.hero__figure--profit')!.children).toHaveLength(4);
-  });
-
   it('keeps four rows when there is no story, so the baselines of both figures still line up', () => {
     render(<HeroMetrics {...props} />);
     expect(document.querySelector('.hero__figure--profit')!.children).toHaveLength(4);
@@ -168,6 +158,26 @@ describe('HeroMetrics: how this adds up', () => {
     expect(panel).toHaveTextContent('It only becomes yours when you sell');
   });
 
+  it('holds the story of the profit, after the total: out of sight and reach until opened', () => {
+    render(<HeroMetrics {...props} story="Apple and Vanguard made €94,000. Nvidia is down €44,000." />);
+    const toggle = screen.getByRole('button', { name: /how this adds up/i });
+    const panel = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+    const story = screen.getByText('Apple and Vanguard made €94,000. Nvidia is down €44,000.');
+    expect(panel).toContainElement(story);
+    expect(panel.querySelector('ul')!.compareDocumentPosition(story) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(panel).toHaveAttribute('inert');
+
+    fireEvent.click(toggle);
+
+    expect(panel).not.toHaveAttribute('inert');
+  });
+
+  it('shows only the list when there is no story', () => {
+    render(<HeroMetrics {...props} />);
+    expect(document.querySelector('.hero__story')).toBeNull();
+    expect(document.querySelectorAll('.hero__breakdown-inner > *')).toHaveLength(1);
+  });
+
   it('is not offered for a window, whose gain comes from the value history', () => {
     render(<HeroMetrics {...props} period="YTD" periodGain={117670.76} periodPercent={41.51} />);
     expect(screen.queryByRole('button', { name: /how this adds up/i })).not.toBeInTheDocument();
@@ -199,10 +209,10 @@ describe('HeroMetrics: inflation', () => {
     expect(screen.getByText(/since you started, after inflation/)).toBeInTheDocument();
   });
 
-  it('drops the holdings and cash split, which would not add up to the adjusted total', () => {
+  it('keeps the holdings and cash split, adjusted too', () => {
     render(<HeroMetrics {...props} isRealInflationMode />);
-    expect(screen.queryByText('Holdings value')).not.toBeInTheDocument();
-    expect(screen.queryByText('Cash')).not.toBeInTheDocument();
+    expect(screen.getByText('Holdings value').nextSibling).toHaveTextContent('€424,649');
+    expect(screen.getByText('Cash').nextSibling).toHaveTextContent('€55,351');
   });
 
   it('leaves a window as it is, with nothing about inflation added', () => {

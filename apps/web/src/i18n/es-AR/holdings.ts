@@ -23,7 +23,6 @@ export const holdings: Translated<typeof english> = {
   'holdings.col.yearlyReturn': 'Rendimiento anual',
   'holdings.sortBy': 'Ordenar por {column}',
   'holdings.help.about': 'Sobre {term}',
-  'holdings.help.close': 'Cerrar',
   'holdings.help.profit': 'Lo que esta tenencia ganó o perdió frente a lo que pagaste por ella.',
   'holdings.help.paid': 'Lo que pagaste por lo que todavía tenés.',
   'holdings.help.yearlyReturn': 'Lo que rinde en un año típico. Aparece cuando la tenés hace un año o más, porque en períodos más cortos exageraría.',

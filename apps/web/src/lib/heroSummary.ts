@@ -48,7 +48,7 @@ export interface GainPart {
 
 export interface HeroSummary {
   totalValue: { title: string; amount: number; beforeInflation: number | null };
-  /** What the things still held are worth today (market value, or cost when no price is known). */
+  /** What the things still held are worth today (market value, or cost when no price is known). With `cash` it adds up to the total. */
   holdingsValue: number;
   cash: number;
   /** The money put in; the hero says it under the total value so value and contribution are never confused. */
@@ -91,6 +91,18 @@ function gainParts({ figures, isRealInflationMode }: HeroSummaryInput, t: Transl
   return parts.filter((line) => line.amount !== 0);
 }
 
+/**
+ * The two parts of the total after inflation. Inflation is measured on the money put in, not on each part, so what it took is shared
+ * between holdings and cash by their size: both lose the same percentage and still add up to the adjusted total. A debt takes no share.
+ */
+function partsAfterInflation({ openMarketValue, cashBalance, netWorth, realNetWorth }: HeroFigures): { holdingsValue: number; cash: number } {
+  const held = Math.max(0, openMarketValue);
+  const owned = held + Math.max(0, cashBalance);
+  const lost = netWorth - realNetWorth;
+  const holdingsValue = toCents(openMarketValue - (owned > 0 ? (lost * held) / owned : 0));
+  return { holdingsValue, cash: toCents(realNetWorth - holdingsValue) };
+}
+
 /** What the home screen says, decided once: the layer that draws it only formats and animates. */
 export function heroSummary(input: HeroSummaryInput, t: Translate = translateEnglish): HeroSummary {
   const { figures, period, periodGain, periodPercent, isRealInflationMode } = input;
@@ -102,8 +114,7 @@ export function heroSummary(input: HeroSummaryInput, t: Translate = translateEng
     totalValue: isRealInflationMode
       ? { title: t('hero.totalValueAfterInflation'), amount: figures.realNetWorth, beforeInflation: figures.netWorth }
       : { title: t('hero.totalValue'), amount: figures.netWorth, beforeInflation: null },
-    holdingsValue: figures.openMarketValue,
-    cash: figures.cashBalance,
+    ...(isRealInflationMode ? partsAfterInflation(figures) : { holdingsValue: figures.openMarketValue, cash: figures.cashBalance }),
     moneyPutIn: figures.moneyPutIn,
     gain: wholeHistory
       ? { label: t('hero.totalProfit'), amount: figures.totalGain, percent: figures.moneyPutIn > 0 ? figures.totalGainPercent : null, phrase }

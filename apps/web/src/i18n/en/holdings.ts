@@ -21,7 +21,6 @@ export const holdings = {
   'holdings.col.yearlyReturn': 'Yearly return',
   'holdings.sortBy': 'Sort by {column}',
   'holdings.help.about': 'About {term}',
-  'holdings.help.close': 'Close',
   'holdings.help.profit': 'What this holding has earned or lost compared with what you paid for it.',
   'holdings.help.paid': 'What you paid for what you still hold.',
   'holdings.help.yearlyReturn': 'What it earns in a typical year. It shows once you have held it for a year, because shorter periods would exaggerate.',

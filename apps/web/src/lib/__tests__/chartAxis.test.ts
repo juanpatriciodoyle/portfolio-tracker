@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChartDataPoint } from '../../data/sampleChartData';
-import { axisLabels } from '../chartAxis';
+import { axisLabels, datesThatFit, SCALE_GAP, scaleGutter } from '../chartAxis';
 
 const point = (date: string): ChartDataPoint => ({
   date_time: `${date}T12:00:00.000Z`,
@@ -47,5 +47,29 @@ describe('axisLabels', () => {
 
   it('writes in the language of the screen', () => {
     expect(axisLabels(series('2024-03-01', '2025-03-01'), 'es-AR').map((l) => l.label.toLowerCase())).toEqual(['mar 2024', 'mar 2025']);
+  });
+});
+
+describe('scaleGutter', () => {
+  it('is as wide as the widest amount and the gap beside it', () => {
+    expect(scaleGutter([40, 82.9, 60], 72)).toBe(83 + SCALE_GAP);
+  });
+
+  it('is never under the minimum, whatever the amounts', () => {
+    expect(scaleGutter([20, 30], 72)).toBe(72);
+    expect(scaleGutter([], 72)).toBe(72);
+  });
+});
+
+describe('datesThatFit', () => {
+  it('is as many as the plot has room for, up to six', () => {
+    expect(datesThatFit(1100, 64)).toBe(6);
+    expect(datesThatFit(537, 64)).toBe(5);
+    expect(datesThatFit(230, 64)).toBe(3);
+    expect(datesThatFit(203, 64)).toBe(2);
+  });
+
+  it('keeps the two ends however narrow the plot', () => {
+    expect(datesThatFit(50, 64)).toBe(2);
   });
 });

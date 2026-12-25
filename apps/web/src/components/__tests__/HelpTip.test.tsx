@@ -1,14 +1,18 @@
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import HelpTip from '../HelpTip';
 
 const renderTip = () => render(<HelpTip term="Money you put in" text="The money you added yourself." />);
-const button = () => screen.getByRole('button', { name: 'About Money you put in' });
-const popover = () => screen.queryByRole('dialog', { name: 'Money you put in' });
+const icon = () => screen.getByRole('img', { name: 'About Money you put in' });
+const tooltip = () => screen.queryByRole('tooltip');
 
 /** A real mouse enters, then leaves; the close waits a moment so the pointer can cross onto the explanation. */
 const CLOSE_DELAY_MS = 200;
+const wait = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -18,106 +22,96 @@ afterEach(() => {
 });
 
 describe('HelpTip: opens on hover', () => {
-  it('shows the explanation when the pointer rests on the "?", with no click', () => {
+  it('shows the explanation when the pointer rests on the "?"', () => {
     renderTip();
-    expect(popover()).toBeNull();
+    expect(tooltip()).toBeNull();
 
-    fireEvent.mouseEnter(button());
+    fireEvent.mouseEnter(icon());
 
-    expect(popover()).toHaveTextContent('The money you added yourself.');
-    expect(button()).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  it('points the button at the explanation while it is open', () => {
-    renderTip();
-    fireEvent.mouseEnter(button());
-
-    expect(button()).toHaveAttribute('aria-describedby', popover()?.id);
+    expect(tooltip()).toHaveTextContent('The money you added yourself.');
+    expect(icon()).toHaveAttribute('aria-describedby', tooltip()?.id);
   });
 
   it('closes a moment after the pointer leaves', () => {
     renderTip();
-    fireEvent.mouseEnter(button());
-    fireEvent.mouseLeave(button());
-    expect(popover()).not.toBeNull();
+    fireEvent.mouseEnter(icon());
+    fireEvent.mouseLeave(icon());
+    expect(tooltip()).not.toBeNull();
 
-    act(() => {
-      vi.advanceTimersByTime(CLOSE_DELAY_MS);
-    });
+    wait(CLOSE_DELAY_MS);
 
-    expect(popover()).toBeNull();
-    expect(button()).toHaveAttribute('aria-expanded', 'false');
+    expect(tooltip()).toBeNull();
   });
 
   it('stays open while the pointer crosses from the "?" onto the explanation', () => {
     renderTip();
-    fireEvent.mouseEnter(button());
-    fireEvent.mouseLeave(button());
-    fireEvent.mouseEnter(popover() as HTMLElement);
+    fireEvent.mouseEnter(icon());
+    fireEvent.mouseLeave(icon());
+    fireEvent.mouseEnter(tooltip() as HTMLElement);
+    wait(CLOSE_DELAY_MS * 2);
+    expect(tooltip()).not.toBeNull();
 
-    act(() => {
-      vi.advanceTimersByTime(CLOSE_DELAY_MS * 2);
-    });
+    fireEvent.mouseLeave(tooltip() as HTMLElement);
+    wait(CLOSE_DELAY_MS);
+    expect(tooltip()).toBeNull();
+  });
+});
 
-    expect(popover()).not.toBeNull();
+describe('HelpTip: is not a button', () => {
+  it('has nothing to click, on the icon or in the explanation', () => {
+    renderTip();
+    fireEvent.mouseEnter(icon());
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
 
-    fireEvent.mouseLeave(popover() as HTMLElement);
-    act(() => {
-      vi.advanceTimersByTime(CLOSE_DELAY_MS);
-    });
-    expect(popover()).toBeNull();
+  it('a mouse click neither opens it nor keeps it open', () => {
+    renderTip();
+    fireEvent.click(icon());
+    fireEvent.pointerUp(icon(), { pointerType: 'mouse' });
+    expect(tooltip()).toBeNull();
+
+    fireEvent.mouseEnter(icon());
+    fireEvent.click(icon());
+    fireEvent.mouseLeave(icon());
+    wait(CLOSE_DELAY_MS);
+    expect(tooltip()).toBeNull();
+  });
+
+  it('a press does not take the focus, which would hold it open', () => {
+    renderTip();
+    const press = createEvent.mouseDown(icon());
+    fireEvent(icon(), press);
+    expect(press.defaultPrevented).toBe(true);
   });
 });
 
 describe('HelpTip: keyboard and touch', () => {
-  it('opens when the keyboard focuses it, and closes when focus leaves', () => {
+  it('opens when the keyboard reaches it, and closes when focus leaves', () => {
     renderTip();
+    expect(icon()).toHaveAttribute('tabindex', '0');
 
-    fireEvent.focus(button());
-    expect(popover()).not.toBeNull();
+    fireEvent.focus(icon());
+    expect(tooltip()).not.toBeNull();
 
-    fireEvent.blur(button());
-    expect(popover()).toBeNull();
+    fireEvent.blur(icon());
+    expect(tooltip()).toBeNull();
   });
 
-  it('does not treat the focus that comes with a mouse press as a keyboard opening', () => {
+  it('a touch shows it, since there is no hover, until a touch elsewhere', () => {
     renderTip();
+    fireEvent.pointerUp(icon(), { pointerType: 'touch' });
+    expect(tooltip()).not.toBeNull();
 
-    fireEvent.mouseDown(button());
-    fireEvent.focus(button());
-
-    expect(popover()).toBeNull();
-  });
-
-  it('a tap or click keeps it open after the pointer leaves, and a second click lets it go', () => {
-    renderTip();
-    fireEvent.mouseEnter(button());
-    fireEvent.click(button());
-    fireEvent.mouseLeave(button());
-    act(() => {
-      vi.advanceTimersByTime(CLOSE_DELAY_MS * 2);
-    });
-    expect(popover()).not.toBeNull();
-
-    fireEvent.click(button());
-    expect(popover()).toBeNull();
+    fireEvent.pointerDown(document.body, { pointerType: 'touch' });
+    expect(tooltip()).toBeNull();
   });
 
   it('closes on Esc even while the pointer is still on it', () => {
     renderTip();
-    fireEvent.mouseEnter(button());
+    fireEvent.mouseEnter(icon());
 
     fireEvent.keyDown(document, { key: 'Escape' });
 
-    expect(popover()).toBeNull();
-  });
-
-  it('closes on a click elsewhere', () => {
-    renderTip();
-    fireEvent.click(button());
-
-    fireEvent.mouseDown(document.body);
-
-    expect(popover()).toBeNull();
+    expect(tooltip()).toBeNull();
   });
 });

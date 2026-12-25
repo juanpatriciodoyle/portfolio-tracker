@@ -1,7 +1,7 @@
 import { intlLocale } from '../i18n/locale';
 import React, { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect, type ReactNode } from 'react';
 import { useTranslation } from '../i18n/useTranslation';
-import { axisLabels } from '../lib/chartAxis';
+import { axisLabels, datesThatFit, SCALE_GAP, scaleGutter } from '../lib/chartAxis';
 import type { LineSpan } from '../lib/tooltipPlacement';
 import { chartSummary } from '../lib/chartSummary';
 import { chartFontFromDocument, chartThemeFromDocument } from '../lib/chartTheme';
@@ -43,20 +43,29 @@ const worldIndexAt = (mode: ChartMode) => (point: ChartDataPoint) => {
   return mode === 'value' ? value : value - point.cumulative_cost_in_reporting_currency;
 };
 
+/** `left` is the least there is: the money scale takes more when its amounts are wider (`gutter`). */
 const PADDING = { top: 20, right: 16, bottom: 34, left: 72 };
+/** The money scale has this many steps between its lowest and highest line. */
+const GRID_STEPS = 4;
 const CHART_HEIGHT = 300;
 /** A resize is redrawn once, this long after the last change; until then the stylesheet stretches what is drawn. */
 const RESIZE_SETTLE_MS = 120;
-/** A phone has room for about three dates under the line; wider screens for six. */
-const NARROW_CHART_WIDTH = 480;
 /** How long the lines take to be uncovered: unhurried on arrival, quick when the person is flicking between views. */
 const REVEAL_ARRIVAL_MS = 900;
 const REVEAL_CHANGE_MS = 500;
 /** The curve is `--ease-out`: script animations cannot read CSS variables. */
 const REVEAL_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
+/** How wide each text is in this font. Zeros where there is no canvas to measure with. */
+function textWidths(font: string, texts: readonly string[]): number[] {
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return texts.map(() => 0);
+  ctx.font = font;
+  return texts.map((text) => ctx.measureText(text).width);
+}
+
 /** A cleared canvas as wide as its container, sharp on dense screens, and the room inside the padding. Null when there is none. */
-function prepareCanvas(canvas: HTMLCanvasElement | null, container: HTMLElement | null) {
+function prepareCanvas(canvas: HTMLCanvasElement | null, container: HTMLElement | null, gutter: number) {
   if (!canvas || !container) return null;
   const width = container.getBoundingClientRect().width;
   const dpr = window.devicePixelRatio || 1;
@@ -71,9 +80,9 @@ function prepareCanvas(canvas: HTMLCanvasElement | null, container: HTMLElement 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, CHART_HEIGHT);
 
-  const chartW = width - PADDING.left - PADDING.right;
+  const chartW = width - gutter - PADDING.right;
   const chartH = CHART_HEIGHT - PADDING.top - PADDING.bottom;
-  return chartW > 0 ? { ctx, width, chartW, chartH } : null;
+  return chartW > 0 ? { ctx, chartW, chartH } : null;
 }
 
 /** The size in screen pixels a drawing is made for: it changes with the container and with the screen's density. */
@@ -150,15 +159,25 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     return valueDomain(values);
   }, [filteredData, chartMode]);
 
+  /** Counts the times a web font arrived after the axes were written: text has another width in it, and a canvas does not repaint by itself. */
+  const [fontArrivals, setFontArrivals] = useState(0);
+  /** The amounts of the money scale, lowest first, and the room they need. */
+  const { scale, gutter } = useMemo(() => {
+    void fontArrivals;
+    const steps = Array.from({ length: GRID_STEPS + 1 }, (_, step) => domain.min + ((domain.max - domain.min) / GRID_STEPS) * step);
+    const labelled = steps.map((value) => ({ value, label: formatCurrency(value, currency, 0) }));
+    return { scale: labelled, gutter: scaleGutter(textWidths(font, labelled.map(({ label }) => label)), PADDING.left) };
+  }, [domain, currency, font, fontArrivals]);
+
   /** The grid, the money scale and the dates. */
   const drawAxes = useCallback(() => {
-    const surface = prepareCanvas(axesRef.current, containerRef.current);
+    const surface = prepareCanvas(axesRef.current, containerRef.current, gutter);
     if (!surface) return;
-    const { ctx, width, chartW, chartH } = surface;
+    const { ctx, chartW, chartH } = surface;
 
     const { min: minY, max: maxY } = domain;
     const getY = (val: number) => scaleY(val, domain, PADDING.top, chartH);
-    const getX = (idx: number) => scaleX(idx, filteredData.length, PADDING.left, chartW);
+    const getX = (idx: number) => scaleX(idx, filteredData.length, gutter, chartW);
 
     // Grid lines and the money scale
     ctx.lineWidth = 1;
@@ -167,15 +186,13 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     ctx.font = font;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    const gridSteps = 4;
-    for (let i = 0; i <= gridSteps; i++) {
-      const val = minY + ((maxY - minY) / gridSteps) * i;
-      const y = getY(val);
+    for (const { value, label } of scale) {
+      const y = getY(value);
       ctx.beginPath();
-      ctx.moveTo(PADDING.left, y);
-      ctx.lineTo(PADDING.left + chartW, y);
+      ctx.moveTo(gutter, y);
+      ctx.lineTo(gutter + chartW, y);
       ctx.stroke();
-      ctx.fillText(formatCurrency(val, currency, 0), PADDING.left - 8, y);
+      ctx.fillText(label, gutter - SCALE_GAP, y);
     }
 
     if (minY < 0 && maxY > 0) {
@@ -183,8 +200,8 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
       ctx.beginPath();
       ctx.strokeStyle = theme.zeroLine;
       ctx.setLineDash([4, 4]);
-      ctx.moveTo(PADDING.left, zeroY);
-      ctx.lineTo(PADDING.left + chartW, zeroY);
+      ctx.moveTo(gutter, zeroY);
+      ctx.lineTo(gutter + chartW, zeroY);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -193,23 +210,24 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     ctx.fillStyle = theme.axisText;
     ctx.font = font;
     ctx.textBaseline = 'top';
-    const labels = axisLabels(filteredData, dateLocale, width < NARROW_CHART_WIDTH ? 3 : 6);
+    const widestDate = Math.max(0, ...textWidths(font, axisLabels(filteredData, dateLocale).map(({ label }) => label)));
+    const labels = axisLabels(filteredData, dateLocale, datesThatFit(chartW, widestDate));
     labels.forEach(({ index, label }, position) => {
       ctx.textAlign = position === 0 ? 'left' : position === labels.length - 1 ? 'right' : 'center';
       ctx.fillText(label, getX(index), PADDING.top + chartH + 10);
     });
-  }, [filteredData, currency, theme, font, dateLocale, domain]);
+  }, [filteredData, theme, font, dateLocale, domain, scale, gutter]);
 
   /** The lines. */
   const drawSeries = useCallback(() => {
-    const surface = prepareCanvas(seriesRef.current, containerRef.current);
+    const surface = prepareCanvas(seriesRef.current, containerRef.current, gutter);
     if (!surface) return;
     const { ctx, chartW, chartH } = surface;
 
     const portfolio = portfolioAt(chartMode);
     const worldIndex = worldIndexAt(chartMode);
     const getY = (val: number) => scaleY(val, domain, PADDING.top, chartH);
-    const getX = (idx: number) => scaleX(idx, filteredData.length, PADDING.left, chartW);
+    const getX = (idx: number) => scaleX(idx, filteredData.length, gutter, chartW);
 
     /** One line over the readings; a reading without a value breaks it rather than being guessed. */
     const drawLineSeries = (getVal: (d: ChartDataPoint) => number | null, color: string, gradientColor?: string, isDashed = false) => {
@@ -226,8 +244,8 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
       if (filteredData.length === 1) {
         const value = getVal(filteredData[0]);
         if (value !== null) {
-          ctx.moveTo(PADDING.left, getY(value));
-          ctx.lineTo(PADDING.left + chartW, getY(value));
+          ctx.moveTo(gutter, getY(value));
+          ctx.lineTo(gutter + chartW, getY(value));
         }
       } else {
         let drawing = false;
@@ -269,12 +287,19 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     if (hasWorldIndex) drawLineSeries(worldIndex, theme.benchmarkLine, undefined, true);
     if (chartMode === 'value') drawLineSeries(portfolio, theme.portfolioLine, theme.portfolioArea, false);
     else drawLineSeries(portfolio, theme.profitLine, theme.profitArea, false);
-  }, [filteredData, chartMode, hasWorldIndex, theme, domain]);
+  }, [filteredData, chartMode, hasWorldIndex, theme, domain, gutter]);
 
   useEffect(() => redrawOnResize(containerRef.current, drawAxes), [drawAxes]);
-  // A canvas does not repaint when a web font arrives: if the axes were written while it was still loading, write them again.
+  // If the axes were measured and written while a web font was still loading, do both again once it is here.
   useEffect(() => {
-    if (document.fonts?.status === 'loading') void document.fonts.ready.then(drawAxes);
+    if (document.fonts?.status !== 'loading') return;
+    let current = true;
+    void document.fonts.ready.then(() => {
+      if (current) setFontArrivals((count) => count + 1);
+    });
+    return () => {
+      current = false;
+    };
   }, [drawAxes]);
   useEffect(() => redrawOnResize(containerRef.current, drawSeries), [drawSeries]);
 
@@ -298,9 +323,9 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     if (!container || !filteredData.length) return;
 
     const rect = container.getBoundingClientRect();
-    const chartW = rect.width - PADDING.left - PADDING.right;
+    const chartW = rect.width - gutter - PADDING.right;
     if (chartW <= 0) return;
-    const ratio = Math.max(0, Math.min(e.clientX - rect.left - PADDING.left, chartW)) / chartW;
+    const ratio = Math.max(0, Math.min(e.clientX - rect.left - gutter, chartW)) / chartW;
     const index = Math.min(Math.round(ratio * (filteredData.length - 1)), filteredData.length - 1);
 
     const point = filteredData[index];
@@ -316,14 +341,14 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
   const lineSpanBetween = (fromX: number, toX: number): LineSpan | null => {
     if (!hoverPoint) return null;
     const { containerRect: rect } = hoverPoint;
-    const chartW = rect.width - PADDING.left - PADDING.right;
+    const chartW = rect.width - gutter - PADDING.right;
     const chartH = CHART_HEIGHT - PADDING.top - PADDING.bottom;
     const portfolio = portfolioAt(chartMode);
     const worldIndex = worldIndexAt(chartMode);
     let top = Infinity;
     let bottom = -Infinity;
     filteredData.forEach((point, index) => {
-      const x = rect.left + scaleX(index, filteredData.length, PADDING.left, chartW);
+      const x = rect.left + scaleX(index, filteredData.length, gutter, chartW);
       if (x < fromX || x > toX) return;
       for (const value of [portfolio(point), worldIndex(point)]) {
         if (value === null) continue;
@@ -355,7 +380,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
   const marker =
     hoverPoint && hoverIndex >= 0
       ? {
-          x: scaleX(hoverIndex, filteredData.length, PADDING.left, hoverPoint.containerRect.width - PADDING.left - PADDING.right),
+          x: scaleX(hoverIndex, filteredData.length, gutter, hoverPoint.containerRect.width - gutter - PADDING.right),
           y: scaleY(portfolioAt(chartMode)(hoverPoint.point), domain, PADDING.top, CHART_HEIGHT - PADDING.top - PADDING.bottom),
         }
       : null;
@@ -408,7 +433,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
 
         {hoverPoint && (
           <ChartTooltip
-            anchorX={hoverPoint.containerRect.left + scaleX(hoverPoint.index, filteredData.length, PADDING.left, hoverPoint.containerRect.width - PADDING.left - PADDING.right)}
+            anchorX={hoverPoint.containerRect.left + scaleX(hoverPoint.index, filteredData.length, gutter, hoverPoint.containerRect.width - gutter - PADDING.right)}
             plot={{ top: hoverPoint.containerRect.top + PADDING.top, bottom: hoverPoint.containerRect.top + CHART_HEIGHT - PADDING.bottom }}
             lineSpan={lineSpanBetween}
           >

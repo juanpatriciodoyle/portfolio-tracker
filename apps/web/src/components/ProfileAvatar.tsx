@@ -18,7 +18,7 @@ export default function ProfileAvatar({ onOpen }: ProfileAvatarProps) {
     <button
       type="button"
       onClick={onOpen}
-      className={`${initials ? 'profile-avatar' : 'profile-entry-button'} profile-entry`}
+      className={`header-chip ${initials ? 'profile-avatar' : 'profile-entry-button'} profile-entry`}
       aria-label={t('header.profileAndPhases')}
       title={t('header.profile')}
     >

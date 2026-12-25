@@ -215,7 +215,7 @@ describe('PortfolioChart for people who cannot see the picture', () => {
   it('explains the world index line in a plain sentence behind a visible "?"', () => {
     render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /About The same money in a world index fund/ }));
+    fireEvent.mouseEnter(screen.getByRole('img', { name: /About The same money in a world index fund/ }));
 
     expect(screen.getByText(/had gone into a world stock index fund instead/)).toBeInTheDocument();
   });
@@ -371,7 +371,7 @@ describe('PortfolioChart when the page moves or changes size', () => {
     let width = 800;
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => box(width));
     const clearRect = vi.fn();
-    const context = new Proxy({ clearRect, createLinearGradient: () => ({ addColorStop: vi.fn() }) } as Record<string, unknown>, {
+    const context = new Proxy({ clearRect, measureText: () => ({ width: 60 }), createLinearGradient: () => ({ addColorStop: vi.fn() }) } as Record<string, unknown>, {
       get: (target, name: string) => (name in target ? target[name] : () => undefined),
       set: () => true,
     });
@@ -390,6 +390,25 @@ describe('PortfolioChart when the page moves or changes size', () => {
     // One each for the grid and for the lines
     expect(clearRect).toHaveBeenCalledTimes(2);
     expect(clearRect).toHaveBeenLastCalledWith(0, 0, 500, 300);
+  });
+
+  it('gives the money scale the room its widest amount needs, so none is cut off at the edge', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(box(800));
+    const amounts: Array<{ text: string; right: number }> = [];
+    const width = (text: string) => text.length * 14;
+    const state: Record<string, unknown> = {
+      measureText: (text: string) => ({ width: width(text) }),
+      createLinearGradient: () => ({ addColorStop: vi.fn() }),
+      fillText: (text: string, x: number) => {
+        if (text.includes('€')) amounts.push({ text, right: x });
+      },
+    };
+    const context = new Proxy(state, { get: (target, name: string) => (name in target ? target[name] : () => undefined), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
+
+    expect(amounts.length).toBeGreaterThanOrEqual(5);
+    for (const { text, right } of amounts) expect(right - width(text)).toBeGreaterThanOrEqual(0);
   });
 
   it.each(['scroll', 'resize'])('puts the tooltip away on %s', (type) => {

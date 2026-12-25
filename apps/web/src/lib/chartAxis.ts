@@ -35,3 +35,21 @@ export function axisLabels(points: readonly ChartDataPoint[], locale: string, ma
   }
   return labels;
 }
+
+/** Between the money scale and the plot, and the least there is between two dates (px). */
+export const SCALE_GAP = 8;
+const DATE_GAP = 16;
+const MIN_DATES = 2;
+const MAX_DATES = 6;
+
+/** The room the money scale takes on the left: its widest amount, and never less than `minimum`, so small amounts do not move the plot. Pure. */
+export const scaleGutter = (labelWidths: readonly number[], minimum: number): number => Math.max(minimum, Math.ceil(Math.max(0, ...labelWidths)) + SCALE_GAP);
+
+/**
+ * How many dates of this width fit under a plot without touching: its two ends at least. The outer ones are written inwards from the
+ * ends and the others centred, so the first and last steps hold a date and a half. Pure.
+ */
+export function datesThatFit(plotWidth: number, dateWidth: number): number {
+  const fit = Math.floor(plotWidth / (dateWidth * 1.5 + DATE_GAP)) + 1;
+  return Math.max(MIN_DATES, Math.min(MAX_DATES, fit));
+}

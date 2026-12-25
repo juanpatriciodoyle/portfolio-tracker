@@ -55,7 +55,6 @@
   --accent-blue-glow: rgba(37, 99, 235, 0.35);
   --gradient-accent-soft: linear-gradient(135deg, var(--accent-blue-subtle), rgba(59, 130, 246, 0.06));
   --gradient-accent-soft-hover: linear-gradient(135deg, rgba(37, 99, 235, 0.28), rgba(59, 130, 246, 0.16));
-  --avatar-hover-glow: rgba(59, 130, 246, 0.35);
 
   /* Financial Semantics (PnL) */
   --color-profit: #10B981;
@@ -461,6 +460,8 @@ select:disabled {
   width: 100%;
   height: 300px;
   display: block;
+  /* Text drawn on a canvas takes the page's enlargement too; the axis font is already written at its final size (`lib/chartTheme.ts`). */
+  font-size-adjust: none;
 }
 /* The lines lie over the grid on their own canvas, so they can be uncovered without drawing anything again. */
 .portfolio-chart-canvas-wrap .portfolio-chart-series {
@@ -2016,21 +2017,18 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .holdings-empty { padding: 36px 16px; text-align: center; color: var(--text-muted); }
 
 .help-tip { position: relative; display: inline-flex; }
-.help-tip__button {
+.help-tip__icon {
   display: inline-flex;
   padding: 4px;
-  border: none;
   border-radius: 4px;
-  background: none;
   color: var(--text-muted);
-  cursor: pointer;
+  cursor: help;
 }
-.help-tip__button:hover,
-.help-tip__button[aria-expanded='true'] { color: var(--text-primary); }
+.help-tip__icon[data-open='true'] { color: var(--text-primary); }
 .help-tip__popover {
   position: fixed;
   z-index: 1000;
-  padding: 12px 36px 12px 14px;
+  padding: 12px 14px;
   border: 1px solid var(--border-popover);
   border-radius: 10px;
   background-color: var(--bg-popover);
@@ -2041,20 +2039,6 @@ input, textarea { caret-color: var(--accent-blue-light); }
   line-height: var(--line-height-text);
   text-align: left;
 }
-.help-tip__text { margin: 0; }
-.help-tip__close {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: inline-flex;
-  padding: 4px;
-  border: none;
-  border-radius: 4px;
-  background: none;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.help-tip__close:hover { color: var(--text-primary); }
 
 /* Cards: the holdings on a narrow screen */
 .holding-cards { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
@@ -2291,11 +2275,9 @@ input, textarea { caret-color: var(--accent-blue-light); }
   .switch,
   .profile-entry,
   .tx-max,
-  .help-tip__button,
-  .help-tip__close,
+  .help-tip__icon,
   .language-menu__item { min-height: var(--touch-target); }
-  .help-tip__button,
-  .help-tip__close { min-width: var(--touch-target); align-items: center; justify-content: center; }
+  .help-tip__icon { min-width: var(--touch-target); align-items: center; justify-content: center; }
   .header-icon-button,
   .header-primary,
   .profile-entry,
@@ -2308,8 +2290,8 @@ input, textarea { caret-color: var(--accent-blue-light); }
    ========================================================================= */
 .hero__meta-group { display: flex; flex-direction: column; gap: 4px; }
 .hero__meta--quiet { font-size: 14px; color: var(--text-muted); cursor: help; }
-/* What drove the profit, under both figures and held to a readable measure. */
-.hero__story { margin: 0; max-width: 92ch; font-size: 15px; line-height: var(--line-height-text); color: var(--text-secondary); }
+/* What drove the profit, inside "How this adds up": as wide as the list above it. */
+.hero__story { width: min(520px, 100%); margin: 4px 0 8px; font-size: 15px; line-height: var(--line-height-text); color: var(--text-secondary); }
 
 .goals-strip {
   display: flex;

@@ -241,37 +241,20 @@ describe('HoldingsTable: sorting', () => {
 });
 
 describe('HoldingsTable: the "?" explanations', () => {
-  it('explains Profit in one plain sentence, in a popover that Esc closes', () => {
+  it('explains Profit in one plain sentence on hover, and Esc puts it away', () => {
     renderTable();
-    const help = screen.getByRole('button', { name: 'About Profit' });
-    expect(help).toHaveAttribute('aria-expanded', 'false');
-
-    fireEvent.click(help);
-    expect(help).toHaveAttribute('aria-expanded', 'true');
-    const popover = screen.getByRole('dialog', { name: 'Profit' });
-    expect(popover).toHaveTextContent('What this holding has earned or lost compared with what you paid for it.');
+    fireEvent.mouseEnter(screen.getByRole('img', { name: 'About Profit' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('What this holding has earned or lost compared with what you paid for it.');
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(help).toHaveAttribute('aria-expanded', 'false');
-  });
-
-  it('closes on a click elsewhere, and on its own close button', () => {
-    renderTable();
-    fireEvent.click(screen.getByRole('button', { name: 'About Profit' }));
-    fireEvent.mouseDown(document.body);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'About Profit' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('floats above the table instead of inside its scrolling area', () => {
     renderTable();
     fireEvent.click(screen.getByRole('button', { name: 'Customize columns' }));
-    fireEvent.click(screen.getByRole('button', { name: 'About Profit' }));
-    const popover = screen.getByRole('dialog', { name: 'Profit' });
+    fireEvent.mouseEnter(screen.getByRole('img', { name: 'About Profit' }));
+    const popover = screen.getByRole('tooltip');
     expect(popover.closest('table')).toBeNull();
     expect(popover.parentElement).toBe(document.body);
   });
@@ -282,8 +265,9 @@ describe('HoldingsTable: the "?" explanations', () => {
     chooseColumn('What you paid');
     chooseColumn('Yearly return');
     for (const term of ['Profit', 'What you paid', 'Yearly return']) {
-      fireEvent.click(screen.getByRole('button', { name: `About ${term}` }));
-      expect(screen.getByRole('dialog', { name: term })).toBeInTheDocument();
+      const help = screen.getByRole('img', { name: `About ${term}` });
+      fireEvent.mouseEnter(help);
+      expect(help).toHaveAttribute('aria-describedby', screen.getByRole('tooltip').id);
       fireEvent.keyDown(document, { key: 'Escape' });
     }
   });
@@ -396,8 +380,8 @@ describe('HoldingsTable in Argentine Spanish', () => {
 
   it('explains Profit in Spanish', () => {
     renderSpanish();
-    fireEvent.click(screen.getByRole('button', { name: 'Sobre Ganancia' }));
-    expect(screen.getByRole('dialog', { name: 'Ganancia' })).toHaveTextContent('Lo que esta tenencia ganó o perdió frente a lo que pagaste por ella.');
+    fireEvent.mouseEnter(screen.getByRole('img', { name: 'Sobre Ganancia' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Lo que esta tenencia ganó o perdió frente a lo que pagaste por ella.');
   });
 });
 
