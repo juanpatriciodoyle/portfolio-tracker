@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const STYLESHEETS = ['index.css', 'components/wizard/dialog.css', 'components/profile/profile.css'];
+const STYLESHEETS = ['index.css', 'components/wizard/dialog.css', 'components/profile/profile.css', 'components/login/login.css'];
 
 describe('focus is shown as a border, never an outline', () => {
   it.each(STYLESHEETS)('%s draws no outline ring', (file) => {

@@ -1,0 +1,223 @@
+/* =========================================================================
+   THE WAY IN: a scene in three depths behind what the app is for and how to enter.
+   Colours and timings come from the tokens in index.css.
+   ========================================================================= */
+
+.login {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  overflow: auto;
+  background-color: var(--bg-canvas);
+}
+.login__language {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+}
+/* `margin: auto` centres and, unlike `align-items`, lets a short screen scroll to the top of it. */
+.login__content {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  align-items: center;
+  gap: clamp(32px, 8vw, 120px);
+  width: min(1120px, 100%);
+  margin: auto;
+  padding: 72px 32px;
+  box-sizing: border-box;
+}
+.login__brand {
+  margin: 0 0 20px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-secondary);
+}
+.login__headline {
+  margin: 0;
+  max-width: 11ch;
+  font-size: clamp(2.5rem, 5.5vw, 4.25rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  color: var(--text-primary);
+  text-wrap: balance;
+}
+/* A plain block, so the human check (nothing to see, unless it cannot load) takes no room of its own. */
+.login__card {
+  padding: 32px;
+  border-radius: var(--radius-dialog);
+  box-shadow: var(--shadow-dialog);
+  text-align: center;
+}
+.login__ways {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.login__message {
+  margin-bottom: 20px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-subtle-color);
+  border-radius: 8px;
+  background-color: var(--bg-input);
+  color: var(--text-heading);
+  font-size: 13px;
+  text-align: left;
+}
+.login__message--error {
+  border-color: var(--color-loss-glow);
+  background-color: var(--color-loss-bg);
+}
+.login__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle-color);
+  border-radius: 10px;
+  background-color: var(--bg-input);
+  color: var(--text-heading);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.login__button:hover {
+  background-color: var(--bg-input-focus);
+  border-color: var(--border-hover);
+}
+.login__button--demo {
+  border-color: var(--accent-primary);
+  background: var(--gradient-accent-soft);
+  color: var(--text-accent);
+}
+.login__button--demo:hover {
+  border-color: var(--accent-blue-light);
+  background: var(--gradient-accent-soft-hover);
+  color: var(--text-accent-hover);
+}
+.login__button:focus-visible {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: inset 0 0 0 1px var(--border-focus);
+}
+.login__key { color: var(--color-profit); }
+.login__demo {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-divider-color);
+}
+.login__blurb {
+  margin: 0 0 12px;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.login__security {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 22px 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.login__security svg { color: var(--color-profit); }
+
+/* ---------- The scene ---------- */
+
+.login-backdrop {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* Each layer is larger than the screen, so moving it never shows an edge. */
+.login-backdrop__layer {
+  position: absolute;
+  inset: -56px;
+  will-change: transform;
+}
+.login-backdrop__grid {
+  background-image:
+    linear-gradient(var(--chart-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--chart-grid-line) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 60%, #000 10%, transparent 72%);
+  mask-image: radial-gradient(ellipse at 50% 60%, #000 10%, transparent 72%);
+}
+.login-backdrop__chart {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 58%;
+  opacity: 0.55;
+  animation: login-draw 1.6s var(--ease-out) 0.15s backwards;
+}
+.login-backdrop__line,
+.login-backdrop__benchmark {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.login-backdrop__line { stroke: var(--chart-line-portfolio); stroke-width: 2; }
+.login-backdrop__benchmark { stroke: var(--color-benchmark); stroke-width: 1.5; stroke-dasharray: 5 5; opacity: 0.6; }
+@keyframes login-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* Pieces of the app, up close: shapes only. They sit around the edges, clear of the words and the card. */
+.login-piece {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 16px;
+  box-shadow: var(--shadow-dialog);
+  animation: login-arrive var(--motion-enter) var(--ease-out) backwards;
+}
+/* `.surface-lit` makes its element `relative`: these are placed. */
+.login-piece.surface-lit { position: absolute; }
+@keyframes login-arrive { from { opacity: 0; transform: translateY(24px) scale(0.96); } }
+.login-piece--bars { top: 12%; left: 7%; width: 200px; rotate: -6deg; animation-delay: 0.3s; }
+.login-piece--ring { top: 10%; right: 12%; align-items: center; rotate: 7deg; animation-delay: 0.38s; }
+.login-piece--spark { bottom: 11%; left: 14%; width: 190px; rotate: 4deg; animation-delay: 0.46s; }
+.login-piece--goal { bottom: 14%; right: 7%; width: 210px; rotate: -5deg; animation-delay: 0.54s; }
+.login-piece__bar { display: block; height: 6px; border-radius: 3px; background-color: var(--chart-color-1); }
+.login-piece__bar:nth-child(2) { width: 72%; background-color: var(--chart-color-2); }
+.login-piece__bar:nth-child(3) { width: 46%; background-color: var(--chart-color-3); }
+.login-piece__bar:nth-child(4) { width: 24%; background-color: var(--chart-color-4); }
+.login-piece__ring {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: conic-gradient(var(--chart-color-1) 0 51%, var(--chart-color-2) 0 83%, var(--chart-color-3) 0 93%, var(--chart-color-4) 0);
+  -webkit-mask: radial-gradient(circle, transparent 56%, #000 57%);
+  mask: radial-gradient(circle, transparent 56%, #000 57%);
+}
+.login-piece__text { display: block; width: 45%; height: 8px; border-radius: 4px; background-color: var(--border-subtle-color); }
+.login-piece svg { width: 100%; height: 40px; fill: none; stroke: var(--color-profit); stroke-width: 2; stroke-linejoin: round; }
+.login-piece__track { display: block; height: 8px; border-radius: 4px; background-color: var(--bg-badge); overflow: hidden; }
+.login-piece__track span { display: block; width: 68%; height: 100%; background-color: var(--color-portfolio); }
+
+/* One column: the words above the card, and the close-up pieces would only be in the way. */
+@media (max-width: 899px) {
+  .login__content { grid-template-columns: minmax(0, 400px); justify-content: center; text-align: center; padding: 72px 16px 32px; }
+  .login__headline { max-width: none; font-size: 2.25rem; }
+  .login__card { padding: 24px; }
+  .login-piece { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-backdrop__layer { will-change: auto; }
+  .login-backdrop__chart { animation: none; }
+  .login-piece { animation: hero-fade 0.25s ease backwards; }
+}
