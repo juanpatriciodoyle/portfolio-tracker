@@ -60,7 +60,7 @@ describe('tapping twice records one transaction', () => {
     vi.stubGlobal('fetch', vi.fn());
   });
 
-  it('on Confirm, by tap or by Enter', async () => {
+  it('on Save transaction, by tap or by Enter', async () => {
     const request = pendingRequest<Response>();
     const sent = vi.fn().mockReturnValue(request.promise);
     vi.stubGlobal('fetch', sent);
@@ -68,13 +68,13 @@ describe('tapping twice records one transaction', () => {
     fireEvent.click(screen.getByRole('button', { name: /Deposit/ }));
     fireEvent.change(screen.getByPlaceholderText('e.g. 5000.00'), { target: { value: '500' } });
 
-    const form = screen.getByRole('button', { name: 'Confirm' }).closest('form');
+    const form = screen.getByRole('button', { name: 'Save transaction' }).closest('form');
     submitTwice(form);
-    tapTwice(screen.getByRole('button', { name: /Confirming/ }));
+    tapTwice(screen.getByRole('button', { name: /Saving/ }));
 
     const writes = sent.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(writes).toHaveLength(1);
-    expect(screen.getByRole('button', { name: /Confirming/ })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: /Saving/ })).toHaveAttribute('aria-busy', 'true');
     await act(async () => request.settle(respond({ ok: true })));
   });
 
@@ -89,9 +89,9 @@ describe('tapping twice records one transaction', () => {
     fireEvent.click(screen.getByRole('button', { name: /Deposit/ }));
     fireEvent.change(screen.getByPlaceholderText('e.g. 5000.00'), { target: { value: '500' } });
 
-    fireEvent.submit(screen.getByRole('button', { name: 'Confirm' }).closest('form')!);
+    fireEvent.submit(screen.getByRole('button', { name: 'Save transaction' }).closest('form')!);
     await screen.findByText('Not enough cash');
-    fireEvent.submit(screen.getByRole('button', { name: 'Confirm' }).closest('form')!);
+    fireEvent.submit(screen.getByRole('button', { name: 'Save transaction' }).closest('form')!);
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     expect(sent).toHaveBeenCalledTimes(2);

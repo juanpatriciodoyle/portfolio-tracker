@@ -26,6 +26,7 @@ import { readAuthToken } from './lib/authorizedFetch';
 import { endGuestSession } from './lib/guestSession';
 import { mayAddPasskey } from './lib/passkeys';
 import { clearStoredUser, readStoredUser, writeStoredUser } from './lib/storedUser';
+import { forgetUser } from './lib/rememberedUser';
 import AddPasskeyButton from './components/AddPasskeyButton';
 import SkipLink, { MAIN_CONTENT_ID } from './components/SkipLink';
 import type { SignedInUserDto } from './contracts';
@@ -128,6 +129,12 @@ function App() {
         onSignedOut={handleLogout}
         isAdmin={user.isAdmin === true}
         accountName={getGreetingName()}
+        isGuest={user.isGuest === true}
+        onAccountDeleted={() => {
+          forgetUser();
+          navigate('/');
+          handleLogout();
+        }}
         onLogTransaction={() => {
           navigate('/');
           setIsLogOpen(true);

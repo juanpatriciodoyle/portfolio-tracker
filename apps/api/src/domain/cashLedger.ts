@@ -20,14 +20,15 @@ export const isDividend = (entry: Pick<CashEntry, 'type' | 'notes'>): boolean =>
 
 /**
  * What one transaction does to cash. A buy never touches it unless the person said it was paid with cash;
- * a sale always brings its proceeds in. Cash therefore moves only through these rules, and the ledger alone tells the balance.
+ * a sale always brings its proceeds in. A fee comes off a deposit and is paid on top of a withdrawal.
+ * Cash therefore moves only through these rules, and the ledger alone tells the balance.
  */
 export function cashEffect(entry: CashEntry): number {
   switch (entry.type) {
     case 'DEPOSIT':
-      return entry.amount;
+      return entry.amount - entry.fee;
     case 'WITHDRAWAL':
-      return -entry.amount;
+      return -(entry.amount + entry.fee);
     case 'BOUGHT':
       return entry.paidWithCash ? -(entry.amount + entry.fee) : 0;
     case 'SOLD':

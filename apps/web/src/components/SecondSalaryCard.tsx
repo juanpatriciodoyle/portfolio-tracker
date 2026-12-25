@@ -13,16 +13,18 @@ import { useSubmitOnce } from '../hooks/useSubmitOnce';
 
 interface SecondSalaryCardProps {
   secondSalary: SecondSalaryResponse;
+  /** The city lived in today: whose costs the figure is set against. */
+  home?: string;
   /** Sets the monthly amount to aim at; null clears it. */
   onSaveTarget: (monthlyMinor: number | null) => Promise<MutationResult>;
 }
 
 /** What the portfolio pays each month, and how close that is to the amount the person chose to aim at. */
-export default function SecondSalaryCard({ secondSalary, onSaveTarget }: SecondSalaryCardProps) {
+export default function SecondSalaryCard({ secondSalary, home, onSaveTarget }: SecondSalaryCardProps) {
   const words = useTranslation();
   const { t, locale } = words;
   const id = useId();
-  const view = describeSecondSalary(secondSalary, intlLocale(locale), t);
+  const view = describeSecondSalary(secondSalary, intlLocale(locale), t, home);
   const [editing, setEditing] = useState(false);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -128,6 +130,7 @@ export default function SecondSalaryCard({ secondSalary, onSaveTarget }: SecondS
       )}
 
       {view.covers && <p className="second-salary-card__covers">{view.covers}</p>}
+      <p className="second-salary-card__assumption">{view.assumption}</p>
     </section>
   );
 }

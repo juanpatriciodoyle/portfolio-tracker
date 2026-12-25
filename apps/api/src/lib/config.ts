@@ -23,6 +23,8 @@ export interface AppConfig {
   readonly allowRegistration: boolean;
   /** "Try the demo": a private demo account for every visit. Off by default in production unless set. */
   readonly enableDemo: boolean;
+  /** Shown on the privacy page as where to write about one's data. */
+  readonly contactEmail: string | null;
   readonly benchmarkRefresh: boolean;
   /** The human check (hCaptcha) before Google sign-in and the demo. Absent: no check, no widget. */
   readonly hcaptcha: { readonly secret: string; readonly siteKey: string } | undefined;
@@ -63,6 +65,7 @@ const settings = z.object({
   BENCHMARK_REFRESH: z.string().optional(),
   HCAPTCHA_SECRET: z.string().optional(),
   HCAPTCHA_SITEKEY: z.string().optional(),
+  CONTACT_EMAIL: z.email({ error: 'must be an email address' }).optional(),
 });
 
 const NAMES = Object.keys(settings.shape);
@@ -138,6 +141,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     allowRegistration: values.ALLOW_REGISTRATION,
     enableDemo: values.ENABLE_DEMO ?? !production,
     benchmarkRefresh: values.BENCHMARK_REFRESH !== 'off',
+    contactEmail: values.CONTACT_EMAIL ?? null,
     hcaptcha: values.HCAPTCHA_SECRET !== undefined && values.HCAPTCHA_SITEKEY !== undefined ? { secret: values.HCAPTCHA_SECRET, siteKey: values.HCAPTCHA_SITEKEY } : undefined,
   };
 }

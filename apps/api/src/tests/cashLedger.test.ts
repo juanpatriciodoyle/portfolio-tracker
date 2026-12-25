@@ -16,6 +16,16 @@ describe('cashEffect: what one transaction does to cash', () => {
     expect(cashEffect(entry('WITHDRAWAL', 200))).toBe(-200);
   });
 
+  it('takes a fee off a deposit and charges it on top of a withdrawal', () => {
+    expect(cashEffect(entry('DEPOSIT', 500, { fee: 10 }))).toBe(490);
+    expect(cashEffect(entry('WITHDRAWAL', 200, { fee: 3 }))).toBe(-203);
+  });
+
+  it('leaves the money put in at the amount, so a fee shows as a cost', () => {
+    expect(moneyPutInEffect(entry('DEPOSIT', 500, { fee: 10 }))).toBe(500);
+    expect(moneyPutInEffect(entry('WITHDRAWAL', 200, { fee: 3 }))).toBe(-200);
+  });
+
   it('never touches cash for a buy, however large, unless it was paid with cash', () => {
     expect(cashEffect(entry('BOUGHT', 1800, { fee: 5 }))).toBe(0);
   });

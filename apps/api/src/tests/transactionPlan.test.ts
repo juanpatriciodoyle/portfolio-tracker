@@ -77,6 +77,12 @@ describe('planTransaction: what recording a transaction changes', () => {
   });
 
   describe('a deposit or withdrawal', () => {
+    it('moves the amount less the fee in, and the amount plus the fee out', () => {
+      expect(planTransaction(command({ type: 'DEPOSIT', symbol: 'DEPOSIT', quantity: 1, amount: 300, fee: 5 }), null).transaction.totalAmount).toBe(295);
+      expect(planTransaction(command({ type: 'WITHDRAWAL', symbol: 'WITHDRAWAL', quantity: 1, amount: 300, fee: 5 }), null).transaction.totalAmount).toBe(305);
+    });
+
+
     it('changes no position and books no gain', () => {
       for (const type of ['DEPOSIT', 'WITHDRAWAL'] as const) {
         const plan = planTransaction(command({ type, symbol: type, quantity: 1, amount: 300, fee: 0 }), null);

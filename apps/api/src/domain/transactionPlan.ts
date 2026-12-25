@@ -63,8 +63,9 @@ export interface TransactionPlan {
   readonly realizedGain: NewRealizedGain | null;
 }
 
-/** What a transaction moves in all: a buy pays its fee on top, every other kind has it taken off. */
-export const totalAmountOf = (type: TransactionCommand['type'], amount: number, fee: number): number => amount + (type === 'BOUGHT' ? fee : -fee);
+/** What a transaction moves in all: a buy and a withdrawal pay their fee on top, a sale and a deposit have it taken off. */
+export const totalAmountOf = (type: TransactionCommand['type'], amount: number, fee: number): number =>
+  amount + (type === 'BOUGHT' || type === 'WITHDRAWAL' ? fee : -fee);
 
 /** A position this small is dust left by float arithmetic, not something held. */
 const DUST_COST = 0.01;

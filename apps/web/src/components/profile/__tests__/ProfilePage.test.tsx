@@ -205,8 +205,8 @@ describe('ProfilePage comparing', () => {
     fireEvent.click(within(cardFor('Lisbon')).getByRole('button', { name: 'Compare' }));
 
     const table = await screen.findByRole('table', { name: /differ by more than 5%/ });
-    expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['🇵🇹 Lisbon', '🇪🇸 Madrid']);
-    expect(within(table).getByRole('row', { name: /Fixed costs €1,250 €1,500/ })).toBeInTheDocument();
+    expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['🇵🇹 Lisbon', '🇪🇸 Madrid', 'Difference']);
+    expect(within(table).getByRole('row', { name: /Fixed costs €1,250 €1,500 \+€250/ })).toBeInTheDocument();
     expect(within(table).queryByRole('row', { name: /^Income/ })).not.toBeInTheDocument();
     expect(apiRequest.mock.calls.some(([path]) => path.startsWith('/api/living-phases/compare'))).toBe(false);
   });
@@ -432,7 +432,7 @@ describe('ProfilePage bills', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Enter it manually' }));
     // The wizard is a new dialog after the first step: ask for it again.
     const wizard = within(screen.getByRole('dialog', { name: 'Add an expense' }));
-    fireEvent.change(wizard.getByLabelText('Who sent it?'), { target: { value: 'Iberdrola' } });
+    fireEvent.change(wizard.getByLabelText('Who do you pay?'), { target: { value: 'Iberdrola' } });
     fireEvent.click(wizard.getByRole('radio', { name: 'Electricity' }));
     fireEvent.click(wizard.getByRole('button', { name: 'Continue' }));
     fireEvent.change(wizard.getByLabelText('Total on the bill'), { target: { value: '96' } });
@@ -471,7 +471,7 @@ describe('ProfilePage bills', () => {
     const dialog = within(screen.getByRole('dialog', { name: 'Add an expense' }));
     fireEvent.click(dialog.getByRole('button', { name: 'Enter it manually' }));
     const wizard = within(screen.getByRole('dialog', { name: 'Add an expense' }));
-    fireEvent.change(wizard.getByLabelText('Who sent it?'), { target: { value: 'Iberdrola' } });
+    fireEvent.change(wizard.getByLabelText('Who do you pay?'), { target: { value: 'Iberdrola' } });
     fireEvent.click(wizard.getByRole('radio', { name: 'Electricity' }));
     fireEvent.click(wizard.getByRole('button', { name: 'Continue' }));
     fireEvent.change(wizard.getByLabelText('Total on the bill'), { target: { value: '96' } });
@@ -512,7 +512,7 @@ describe('ProfilePage bills', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Enter it manually' }));
     // The wizard is a new dialog after the first step: ask for it again.
     const wizard = within(screen.getByRole('dialog', { name: 'Add an expense' }));
-    fireEvent.change(wizard.getByLabelText('Who sent it?'), { target: { value: 'Iberdrola' } });
+    fireEvent.change(wizard.getByLabelText('Who do you pay?'), { target: { value: 'Iberdrola' } });
     fireEvent.click(wizard.getByRole('radio', { name: 'Electricity' }));
     fireEvent.click(wizard.getByRole('button', { name: 'Continue' }));
     fireEvent.change(wizard.getByLabelText('Total on the bill'), { target: { value: '70' } });

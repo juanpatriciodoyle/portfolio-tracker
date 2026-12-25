@@ -488,3 +488,37 @@ describe('POST /api/auth/google with no human check configured', () => {
     expect(response.status).toBe(200);
   });
 });
+
+describe('DELETE /api/account', () => {
+  const twoAccounts = async () => {
+    const users = new InMemoryUserRepository();
+    const mine = await users.create('hash:mine@example.com', NEW_USER_DEFAULTS);
+    const theirs = await users.create('hash:theirs@example.com', NEW_USER_DEFAULTS);
+    return { users, mine, theirs, app: buildAuth({ users }) };
+  };
+
+  it('erases the account of the session, and only that one, whatever the request says', async () => {
+    const { app, users, mine, theirs } = await twoAccounts();
+
+    const response = await request(app).delete(`/api/account?userId=${theirs.id}`).set('Authorization', bearer(mine.id)).send({ userId: theirs.id });
+
+    expect(response.status).toBe(204);
+    expect(await users.findById(mine.id)).toBeNull();
+    expect(await users.findById(theirs.id)).not.toBeNull();
+  });
+
+  it('needs a session', async () => {
+    const { app, users } = await twoAccounts();
+
+    expect((await request(app).delete('/api/account')).status).toBe(401);
+    expect(users.size).toBe(2);
+  });
+
+  it('refuses a demo guest', async () => {
+    const { app, users } = await twoAccounts();
+    users.addGuest('guest-1');
+
+    expect((await request(app).delete('/api/account').set('Authorization', bearer('guest-1'))).status).toBe(404);
+    expect(await users.findById('guest-1')).not.toBeNull();
+  });
+});

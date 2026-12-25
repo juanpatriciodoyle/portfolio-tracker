@@ -43,7 +43,7 @@ import { createAppConfigRouter } from './routes/appConfig';
 import { createAuthRouter } from './routes/auth';
 import { createDemoRouter, createDisabledDemoRouter } from './routes/demo';
 import { apiErrorHandler, apiNotFound, JSON_BODY_LIMIT } from './routes/fallbacks';
-import { allowlistGate } from './routes/allowlistGate';
+import { accountGate } from './routes/accountGate';
 import { guestGate } from './routes/guestGate';
 import { createHealthRouter } from './routes/health';
 import { createMarketRouter } from './routes/market';
@@ -77,7 +77,7 @@ app.use(express.json({ limit: JSON_BODY_LIMIT }));
 app.use('/api', createHealthRouter({ checkDatabase: async () => void (await db.$queryRaw`SELECT 1`) }));
 
 // What the sign-in screen needs to know before anyone is signed in.
-app.use('/api', createAppConfigRouter({ demoEnabled: config.enableDemo, captchaSiteKey: config.hcaptcha?.siteKey ?? null }));
+app.use('/api', createAppConfigRouter({ demoEnabled: config.enableDemo, captchaSiteKey: config.hcaptcha?.siteKey ?? null, contactEmail: config.contactEmail }));
 
 // A demo guest's session is only as good as the guest's account: erased (signed out, or the hour is over) means the token stops working at once.
 const guestAccounts = new PrismaGuestAccounts(db);
@@ -100,8 +100,8 @@ const auth = new AuthService({
   allowlist: allowlistOf(config.allowedEmails, hashUserIdentity),
   now: () => new Date(),
 });
-// With a guest list, being taken off it ends the sessions already open, not only the next sign-in.
-app.use('/api', allowlistGate((userId) => auth.mayKeepSession(userId)));
+// Deleting an account, or taking someone off a guest list, ends the sessions already open, not only the next sign-in.
+app.use('/api', accountGate((userId) => auth.mayKeepSession(userId)));
 
 // Profile, living phases and fixed costs (field-level encrypted; see routes/profileFeature.ts).
 const { benchmarkRefresher, profileServices } = mountProfileFeature(app, {

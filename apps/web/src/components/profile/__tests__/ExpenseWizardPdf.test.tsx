@@ -58,11 +58,25 @@ describe('adding bills from PDFs', () => {
     return { props, ...view };
   }
 
+  it('says how much was read where the PDF cannot be drawn, and reads another one in its place', async () => {
+    renderPdf({ ...complete, draft: { ...complete.draft, vendor: null, amountMinor: null } });
+    await screen.findByLabelText('Who do you pay?');
+    expect(screen.getByText(/4 of 6 details were read from it/)).toBeInTheDocument();
+
+    const better = pdf('better.pdf');
+    fetchMock.mockResolvedValue(reply(200, complete));
+    fireEvent.change(screen.getByLabelText('Choose another PDF', { selector: 'input' }), { target: { files: [better] } });
+
+    await waitFor(() => expect(screen.getByLabelText('Who do you pay?')).toHaveValue('Iberdrola'));
+    expect(fetchMock.mock.calls.at(-1)?.[1].body).toBe(better);
+    expect(screen.getByText(/All 6 details were read from it/)).toBeInTheDocument();
+  });
+
   it('uploads the raw PDF with its content type and the bearer token, naming the home it was opened from', async () => {
     const files = [pdf()];
     renderPdf(complete, { files });
 
-    await screen.findByLabelText('Who sent it?');
+    await screen.findByLabelText('Who do you pay?');
 
     const [path, init] = fetchMock.mock.calls[0];
     expect(path).toBe('/api/documents/extract?phaseId=p1');
@@ -75,7 +89,7 @@ describe('adding bills from PDFs', () => {
     renderPdf(complete);
     expect(screen.getByText('Reading your bill…')).toBeInTheDocument();
 
-    expect(await screen.findByLabelText('Who sent it?')).toHaveValue('Iberdrola');
+    expect(await screen.findByLabelText('Who do you pay?')).toHaveValue('Iberdrola');
     expect(screen.getByRole('radio', { name: 'Electricity' })).toBeChecked();
     next();
     expect(screen.getByLabelText('Total on the bill')).toHaveValue('96.50');
@@ -90,7 +104,7 @@ describe('adding bills from PDFs', () => {
     const files = [pdf()];
     const { unmount } = renderPdf(complete, { files });
 
-    await screen.findByLabelText('Who sent it?');
+    await screen.findByLabelText('Who do you pay?');
     expect(createObjectURL).toHaveBeenCalledWith(files[0]);
     expect(screen.getByLabelText('Preview of your PDF')).toHaveAttribute('data', 'blob:preview-1');
 
@@ -106,7 +120,7 @@ describe('adding bills from PDFs', () => {
 
   it('logs a bill as a receipt, whatever its category, and closes after the last PDF', async () => {
     const { props } = renderPdf({ ...complete, draft: { ...complete.draft, vendor: 'Landlord', category: 'RENT', cadence: 'MONTHLY', periodStart: '2026-09-01', periodEnd: '2026-09-30' } });
-    await screen.findByLabelText('Who sent it?');
+    await screen.findByLabelText('Who do you pay?');
     next();
     next();
 
@@ -127,7 +141,7 @@ describe('adding bills from PDFs', () => {
 
   it('outlines in yellow each thing the document did not say, with no extra text, and keeps it mandatory', async () => {
     const { props } = renderPdf({ ...complete, draft: { ...emptyDraft, amountMinor: 9650, currency: 'EUR' } });
-    const vendor = await screen.findByLabelText('Who sent it?');
+    const vendor = await screen.findByLabelText('Who do you pay?');
 
     expect(unread(vendor)).toBe(true);
     expect(unread(screen.getByRole('radio', { name: 'Electricity' }))).toBe(true);
@@ -144,7 +158,7 @@ describe('adding bills from PDFs', () => {
 
   it('works out how often it comes from the days the document gave', async () => {
     renderPdf({ ...complete, draft: { ...complete.draft, cadence: null, periodStart: '2026-09-01', periodEnd: '2026-09-30' } });
-    await screen.findByLabelText('Who sent it?');
+    await screen.findByLabelText('Who do you pay?');
     next();
 
     expect(screen.getByRole('radio', { name: 'Every month' })).toBeChecked();
@@ -160,7 +174,7 @@ describe('adding bills from PDFs', () => {
     renderPdf({ draft: emptyDraft, textFound: false, pages: 1, suggestedPhaseId: null });
 
     expect(await screen.findByText('This PDF has no readable text (probably a scan). Fill the details in yourself.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Who sent it?')).toHaveValue('');
+    expect(screen.getByLabelText('Who do you pay?')).toHaveValue('');
   });
 
   it.each([
@@ -186,7 +200,7 @@ describe('adding bills from PDFs', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByLabelText('Who sent it?')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Who do you pay?')).toBeInTheDocument();
   });
 
   it('rejects a wrong file type without sending a request', async () => {
@@ -200,7 +214,7 @@ describe('adding bills from PDFs', () => {
     let resolveSave: (value: MutationResult<unknown>) => void = () => undefined;
     const onSubmitReceipt = vi.fn(() => new Promise<MutationResult<unknown>>((resolve) => (resolveSave = resolve)));
     const { props } = renderPdf(complete, { onSubmitReceipt });
-    await screen.findByLabelText('Who sent it?');
+    await screen.findByLabelText('Who do you pay?');
     next();
     next();
 
@@ -217,10 +231,10 @@ describe('adding bills from PDFs', () => {
 
   it('closes with Escape and is announced as a dialog', async () => {
     const { props } = renderPdf(complete);
-    await screen.findByLabelText('Who sent it?');
+    await screen.findByLabelText('Who do you pay?');
 
     expect(screen.getByRole('dialog', { name: 'Add a bill from a PDF' })).toHaveAttribute('aria-modal', 'true');
-    fireEvent.keyDown(screen.getByLabelText('Who sent it?'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByLabelText('Who do you pay?'), { key: 'Escape' });
 
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
@@ -229,7 +243,7 @@ describe('adding bills from PDFs', () => {
     const many = () => [pdf('enero.pdf'), pdf('febrero.pdf'), pdf('marzo.pdf')];
     const progress = (text: string) => screen.findByRole('dialog', { name: new RegExp(text) });
     const logBill = async () => {
-      await screen.findByLabelText('Who sent it?');
+      await screen.findByLabelText('Who do you pay?');
       next();
       next();
       fireEvent.click(screen.getByRole('button', { name: 'Log bill' }));
@@ -262,7 +276,7 @@ describe('adding bills from PDFs', () => {
 
     it('skips a PDF without logging it', async () => {
       const { props } = renderPdf(complete, { files: many() });
-      await screen.findByLabelText('Who sent it?');
+      await screen.findByLabelText('Who do you pay?');
 
       fireEvent.click(screen.getByRole('button', { name: 'Skip this one' }));
 
@@ -274,7 +288,7 @@ describe('adding bills from PDFs', () => {
       const { props } = renderPdf(complete, { files: many() });
       await logBill();
       await progress('Bill 2 of 3 · febrero.pdf');
-      await screen.findByLabelText('Who sent it?');
+      await screen.findByLabelText('Who do you pay?');
 
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
@@ -289,7 +303,7 @@ describe('adding bills from PDFs', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Skip this one' }));
 
       expect(await progress('Bill 2 of 3 · febrero.pdf')).toBeInTheDocument();
-      expect(await screen.findByLabelText('Who sent it?')).toHaveValue('Iberdrola');
+      expect(await screen.findByLabelText('Who do you pay?')).toHaveValue('Iberdrola');
     });
   });
 });

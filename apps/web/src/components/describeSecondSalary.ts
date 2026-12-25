@@ -1,7 +1,7 @@
 import { currentTranslator, type Translate } from '../i18n/translate';
 import type { MessageKey } from '../i18n/catalogs';
 import type { MilestoneDto, SecondSalaryGap, SecondSalaryResponse } from '../contracts';
-import { displayLocale, formatMinor } from '../lib/money';
+import { displayLocale, formatMinor, formatPercent } from '../lib/money';
 
 type MilestoneKind = MilestoneDto['kind'];
 
@@ -9,6 +9,8 @@ export interface SecondSalaryView {
   explanation: string;
   /** What the portfolio pays each month, e.g. "€1,000 / month". */
   income: string;
+  /** The yearly return the figure rests on. */
+  assumption: string;
   /** Which of the person's living costs that already covers, or why it cannot be said. */
   covers: string;
   /** The bar toward the target the person chose; null until they choose one. */
@@ -51,9 +53,10 @@ function nextMilestone(milestones: readonly MilestoneDto[]): MilestoneDto | unde
   return milestones.filter(({ reached }) => !reached).sort((a, b) => a.monthlyCostMinor - b.monthlyCostMinor)[0];
 }
 
-function describeCovers(result: SecondSalaryResponse, t: Translate): string {
+function describeCovers(result: SecondSalaryResponse, home: string, money: (amountMinor: number) => string, t: Translate): string {
   if (result.gap) return t(GAP_TEXT[result.gap]);
-  if (result.reachedMilestone) return t(REACHED_TEXT[result.reachedMilestone]);
+  const reached = result.milestones.find(({ id }) => id === result.reachedMilestone);
+  if (reached) return t(REACHED_TEXT[reached.id], { amount: money(reached.monthlyCostMinor), city: home });
   const next = nextMilestone(result.milestones);
   if (!next) return '';
   const percent = Math.floor(next.progress * 100);
@@ -62,7 +65,13 @@ function describeCovers(result: SecondSalaryResponse, t: Translate): string {
 }
 
 /** Wording of the second-salary card. The server did the maths: this only decides how to show it. */
-export function describeSecondSalary(result: SecondSalaryResponse, locale: string = displayLocale(), t: Translate = currentTranslator()): SecondSalaryView {
+export function describeSecondSalary(
+  result: SecondSalaryResponse,
+  locale: string = displayLocale(),
+  t: Translate = currentTranslator(),
+  /** The city whose costs the figure is set against. */
+  home: string = t('profile.yourHome')
+): SecondSalaryView {
   const money = (amountMinor: number) => formatMinor(amountMinor, result.currency, locale);
   const income = t('secondSalary.perMonth', { amount: money(result.secondSalaryMinor) });
   const { target } = result;
@@ -70,7 +79,8 @@ export function describeSecondSalary(result: SecondSalaryResponse, locale: strin
   return {
     explanation: t('secondSalary.explanation'),
     income,
-    covers: describeCovers(result, t),
+    assumption: t('secondSalary.assumes', { percent: formatPercent(result.annualYield, locale, 1) }),
+    covers: describeCovers(result, home, money, t),
     target: target && {
       label: t('secondSalary.perMonth', { amount: money(target.monthlyMinor) }),
       fill: target.progress,

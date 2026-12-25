@@ -15,27 +15,27 @@ const MADRID = costs({ RENT: 90_000, ELECTRICITY: 8_000, GAS: 4_000, WATER: 3_00
 
 describe('secondSalaryMinor', () => {
   it('is the capital times the conservative real yield, spread over twelve months', () => {
-    expect(CONSERVATIVE_REAL_YIELD).toBe(0.06);
-    expect(secondSalaryMinor(100_000_00)).toBe(50_000); // €100,000 -> €500 / month
+    expect(CONSERVATIVE_REAL_YIELD).toBe(0.04);
+    expect(secondSalaryMinor(150_000_00)).toBe(50_000); // €150,000 -> €500 / month
   });
 
   it.each([
     ['zero capital', 0, 0],
     ['negative capital (the portfolio owes more than it holds)', -5_000_00, 0],
-    ['rounds half away from zero to a whole cent', 100, 1], // 0.5 cent
-    ['a fraction below half a cent', 99, 0],
+    ['rounds half away from zero to a whole cent', 150, 1], // 0.5 cent
+    ['a fraction below half a cent', 149, 0],
   ])('%s', (_label, capital, expected) => {
     expect(secondSalaryMinor(capital)).toBe(expected);
   });
 
   it('takes another yield when one is passed', () => {
-    expect(secondSalaryMinor(120_000_00, 0.04)).toBe(40_000);
+    expect(secondSalaryMinor(120_000_00, 0.06)).toBe(60_000);
   });
 });
 
 describe('capitalNeededMinor', () => {
   it('is the capital whose second salary just reaches the amount', () => {
-    expect(capitalNeededMinor(300_000)).toBe(600_000_00); // €3,000 / month needs €600,000
+    expect(capitalNeededMinor(300_000)).toBe(900_000_00); // €3,000 / month needs €900,000
   });
 
   it('always rounds up so the capital really reaches the amount', () => {
@@ -49,7 +49,7 @@ describe('capitalNeededMinor', () => {
 
 describe('wealthMilestones', () => {
   it('reports the second salary of the capital', () => {
-    expect(wealthMilestones({ targetMonthlyMinor: null, capitalMinor: 100_000_00, costsByCategoryMinor: MADRID }).secondSalaryMinor).toBe(50_000);
+    expect(wealthMilestones({ targetMonthlyMinor: null, capitalMinor: 150_000_00, costsByCategoryMinor: MADRID }).secondSalaryMinor).toBe(50_000);
   });
 
   it('works out each milestone from the categories of the monthly costs', () => {
@@ -93,7 +93,7 @@ describe('wealthMilestones', () => {
   });
 
   it('has no milestones when no cost is known, and still shows the second salary', () => {
-    const result = wealthMilestones({ targetMonthlyMinor: null, capitalMinor: 100_000_00, costsByCategoryMinor: null });
+    const result = wealthMilestones({ targetMonthlyMinor: null, capitalMinor: 150_000_00, costsByCategoryMinor: null });
     expect(result.milestones).toEqual([]);
     expect(result.reachedMilestone).toBeNull();
     expect(result.secondSalaryMinor).toBe(50_000);

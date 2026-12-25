@@ -1,7 +1,8 @@
 #!/bin/sh
 # Runs on ANOTHER computer (not the server): copies the encrypted backups down and complains when they stop arriving.
 #   pull.sh <user@server:path/to/portfolio-tracker/backups> [destination-folder]
-# Nothing is ever deleted here: if the server loses its files, or is emptied by someone else, these copies stay.
+# Copies older than BACKUP_KEEP_DAYS (90) are deleted, so what a person erased does not live on here. Only while new
+# backups keep arriving, and never the newest 14: if the server loses its files, or stops, these copies stay.
 # The files stay encrypted; the private key is not needed to copy them.
 set -eu
 
@@ -9,6 +10,8 @@ set -eu
 SOURCE="${1%/}/"
 DEST="${2:-$HOME/portfolio-backups}"
 MAX_AGE_HOURS="${BACKUP_MAX_AGE_HOURS:-48}"
+KEEP_DAYS="${BACKUP_KEEP_DAYS:-90}"
+KEEP_AT_LEAST=14
 
 warn() {
   echo "portfolio backups: $1" >&2
@@ -30,4 +33,9 @@ if [ -z "$recent" ]; then
   warn "no backup newer than $MAX_AGE_HOURS hours"
   exit 1
 fi
+
+# Reached only with a recent backup in hand.
+ls -1t "$DEST"/portfolio-*.dump.age | tail -n +"$((KEEP_AT_LEAST + 1))" | while IFS= read -r old; do
+  if [ -n "$(find "$old" -mtime "+$KEEP_DAYS")" ]; then rm -f "$old"; fi
+done
 exit "$copied"

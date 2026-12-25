@@ -27,6 +27,9 @@ export function reviewFormFrom(draft: BillingDraft, currency: string, context: B
   return dated.vendor === '' ? dated : withVendor(dated, dated.vendor, { ...context, today: null });
 }
 
+/** How many facts are looked for in a document. */
+export const DOCUMENT_FIELD_COUNT = 6;
+
 /** The fields the document did not say; the form flags each one until it is filled in. */
 export function blankFields(draft: BillingDraft): ReviewField[] {
   const blanks: ReviewField[] = [];

@@ -108,9 +108,9 @@ describe('positioning', () => {
     const { badges } = describeIt().positioning;
 
     expect(badges).toEqual([
-      { scope: 'COUNTRY', text: 'Top 11% of people in Spain' },
-      { scope: 'CONTINENT', text: 'Top 15% of people in the EU' },
-      { scope: 'WORLD', text: 'Top 2% of people in the world' },
+      { scope: 'COUNTRY', text: 'Top 11% of people in Spain', source: expect.stringMatching(/^(Eurostat|World Bank), \d{4}/)  },
+      { scope: 'CONTINENT', text: 'Top 15% of people in the EU', source: expect.stringMatching(/^(Eurostat|World Bank), \d{4}/)  },
+      { scope: 'WORLD', text: 'Top 2% of people in the world', source: expect.stringMatching(/^(Eurostat|World Bank), \d{4}/)  },
     ]);
   });
 
@@ -229,6 +229,10 @@ describe('describeRefreshedAt', () => {
     const spanishText = [spanish.country, ...spanish.positioning.badges.map((b) => b.text), ...spanish.positioning.insights].join(' | ');
     expect(spanishText).toContain('España');
     expect(spanishText).toContain('Top 11% de las personas en España');
+    expect(spanishText).toContain('Top 15% de las personas en la UE');
+    expect(spanishText).toContain('Top 2% de las personas en el mundo');
+    expect(spanishText).not.toMatch(/the EU|the world/);
+    expect(spanish.positioning.rent?.rows.map((row) => row.label).join(' | ')).not.toMatch(/the EU/);
     expect(spanishText).not.toMatch(/\b(Housing|income)\b/);
   });
 });

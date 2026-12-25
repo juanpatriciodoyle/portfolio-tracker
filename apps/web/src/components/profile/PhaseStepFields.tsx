@@ -130,28 +130,29 @@ export default function PhaseStepFields({
               aria-describedby={describedBy("startDate")}
             />
           </WizardField>
-          <WizardField
-            id={id("endDate")}
-            label={t('phaseFields.movedOut')}
-            error={feedback.errorOf("endDate")}
-            valid={!form.stillLivingHere && feedback.isValid("endDate")}
-          >
-            <input
+          {!form.stillLivingHere && (
+            <WizardField
               id={id("endDate")}
-              type="date"
-              className="form-input"
-              max={today}
-              value={form.endDate}
-              disabled={form.stillLivingHere}
-              onChange={(event) =>
-                onChange("endDate", clampDateYear(event.target.value))
-              }
-              aria-invalid={
-                feedback.errorOf("endDate") !== undefined || undefined
-              }
-              aria-describedby={describedBy("endDate")}
-            />
-          </WizardField>
+              label={t('phaseFields.movedOut')}
+              error={feedback.errorOf("endDate")}
+              valid={feedback.isValid("endDate")}
+            >
+              <input
+                id={id("endDate")}
+                type="date"
+                className="form-input"
+                max={today}
+                value={form.endDate}
+                onChange={(event) =>
+                  onChange("endDate", clampDateYear(event.target.value))
+                }
+                aria-invalid={
+                  feedback.errorOf("endDate") !== undefined || undefined
+                }
+                aria-describedby={describedBy("endDate")}
+              />
+            </WizardField>
+          )}
         </div>
         <label className="profile-check">
           <input
@@ -167,7 +168,33 @@ export default function PhaseStepFields({
     );
   }
 
-  // The last step: the money.
+  // The last step: the money. Jobs that carry on are added to what is typed, so they are asked first.
+  const offersJobs = carry !== undefined && carry.candidates.length > 0;
+  const incomeField = includeIncome && (
+    <WizardField
+      id={id("monthlyIncome")}
+      label={t(offersJobs ? 'phaseFields.otherIncome' : 'phaseFields.income')}
+      error={feedback.errorOf("monthlyIncome")}
+      valid={feedback.isValid("monthlyIncome")}
+    >
+      <input
+        id={id("monthlyIncome")}
+        className="form-input"
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder={offersJobs ? undefined : t('phaseFields.incomePlaceholder')}
+        value={form.monthlyIncome}
+        onChange={(event) =>
+          onChange("monthlyIncome", keepDecimal(event.target.value))
+        }
+        aria-invalid={
+          feedback.errorOf("monthlyIncome") !== undefined || undefined
+        }
+        aria-describedby={describedBy("monthlyIncome")}
+      />
+    </WizardField>
+  );
+
   return (
       <>
         <div className="wizard__row">
@@ -185,39 +212,14 @@ export default function PhaseStepFields({
               ))}
             </select>
           </WizardField>
-          {includeIncome && (
-            <WizardField
-              id={id("monthlyIncome")}
-              label={t('phaseFields.income')}
-              error={feedback.errorOf("monthlyIncome")}
-              valid={feedback.isValid("monthlyIncome")}
-            >
-              <input
-                id={id("monthlyIncome")}
-                className="form-input"
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder={t('phaseFields.incomePlaceholder')}
-                value={form.monthlyIncome}
-                onChange={(event) =>
-                  onChange("monthlyIncome", keepDecimal(event.target.value))
-                }
-                aria-invalid={
-                  feedback.errorOf("monthlyIncome") !== undefined || undefined
-                }
-                aria-describedby={describedBy("monthlyIncome")}
-              />
-            </WizardField>
-          )}
-          {carry && (
-            <CarryJobs
-              candidates={carry.candidates}
-              choice={carry.choice}
-              currency={form.currency}
-              onChange={carry.onChange}
-            />
-          )}
+          {!offersJobs && incomeField}
         </div>
+        {offersJobs && carry && (
+          <>
+            <CarryJobs candidates={carry.candidates} choice={carry.choice} currency={form.currency} onChange={carry.onChange} />
+            {incomeField}
+          </>
+        )}
         <WizardField id={id("tenure")} label={t('phaseFields.housing')}>
           <select
             id={id("tenure")}

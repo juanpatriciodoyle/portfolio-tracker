@@ -133,5 +133,15 @@ export function createAuthRouter(auth: AuthService, { limiter, captcha }: AuthRo
     }
   });
 
+  // Erases the account of whoever is signed in, with everything in it. Which account comes from the session only.
+  router.delete('/account', requireUser, async (req, res) => {
+    try {
+      await auth.deleteAccount(userIdOf(req));
+      res.status(204).end();
+    } catch (error) {
+      respondWithError(error, res);
+    }
+  });
+
   return router;
 }

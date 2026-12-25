@@ -28,7 +28,8 @@ export class PrismaDemoPortfolio implements DemoPortfolioWriter {
       this.db.realizedGain.createMany({
         data: DEMO_REALIZED_GAINS.map((gain) => {
           const id = randomUUID();
-          return { id, userId, date: gain.date, payload: this.seal.seal(SEALED_GAIN, gain, id, userId) };
+          // `createdAt` is when the holding that was sold had been opened: what inflation took from the sale is measured from it.
+          return { id, userId, date: gain.date, createdAt: gain.createdAt, payload: this.seal.seal(SEALED_GAIN, gain, id, userId) };
         }),
       }),
     ]);

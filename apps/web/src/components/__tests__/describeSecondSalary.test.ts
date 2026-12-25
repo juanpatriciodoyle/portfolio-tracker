@@ -10,7 +10,7 @@ const describeIt = (overrides = {}) => describeSecondSalary(makeSecondSalary(ove
 describe('describeSecondSalary', () => {
   it('explains what a second salary is in one plain sentence', () => {
     expect(EXPLANATION).toBe(
-      'The monthly income your portfolio could pay you: like an independent paycheck that covers your life without working.'
+      'The monthly income your portfolio could pay you. Food, transport and leisure are not counted in your costs.'
     );
     expect(describeIt().explanation).toBe(EXPLANATION);
   });
@@ -42,11 +42,15 @@ describe('describeSecondSalary', () => {
   });
 
   it.each([
-    [1, 'Covers 100% of your utilities & subscriptions.'],
-    [2, 'Covers 100% of your rent.'],
-    [3, '100% Living Cost Autonomy (Your capital covers your monthly living costs).'],
-  ] as const)('says what living costs it already covers (milestone %i)', (reachedMilestone, covers) => {
-    expect(describeIt({ reachedMilestone }).covers).toBe(covers);
+    [1, 'Would cover the €300 a month your utilities and subscriptions cost in Madrid.'],
+    [2, 'Would cover the €900 a month your rent costs in Madrid.'],
+    [3, 'Would cover the €1,500 a month you spend on fixed costs in Madrid.'],
+  ] as const)('says which monthly cost it would cover, and where (milestone %i)', (reachedMilestone, covers) => {
+    expect(describeSecondSalary(makeSecondSalary({ reachedMilestone }), 'en-US', translateEnglish, 'Madrid').covers).toBe(covers);
+  });
+
+  it('says the yearly return the figure assumes, and that it is an estimate', () => {
+    expect(describeIt().assumption).toBe('Assumes 4% a year, before tax. An estimate, not a promise.');
   });
 
   it('says how far the nearest cost is when none is covered', () => {

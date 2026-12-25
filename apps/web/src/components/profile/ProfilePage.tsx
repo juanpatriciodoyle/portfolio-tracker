@@ -42,6 +42,8 @@ import { intlLocale } from '../../i18n/locale';
 import UsageAnalytics from './UsageAnalytics';
 import SignOutButton from '../SignOutButton';
 import SkipLink, { MAIN_CONTENT_ID } from '../SkipLink';
+import { PRIVACY_PATH } from '../../lib/privacyPath';
+import DeleteAccount from './DeleteAccount';
 import './profile.css';
 
 interface ProfilePageProps {
@@ -55,6 +57,10 @@ interface ProfilePageProps {
   accountName?: string;
   /** Opens Log Transaction on the dashboard; offered once the first home is saved. */
   onLogTransaction?: () => void;
+  /** A demo guest has no account to delete: signing out erases the copy. */
+  isGuest?: boolean;
+  /** The account was erased. */
+  onAccountDeleted?: () => void;
 }
 
 /** How long the note about a new cost stays on screen. */
@@ -69,7 +75,7 @@ function latestCurrency(phases: readonly LivingPhaseDto[]): string {
   return [...phases].sort((a, b) => b.startDate.localeCompare(a.startDate))[0]?.currency ?? 'EUR';
 }
 
-export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, accountName, onLogTransaction }: ProfilePageProps) {
+export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, accountName, onLogTransaction, isGuest = false, onAccountDeleted }: ProfilePageProps) {
   const { t, locale } = useTranslation();
   const phasesApi = useLivingPhases();
   const profileApi = useProfile();
@@ -137,6 +143,7 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
   const phaseWizardOpen = editor?.mode === 'create' || (editor?.mode === 'edit' && editingPhase !== null);
   // Today comes from the server's clock, the same one that decides which phase is current.
   const today = phasesApi.asOf ?? '';
+  const currentCity = entries.find((entry) => entry.status === 'current')?.city;
   const hasCurrentPhase = entries.some((entry) => entry.status === 'current');
   // With a home saved there is nothing left to start: what is missing is asked later, from the demographics card.
   const profileEmpty = profileApi.status === 'ready' && profileApi.profile !== null && isProfileEmpty(profileApi.profile) && phases.length === 0;
@@ -337,10 +344,17 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
                   </div>
 
                   {from && to && (
-                    <PhaseComparison fromName={from.name} toName={to.name} state={comparison} onClose={() => setCompareIds([])} />
+                    <PhaseComparison
+                      fromName={from.name}
+                      toName={to.name}
+                      from={{ ...from, tenure: phases.find((phase) => phase.id === from.phaseId)?.tenure }}
+                      to={{ ...to, tenure: phases.find((phase) => phase.id === to.phaseId)?.tenure }}
+                      state={comparison}
+                      onClose={() => setCompareIds([])}
+                    />
                   )}
                   {!needsConversion && picked.length >= MIN_COMPARED_PHASES && (
-                    <PhaseComparisonTable entries={picked} onClose={() => setCompareIds([])} />
+                    <PhaseComparisonTable entries={picked} phases={phases} onClose={() => setCompareIds([])} />
                   )}
 
                   {phases.length === 0 ? (
@@ -387,8 +401,8 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
 
               {tab === 'milestones' && (
                 <div role="tabpanel" id={panelId('milestones')} aria-labelledby={tabId('milestones')} className="profile-panel">
-                  {secondSalary && <SecondSalaryCard secondSalary={secondSalary} onSaveTarget={saveSecondSalaryTarget} />}
-                  {capitalHorizon && <CapitalHorizonCard capitalHorizon={capitalHorizon} onSave={saveCapitalMilestones} />}
+                  {secondSalary && <SecondSalaryCard secondSalary={secondSalary} home={currentCity} onSaveTarget={saveSecondSalaryTarget} />}
+                  {capitalHorizon && <CapitalHorizonCard capitalHorizon={capitalHorizon} home={currentCity} onSave={saveCapitalMilestones} />}
                   {expensePhase && billing.benchmarks && (
                     <div className="profile-card">
                       <BenchmarksCard phaseId={expensePhase.id} view={billing.benchmarks} />
@@ -418,6 +432,11 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
           )}
             </>
           )}
+
+          <footer className="profile-account">
+            <a href={PRIVACY_PATH}>{t('privacy.link')}</a>
+            {!isGuest && <DeleteAccount onDeleted={onAccountDeleted ?? onSignedOut} />}
+          </footer>
         </div>
       </main>
 

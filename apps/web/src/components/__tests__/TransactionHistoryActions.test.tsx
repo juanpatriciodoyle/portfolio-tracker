@@ -209,7 +209,7 @@ describe('correcting a transaction', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Buy SYM1, Jan 1, 2024' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Edit transaction' });
-    expect(within(dialog).getByRole('checkbox', { name: /Pay with cash/ })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: /Paid with cash/ })).toBeChecked();
     // The 250 still in the account plus the 1,000 this purchase took out.
     expect(within(dialog).getByText('Available: €1,250')).toBeInTheDocument();
   });

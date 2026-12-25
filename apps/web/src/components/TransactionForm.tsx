@@ -6,6 +6,7 @@ import { intlLocale } from '../i18n/locale';
 import { currencyExponent, formatMinor } from '../lib/money';
 import { correctionOf, type EditableTransaction } from '../lib/transactionRows';
 import { ASSET_CLASSES, normalizeAssetClass, sectorOf } from '../lib/assetClasses';
+import { listedSector, regionOf, REGIONS, SECTORS } from '../lib/instrumentFacts';
 import CurrencyIcon from './CurrencyIcon';
 import MoneyInput from './MoneyInput';
 import { useSubmitOnce } from '../hooks/useSubmitOnce';
@@ -53,7 +54,8 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
   const [date, setDate] = useState(() => (editing ? editing.date.slice(0, 10) : new Date().toISOString().split('T')[0]));
   const [assetClass, setAssetClass] = useState('Stock');
   const [sector, setSector] = useState('Technology');
-  const [region, setRegion] = useState('Europe');
+  /** The region the person chose, or a sale's holding carries; until then it is read from the symbol. */
+  const [pickedRegion, setRegion] = useState('');
 
   // Autocomplete state
   const [searchResults, setSearchResults] = useState<SearchItem[]>([]);
@@ -68,6 +70,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
   const { run, pending: isSubmitting } = useSubmitOnce();
   const [sellingHolding, setSellingHolding] = useState<SellablePosition | null>(null);
   const isSale = type === 'SOLD';
+  const region = pickedRegion || (regionOf(symbol, assetClass) ?? '');
   /** Crypto is a class of asset, not an industry: it has no sector to pick. */
   const hasSector = assetClass !== 'Crypto';
   const sectorToSend = !hasSector ? undefined : isSale ? sector || undefined : sector || SECTORS[0];
@@ -97,6 +100,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
     setIsCompleted(false);
     setSellingHolding(null);
     setPaidWithCash(false);
+    setRegion('');
     setQuantity(next === 'SOLD' ? '' : '1');
   };
 
@@ -139,7 +143,8 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
     setName(item.name);
     if (item.assetClass) setAssetClass(normalizeAssetClass(item.assetClass));
     // Crypto is a class of asset, not an industry: a result that names it as its sector leaves the sector empty.
-    if (item.sector) setSector(sectorOf(item.sector));
+    if (item.sector) setSector(listedSector(item.sector));
+    setRegion('');
     setIsCompleted(true);
     setShowDropdown(false);
     setSearchResults([]);
@@ -210,6 +215,11 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
       return;
     }
 
+    if (!isCashOp && !region) {
+      setStatus({ type: 'error', message: t('tx.errRegion') });
+      return;
+    }
+
     await run(async () => {
       try {
         const response = await authorizedFetch('/api/transactions', {
@@ -243,6 +253,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
           setName('');
           setQuantity(isSale ? '' : '1');
           setSellingHolding(null);
+          setRegion('');
           setAmount('');
           setFee('0');
           setPaidWithCash(false);
@@ -269,7 +280,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
           fontSize: '22px',
           fontWeight: 700,
           color: 'var(--text-primary)',
-          marginBottom: '20px',
+          marginBottom: '6px',
           display: 'flex',
           alignItems: 'center',
           gap: '10px',
@@ -292,6 +303,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
         </div>
         {isEditing ? t('tx.editTitle') : t('header.logTransaction')}
       </h2>
+      <p className="tx-note">{t('tx.note')}</p>
 
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {isEditing && editing && (
@@ -323,93 +335,17 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
             gap: '4px',
           }}
         >
-          <button
-            type="button"
-            onClick={() => chooseTransactionType('BOUGHT')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px',
-              padding: '9px 4px',
-              minHeight: 'var(--touch-target)',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontSize: 'var(--text-xs)',
-              backgroundColor: type === 'BOUGHT' ? 'var(--color-profit)' : 'transparent',
-              color: type === 'BOUGHT' ? 'var(--text-primary)' : 'var(--text-secondary)',
-            }}
-          >
-            <ArrowUpRight size={14} /> {t('tx.type.bought')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => chooseTransactionType('SOLD')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px',
-              padding: '9px 4px',
-              minHeight: 'var(--touch-target)',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontSize: 'var(--text-xs)',
-              backgroundColor: type === 'SOLD' ? 'var(--color-loss)' : 'transparent',
-              color: type === 'SOLD' ? 'var(--text-primary)' : 'var(--text-secondary)',
-            }}
-          >
-            <ArrowDownLeft size={14} /> {t('tx.type.sold')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => chooseTransactionType('DEPOSIT')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px',
-              padding: '9px 4px',
-              minHeight: 'var(--touch-target)',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontSize: 'var(--text-xs)',
-              backgroundColor: type === 'DEPOSIT' ? 'var(--color-deposit)' : 'transparent',
-              color: type === 'DEPOSIT' ? 'var(--text-primary)' : 'var(--text-secondary)',
-            }}
-          >
-            <PlusCircle size={14} /> {t('tx.type.deposit')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => chooseTransactionType('WITHDRAWAL')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px',
-              padding: '9px 4px',
-              minHeight: 'var(--touch-target)',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontSize: 'var(--text-xs)',
-              backgroundColor: type === 'WITHDRAWAL' ? 'var(--color-warning)' : 'transparent',
-              color: type === 'WITHDRAWAL' ? 'var(--text-primary)' : 'var(--text-secondary)',
-            }}
-          >
-            <MinusCircle size={14} /> {t('tx.type.withdraw')}
-          </button>
+          {TYPE_TABS.map(({ value, label, tone, Icon }) => (
+            <button
+              key={value}
+              type="button"
+              className={`tx-type tx-type--${tone}`}
+              aria-pressed={type === value}
+              onClick={() => chooseTransactionType(value)}
+            >
+              <Icon size={14} aria-hidden="true" /> {t(label)}
+            </button>
+          ))}
         </div>
         )}
 
@@ -432,6 +368,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
                 value={symbol}
                 onChange={(e) => {
                   setSymbol(e.target.value);
+                  setRegion('');
                   setIsCompleted(false);
                   if (e.target.value.trim().length < 3) clearSearch();
                 }}
@@ -492,7 +429,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
             )}
 
             {/* Quantity Field (Decimal / Float) */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px' }}>
               <div>
                 <label htmlFor={`${fieldId}-qty`} style={labelStyle}>
                   {t('tx.quantity')}
@@ -563,7 +500,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
               )
             ) : (
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: hasSector ? '1fr 1fr' : '1fr', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: hasSector ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', gap: '12px' }}>
                   <div>
                     <label htmlFor={`${fieldId}-class`} style={labelStyle}>
                       {t('tx.assetClass')}
@@ -597,7 +534,10 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
                   <label htmlFor={`${fieldId}-region`} style={labelStyle}>
                     {t('tx.region')}
                   </label>
-                  <select id={`${fieldId}-region`} value={region} onChange={(e) => setRegion(e.target.value)} style={inputStyle}>
+                  <select id={`${fieldId}-region`} value={region} onChange={(e) => setRegion(e.target.value)} required style={inputStyle}>
+                    <option value="" disabled>
+                      {t('tx.pickRegion')}
+                    </option>
                     {REGIONS.map((option) => (
                       <option key={option} value={option}>
                         {dataLabel(t, 'region', option)}
@@ -611,7 +551,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
         ) : (
           <div>
             <label htmlFor={`${fieldId}-cash`} style={labelStyle}>
-              {t('tx.cashAmount')}
+              {t(type === 'DEPOSIT' ? 'tx.amountDeposited' : 'tx.amountWithdrawn')}
             </label>
             <MoneyInput
               id={`${fieldId}-cash`}
@@ -660,7 +600,10 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
           <label htmlFor={`${fieldId}-fee`} style={labelStyle}>
             {t('tx.fee')}
           </label>
-          <MoneyInput id={`${fieldId}-fee`} currency={currency} placeholder={t('tx.feePlaceholder')} value={fee} onChange={(e) => setFee(e.target.value)} />
+          <MoneyInput id={`${fieldId}-fee`} currency={currency} min="0" placeholder={t('tx.feePlaceholder')} value={fee} onChange={(e) => setFee(e.target.value)} aria-describedby={`${fieldId}-fee-hint`} />
+          <p id={`${fieldId}-fee-hint`} className="tx-fee-hint">
+            {t(FEE_HINTS[type])}
+          </p>
         </div>
 
         {status && (
@@ -699,15 +642,27 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
             boxShadow: '0 4px 14px var(--accent-blue-glow)',
           }}
         >
-          {isEditing ? (isSubmitting ? t('tx.saving') : t('tx.saveChanges')) : isSubmitting ? t('tx.confirming') : t('tx.confirm')}
+          {isSubmitting ? t('tx.saving') : t(isEditing ? 'tx.saveChanges' : 'tx.confirm')}
         </button>
       </form>
     </div>
   );
 }
 
-const SECTORS = ['Technology', 'Financials', 'Healthcare', 'Energy', 'Industrials', 'Consumer'];
-const REGIONS = ['Spain', 'Europe', 'North America', 'Asia-Pacific', 'LatAm', 'Global'];
+/** The four kinds, each with its own colour (`.tx-type--*`). */
+const TYPE_TABS = [
+  { value: 'BOUGHT', label: 'tx.type.bought', tone: 'bought', Icon: ArrowUpRight },
+  { value: 'SOLD', label: 'tx.type.sold', tone: 'sold', Icon: ArrowDownLeft },
+  { value: 'DEPOSIT', label: 'tx.type.deposit', tone: 'deposit', Icon: PlusCircle },
+  { value: 'WITHDRAWAL', label: 'tx.type.withdraw', tone: 'withdraw', Icon: MinusCircle },
+] as const;
+
+const FEE_HINTS = {
+  BOUGHT: 'tx.feeHint.bought',
+  SOLD: 'tx.feeHint.sold',
+  DEPOSIT: 'tx.feeHint.deposit',
+  WITHDRAWAL: 'tx.feeHint.withdraw',
+} as const;
 
 const labelStyle = {
   display: 'block',

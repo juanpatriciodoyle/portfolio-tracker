@@ -33,7 +33,14 @@ function describeWhen({ title, achieved, monthsRemaining }: CapitalMilestonePaci
 }
 
 /** Wording of one goal. The server did the pacing: this only decides how to show it. */
-export function describeCapitalMilestone(milestone: CapitalMilestonePacingDto, horizon: CapitalHorizonResponse, locale: string = displayLocale(), t: Translate = currentTranslator()): CapitalMilestoneView {
+export function describeCapitalMilestone(
+  milestone: CapitalMilestonePacingDto,
+  horizon: CapitalHorizonResponse,
+  locale: string = displayLocale(),
+  t: Translate = currentTranslator(),
+  /** The city whose monthly surplus sets the pace. */
+  home: string = t('profile.yourHome')
+): CapitalMilestoneView {
   const money = (amountMinor: number) => formatMinor(amountMinor, horizon.currency, locale);
   const needed = money(milestone.capitalNeededMinor);
   const held = Math.min(Math.max(horizon.liquidPortfolioMinor, 0), milestone.capitalNeededMinor);
@@ -42,7 +49,11 @@ export function describeCapitalMilestone(milestone: CapitalMilestonePacingDto, h
     badge: describeWhen(milestone, t),
     needed,
     toGo: milestone.achieved ? null : t('capital.toGo', { amount: money(milestone.capitalGapMinor) }),
-    subtext: t('capital.subtext', { needed, percentage: milestone.capitalRequiredPercentage, why: milestone.monthsRemaining === null ? whyNoDate(horizon, t) : t('capital.paced') }),
+    subtext: t('capital.subtext', {
+      needed,
+      percentage: milestone.capitalRequiredPercentage,
+      why: milestone.monthsRemaining === null ? whyNoDate(horizon, t) : t('capital.paced', { amount: money(horizon.monthlySurplusMinor ?? 0), city: home }),
+    }),
     progress: milestone.progress,
     progressLabel: t('capital.progress', { held: money(held), needed }),
   };

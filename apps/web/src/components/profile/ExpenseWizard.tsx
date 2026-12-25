@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n/useTranslation';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { CreateBillingRecordRequest, CreateFixedCostRequest, LivingPhaseDto } from '../../contracts';
 import { useDocumentExtraction } from '../../hooks/useDocumentExtraction';
 import type { MutationResult } from '../../lib/apiErrors';
@@ -8,7 +8,7 @@ import Modal from '../Modal';
 import WizardModal from '../wizard/WizardModal';
 import type { BillFormContext } from './billForm';
 import { describeDocumentFailure } from './describeDocument';
-import { blankFields } from './documentForm';
+import { blankFields, DOCUMENT_FIELD_COUNT } from './documentForm';
 import { emptyExpenseForm, expenseFormFromDraft } from './expenseForm';
 import ExpenseSteps, { type ExpenseStepsProps } from './ExpenseSteps';
 import PdfPicker from './PdfPicker';
@@ -41,8 +41,38 @@ function usePreviewRef(file: File) {
   );
 }
 
+/** In place of the preview where the browser cannot draw a PDF: what was read from it, and a way to pick a different file. */
+function NoPreview({ read, onReplace }: { read: number; onReplace: (file: File) => void }) {
+  const { t } = useTranslation();
+  const input = useRef<HTMLInputElement>(null);
+  const total = DOCUMENT_FIELD_COUNT;
+
+  return (
+    <div className="document-review__notice">
+      <p>{read === total ? t('pdf.noPreviewAll', { total }) : t('pdf.noPreview', { read, total })}</p>
+      <button type="button" className="btn-secondary-cancel" onClick={() => input.current?.click()}>
+        {t('pdf.chooseAnother')}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="application/pdf"
+        className="visually-hidden"
+        tabIndex={-1}
+        aria-label={t('pdf.chooseAnother')}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) onReplace(file);
+        }}
+      />
+    </div>
+  );
+}
+
 type PdfBillProps = Pick<ExpenseStepsProps, 'phases' | 'context' | 'onSubmitReceipt' | 'onSubmitRate' | 'onClose'> & {
   file: File;
+  /** Swaps this PDF for another, which is read in its place. */
+  onReplace: (file: File) => void;
   openedFromPhaseId: string;
   title: string;
   progress: string | undefined;
@@ -52,7 +82,7 @@ type PdfBillProps = Pick<ExpenseStepsProps, 'phases' | 'context' | 'onSubmitRece
 };
 
 /** One PDF: it is read, then the same questions are asked with its answers filled in and its pages beside them. */
-function PdfBill({ file, phases, context, openedFromPhaseId, title, progress, hasNext, onNext, onSubmitReceipt, onSubmitRate, onClose }: PdfBillProps) {
+function PdfBill({ file, onReplace, phases, context, openedFromPhaseId, title, progress, hasNext, onNext, onSubmitReceipt, onSubmitRate, onClose }: PdfBillProps) {
   const words = useTranslation();
   const { t } = words;
   const previewRef = usePreviewRef(file);
@@ -114,7 +144,7 @@ function PdfBill({ file, phases, context, openedFromPhaseId, title, progress, ha
       onSkip={hasNext ? onNext : undefined}
       preview={
         <object ref={previewRef} className="document-review__preview" type="application/pdf" aria-label={t('pdf.preview')}>
-          <p className="document-review__notice">{t('pdf.noPreview')}</p>
+          <NoPreview read={DOCUMENT_FIELD_COUNT - blankFields(draft).length} onReplace={onReplace} />
         </object>
       }
       notices={
@@ -170,8 +200,10 @@ export default function ExpenseWizard({ phases, context, initialFiles = [], open
     const hasNext = index < files.length - 1;
     return (
       <PdfBill
-        key={index}
+        // Each file starts over, a replacement too.
+        key={`${index}:${file.name}:${file.size}:${file.lastModified}`}
         file={file}
+        onReplace={(replacement) => setFiles(files.map((current, position) => (position === index ? replacement : current)))}
         phases={phases}
         context={context}
         openedFromPhaseId={openedFromPhaseId ?? fallbackPhase.id}

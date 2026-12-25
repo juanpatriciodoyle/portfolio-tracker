@@ -18,7 +18,8 @@ export function valueDomain(values: readonly number[]): ValueDomain {
     max = max > 0 ? max * 1.1 : max * 0.9 + 10;
   } else {
     const margin = (max - min) * 0.08 || 10;
-    min = Math.floor(min - margin);
+    // The margin never takes the axis below zero on its own: a value that cannot be negative is not drawn against a negative label.
+    min = min >= 0 ? Math.max(0, Math.floor(min - margin)) : Math.floor(min - margin);
     max = Math.ceil(max + margin);
   }
   return { min, max };

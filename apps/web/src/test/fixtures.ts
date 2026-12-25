@@ -125,7 +125,7 @@ export function makeSecondSalary(overrides: Partial<SecondSalaryResponse> = {}):
     asOf: '2026-10-31',
     currency: 'EUR',
     capitalMinor: 20_000_000,
-    annualYield: 0.06,
+    annualYield: 0.04,
     secondSalaryMinor: 100_000,
     milestones: [
       { id: 1, kind: 'UTILITIES_AND_SUBSCRIPTIONS', monthlyCostMinor: 30_000, capitalNeededMinor: 6_000_000, reached: true, progress: 1 },

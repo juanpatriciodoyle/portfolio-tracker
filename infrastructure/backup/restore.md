@@ -29,6 +29,9 @@ docker compose --env-file .env.production -f docker-compose.prod.yml run --rm -e
 ```
 
 ## Restore (into an empty database)
+A restore brings back the accounts that people deleted after that backup was made. The logs say when an account was
+deleted (`account_deleted`), not which one, so restore the newest backup you can, and only when you have to.
+
 1. Make an empty database owned by the app's role:
    ```sh
    docker compose --env-file .env.production -f docker-compose.prod.yml exec db \
@@ -53,8 +56,10 @@ over SSH (through Tailscale, for example), with `infrastructure/backup/pull.sh`:
 infrastructure/backup/pull.sh me@server:portfolio-tracker/backups ~/portfolio-backups
 ```
 
-It only adds files (nothing is deleted on either side) and fails, with a desktop notice on macOS, when the newest one
-is older than 48 hours (`BACKUP_MAX_AGE_HOURS`). To run it every day on a Mac, save this as
+It fails, with a desktop notice on macOS, when the newest copy is older than 48 hours (`BACKUP_MAX_AGE_HOURS`). While
+new ones keep arriving it also deletes copies older than 90 days (`BACKUP_KEEP_DAYS`), always keeping the newest 14: the
+privacy page promises that erased accounts do not stay in backups for longer, so **run it every day**. Nothing on the
+server is touched. To run it every day on a Mac, save this as
 `~/Library/LaunchAgents/portfolio.backups.plist` with your own paths, then `launchctl load` it:
 
 ```xml

@@ -9,9 +9,9 @@ import { createDemoRouter, createDisabledDemoRouter } from '../routes/demo';
 import { InMemoryGuestAccounts } from './support/inMemoryGuestAccounts';
 
 describe('GET /api/config', () => {
-  const appWith = (demoEnabled: boolean, captchaSiteKey: string | null = null) => {
+  const appWith = (demoEnabled: boolean, captchaSiteKey: string | null = null, contactEmail: string | null = null) => {
     const app = express();
-    app.use('/api', createAppConfigRouter({ demoEnabled, captchaSiteKey }));
+    app.use('/api', createAppConfigRouter({ demoEnabled, captchaSiteKey, contactEmail }));
     return app;
   };
 
@@ -19,12 +19,17 @@ describe('GET /api/config', () => {
     const response = await request(appWith(demoEnabled)).get('/api/config');
 
     expect(response.status).toBe(200);
-    expect(appConfigResponse.parse(response.body)).toEqual({ demoEnabled, captchaSiteKey: null });
+    expect(appConfigResponse.parse(response.body)).toEqual({ demoEnabled, captchaSiteKey: null, contactEmail: null });
   });
 
   it('is public: it needs no sign-in, and says nothing else', async () => {
     const response = await request(appWith(true)).get('/api/config');
-    expect(Object.keys(response.body).sort()).toEqual(['captchaSiteKey', 'demoEnabled']);
+    expect(Object.keys(response.body).sort()).toEqual(['captchaSiteKey', 'contactEmail', 'demoEnabled']);
+  });
+
+  it('passes on the address people write to about their data', async () => {
+    const response = await request(appWith(true, null, 'privacy@example.com')).get('/api/config');
+    expect(appConfigResponse.parse(response.body).contactEmail).toBe('privacy@example.com');
   });
 
   it('gives the web app the public site key of the human check when it is on, and null when it is off', async () => {

@@ -4,15 +4,18 @@ import { describe, expect, it } from 'vitest';
 import type { SecondSalaryResponse, TimelineEntryDto } from '../../../contracts';
 import ProfileSummary from '../ProfileSummary';
 
-const entry = { currency: 'EUR', monthlyIncomeMinor: 340000, savingsCapacityMinor: 221900, savingsRate: 0.65 } as TimelineEntryDto;
+const entry = { city: 'Madrid', name: 'Madrid', currency: 'EUR', monthlyIncomeMinor: 340000, savingsCapacityMinor: 221900, savingsRate: 0.65 } as TimelineEntryDto;
 const salary = { currency: 'EUR', capitalMinor: 49_000_000, secondSalaryMinor: 246200 } as SecondSalaryResponse;
-const figures = () => [...document.querySelectorAll('.profile-summary > div')].map((figure) => figure.textContent);
+const figures = () => [...document.querySelectorAll('.profile-summary dl > div')].map((figure) => figure.textContent);
 
 describe('ProfileSummary', () => {
   it('says what is left, what share that is, and what the portfolio could pay', () => {
     render(<ProfileSummary entry={entry} secondSalary={salary} />);
 
     expect(screen.getByLabelText('Your month')).toBeInTheDocument();
+    expect(screen.getByText('Now, in Madrid')).toBeInTheDocument();
+    // The portfolio is not about that home, so it stands outside the group.
+    expect(screen.getByLabelText('Your month')).not.toHaveTextContent('Your portfolio could pay');
     expect(figures()).toEqual(['Left each month€2,219', 'Of your income, kept65%', 'Your portfolio could pay, a month€2,462']);
   });
 

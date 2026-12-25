@@ -46,7 +46,7 @@ describe('PhaseWizard', () => {
     renderWizard();
 
     expect(screen.getByRole('dialog', { name: 'Add a living phase' })).toBeInTheDocument();
-    expect(heading()).toBe('Where do you live?');
+    expect(heading()).toBe('Where is this home?');
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Step 1 of 3: Where');
   });
 
@@ -82,7 +82,7 @@ describe('PhaseWizard', () => {
 
     expect(screen.getByText('Choose a country.')).toBeInTheDocument();
     expect(screen.getByText('Which city?')).toBeInTheDocument();
-    expect(heading()).toBe('Where do you live?');
+    expect(heading()).toBe('Where is this home?');
   });
 
   it('does not explain how the header is generated while the place is typed', async () => {
@@ -146,16 +146,16 @@ describe('PhaseWizard', () => {
 
     fillDates('2020-01-01', '2020-01-02');
     clickContinue();
-    expect(heading()).toBe('How much comes in each month, after tax?');
+    expect(heading()).toBe('What comes in each month?');
   });
 
-  it('ticks "Still living here" for the first home and locks the move-out date', async () => {
+  it('ticks "Still living here" for the first home and asks for no move-out date', async () => {
     renderWizard({ hasCurrentPhase: false });
     await fillPlace();
     clickContinue();
 
     expect(screen.getByLabelText('Still living here')).toBeChecked();
-    expect(screen.getByLabelText('Moved out')).toBeDisabled();
+    expect(screen.queryByLabelText('Moved out')).not.toBeInTheDocument();
   });
 
   it('starts a new phase in the currency of the last one', async () => {
@@ -411,6 +411,24 @@ describe('PhaseWizard drafts', () => {
     });
   });
 
+  it('names a clash on the dates step, before the money is asked', async () => {
+    const { props } = renderWizard();
+    await fillPlace();
+    clickContinue();
+    fillDates('2022-01-01', '2022-09-01');
+    clickContinue();
+
+    // Ending on the day the next home starts is an overlap too.
+    expect(screen.getByText(/These dates overlap 🇪🇸 Madrid/)).toBeInTheDocument();
+    expect(heading()).toBe('When were you there?');
+    expect(props.onSubmit).not.toHaveBeenCalled();
+
+    fillDates('2022-01-01', '2022-08-31');
+    expect(screen.queryByText(/These dates overlap/)).not.toBeInTheDocument();
+    clickContinue();
+    expect(heading()).toBe('What comes in each month?');
+  });
+
   describe('keeping jobs from the previous home', () => {
     const salary = { label: 'Salary', amountMinor: 320000, startDate: '2022-09-01', endDate: null };
     const consulting = { label: 'Consulting', amountMinor: 50000, startDate: '2024-01-01', endDate: null };
@@ -429,6 +447,9 @@ describe('PhaseWizard drafts', () => {
 
       const keep = screen.getByRole('group', { name: 'Keep these jobs?' });
       expect(within(keep).getByLabelText(/Salary/)).toBeChecked();
+      // What is typed is added to these, so the field asks for the rest only, after them.
+      expect(screen.queryByLabelText('Monthly net income (optional)')).not.toBeInTheDocument();
+      expect(keep.compareDocumentPosition(screen.getByLabelText('Other monthly income (optional)')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(within(keep).getByLabelText(/Consulting/)).toBeChecked();
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add living phase' }));
 

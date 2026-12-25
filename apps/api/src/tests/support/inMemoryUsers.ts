@@ -39,6 +39,11 @@ export class InMemoryUserRepository implements UserRepository {
     return user;
   }
 
+  async erase(userId: string): Promise<boolean> {
+    for (const [userHash, user] of this.byHash) if (user.id === userId) return this.byHash.delete(userHash);
+    return false;
+  }
+
   private readonly signedInAt = new Map<string, Date>();
 
   async recordLogin(userId: string, at: Date): Promise<void> {

@@ -75,7 +75,7 @@ describe('TransactionForm: crypto is an asset class, never a sector', () => {
     expect(screen.getByLabelText('Asset Class')).toHaveValue('Crypto');
     expect(screen.queryByLabelText('Sector')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
     await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
     expect(posted()).toMatchObject({ assetClass: 'Crypto' });
     expect(posted().sector).toBeUndefined();
@@ -89,7 +89,7 @@ describe('TransactionForm: the person\'s own currency', () => {
 
     fireEvent.change(screen.getByPlaceholderText(/SAN.MC, AAPL, NVDA/i), { target: { value: 'AAPL' } });
     fireEvent.change(screen.getByLabelText('Total amount paid'), { target: { value: '1800' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
 
     await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
     expect(posted().currency).toBe('USD');
@@ -101,7 +101,7 @@ describe('TransactionForm: the person\'s own currency', () => {
 
     fireEvent.change(screen.getByPlaceholderText(/SAN.MC, AAPL, NVDA/i), { target: { value: 'AAPL' } });
     fireEvent.change(screen.getByLabelText('Total amount paid'), { target: { value: '1800' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
 
     await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
     expect(posted().currency).toBe('EUR');
@@ -128,5 +128,67 @@ describe('TransactionForm: Escape closes the list before it closes the dialog', 
     const box = screen.getByPlaceholderText(/SAN.MC, AAPL, NVDA/i);
 
     expect(fireEvent.keyDown(box, { key: 'Escape' })).toBe(true);
+  });
+});
+
+describe('TransactionForm: what the asset search fills in', () => {
+  const pick = async (result: { symbol: string; name: string; assetClass: string; sector: string }) => {
+    authorizedFetch.mockImplementation(() => answer({ success: true }));
+    search([result]);
+    render(<TransactionForm />);
+    fireEvent.change(screen.getByPlaceholderText(/SAN.MC, AAPL, NVDA/i), { target: { value: result.symbol } });
+    fireEvent.click(await screen.findByText(result.name));
+    fireEvent.change(screen.getByLabelText('Total amount paid'), { target: { value: '500' } });
+  };
+  const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
+
+  it('fills in the region the symbol names, not always Europe', async () => {
+    await pick({ symbol: 'AAPL', name: 'Apple Inc.', assetClass: 'Stock', sector: 'Technology' });
+
+    expect(screen.getByLabelText('Region / Geography')).toHaveValue('North America');
+    save();
+    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
+    expect(posted().region).toBe('North America');
+  });
+
+  it('saves the sector it shows when the search names one that is not on the list', async () => {
+    await pick({ symbol: 'GOOGL', name: 'Alphabet Inc.', assetClass: 'Stock', sector: 'Communication Services' });
+
+    expect(screen.getByLabelText('Sector')).toHaveValue('Other');
+    save();
+    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
+    expect(posted().sector).toBe('Other');
+  });
+
+  it('asks for the region of a fund, which its exchange does not tell, and saves nothing without it', async () => {
+    await pick({ symbol: 'VUAA.DE', name: 'Vanguard S&P 500', assetClass: 'ETF', sector: 'General Market' });
+
+    expect(screen.getByLabelText('Region / Geography')).toHaveValue('');
+    fireEvent.submit(screen.getByRole('button', { name: 'Save transaction' }).closest('form')!);
+    expect(await screen.findByText('Choose the region this is in.')).toBeInTheDocument();
+    expect(authorizedFetch).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Region / Geography'), { target: { value: 'North America' } });
+    save();
+    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
+    expect(posted().region).toBe('North America');
+  });
+});
+
+describe('TransactionForm: it records, it does not move money', () => {
+  it('says so, and says what the fee does for each kind', () => {
+    render(<TransactionForm />);
+
+    expect(screen.getByText('For your records only. No trade or transfer is made.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Broker fee')).toHaveAccessibleDescription('Added to the total paid.');
+    for (const [type, amount, hint] of [
+      ['Deposit', 'Amount deposited', 'Taken off what reaches your cash.'],
+      ['Withdraw', 'Amount withdrawn', 'Taken from your cash on top of the amount.'],
+    ]) {
+      fireEvent.click(screen.getByRole('button', { name: type }));
+      expect(screen.getByRole('button', { name: type })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByLabelText(amount)).toBeInTheDocument();
+      expect(screen.getByLabelText('Broker fee')).toHaveAccessibleDescription(hint);
+    }
   });
 });

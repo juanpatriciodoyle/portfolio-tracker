@@ -69,3 +69,15 @@ export function addMonths(date: CalendarDate, count: number): CalendarDate {
   const padded = target.replace(/^(\d+)-/, (_, y: string) => `${y.padStart(4, '0')}-`);
   return `${padded}-${String(Math.min(day, daysInMonth(padded))).padStart(2, '0')}`;
 }
+
+export interface DateRange {
+  readonly startDate: CalendarDate;
+  /** Null while it is still going on. */
+  readonly endDate: CalendarDate | null;
+}
+
+/** Later than any real date, so an open range never "ends". Calendar dates compare as strings. */
+const NEVER = '9999-12-31';
+
+/** Ranges are closed: one ending on a day and another starting that same day do overlap. */
+export const dateRangesOverlap = (a: DateRange, b: DateRange): boolean => a.startDate <= (b.endDate ?? NEVER) && b.startDate <= (a.endDate ?? NEVER);

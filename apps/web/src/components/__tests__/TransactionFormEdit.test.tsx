@@ -152,22 +152,22 @@ describe('TransactionForm: correcting a transaction', () => {
 
     expect(screen.queryByLabelText('Quantity')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Amount')).toHaveValue(500);
+    expect(screen.getByLabelText('Amount deposited')).toHaveValue(500);
     expect(screen.getByLabelText('Transaction date')).toHaveValue('2026-01-05');
   });
 
   it('lets a purchase paid with cash be switched back to new money even when no cash is left', () => {
     render(<TransactionForm editing={{ ...buy, paidWithCash: true }} currency="EUR" cashAvailable={0} />);
 
-    expect(screen.getByRole('checkbox', { name: /Pay with cash/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Paid with cash/ })).toBeChecked();
   });
 
   it('offers paying with cash on a purchase that brought new money only while there is cash', () => {
     const { rerender } = render(<TransactionForm editing={buy} currency="EUR" cashAvailable={0} />);
-    expect(screen.queryByRole('checkbox', { name: /Pay with cash/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Paid with cash/ })).not.toBeInTheDocument();
 
     rerender(<TransactionForm editing={buy} currency="EUR" cashAvailable={3000} />);
-    const box = screen.getByRole('checkbox', { name: /Pay with cash/ });
+    const box = screen.getByRole('checkbox', { name: /Paid with cash/ });
     expect(within(box.closest('label')!).getByText('Available: €3,000')).toBeInTheDocument();
     fireEvent.click(box);
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();

@@ -132,6 +132,19 @@ describe('the figures always agree with each other', () => {
     expect(overview.totalProfit).toBeCloseTo(overview.soldProfit + overview.openProfit + overview.dividends - 5, 8);
   });
 
+  it('counts every fee once: deposits and withdrawals too, and a sale only through its profit', async () => {
+    const { service } = await mixedPortfolio();
+    await service.recordTransaction(deposit(1000, { fee: 10, date: '2026-03-01' }));
+    await service.recordTransaction(command({ type: 'WITHDRAWAL', symbol: 'WITHDRAWAL', amount: 100, fee: 2, date: '2026-03-02' }));
+
+    const overview = await service.overview(ALICE);
+
+    // The buys (3 and 2), the deposit (10) and the withdrawal (2); the sale's 1 is already inside its profit.
+    expect(overview.totalFees).toBe(17);
+    expect(overview.netWorth - overview.moneyPutIn).toBeCloseTo(overview.totalProfit, 8);
+    expect(overview.soldProfit + overview.openProfit + overview.dividends - overview.totalFees).toBeCloseTo(overview.totalProfit, 8);
+  });
+
   it('shows one cash figure: the pills add up to it', async () => {
     const { service } = await mixedPortfolio();
     await service.recordTransaction(deposit(1000, { currency: 'USD', date: '2026-03-01' }));

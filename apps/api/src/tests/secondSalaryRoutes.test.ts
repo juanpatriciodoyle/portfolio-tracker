@@ -59,7 +59,7 @@ describe('GET /api/insights/second-salary', () => {
   });
 
   it('turns the portfolio into a monthly salary and measures it against the phase being lived', async () => {
-    const app = build(worth(200_000_00)); // €200,000 -> €1,000 / month
+    const app = build(worth(300_000_00)); // €300,000 -> €1,000 / month
     await request(app).post('/api/living-phases').set(ALICE).send(madrid);
 
     const response = await request(app).get('/api/insights/second-salary').set(ALICE);
@@ -76,10 +76,10 @@ describe('GET /api/insights/second-salary', () => {
   });
 
   it('still shows the salary, with the reason, when no cost can be compared', async () => {
-    const empty = await request(build(worth(100_000_00))).get('/api/insights/second-salary').set(ALICE);
+    const empty = await request(build(worth(150_000_00))).get('/api/insights/second-salary').set(ALICE);
     expect(empty.body).toMatchObject({ secondSalaryMinor: 50_000, milestones: [], gap: 'NO_CURRENT_PHASE' });
 
-    const dollars = build(worth(100_000_00, 'USD'));
+    const dollars = build(worth(150_000_00, 'USD'));
     await request(dollars).post('/api/living-phases').set(ALICE).send(madrid);
     expect((await request(dollars).get('/api/insights/second-salary').set(ALICE)).body).toMatchObject({ milestones: [], gap: 'CURRENCY_MISMATCH' });
   });
@@ -101,7 +101,7 @@ describe('the target second salary of a person', () => {
   const putTarget = (app: express.Express, body: unknown, headers = ALICE) => request(app).put('/api/profile/second-salary-target').set(headers).send(body as object);
 
   it('is saved, and then measured against the portfolio', async () => {
-    const app = build(worth(200_000_00)); // €1,000 / month
+    const app = build(worth(300_000_00)); // €1,000 / month
 
     expect((await putTarget(app, { monthlyMinor: 250_000 })).status).toBe(204);
 

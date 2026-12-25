@@ -1,27 +1,27 @@
 import express from 'express';
 import request from 'supertest';
 import { generateToken } from '../lib/auth';
-import { allowlistGate } from '../routes/allowlistGate';
+import { accountGate } from '../routes/accountGate';
 
 function build(mayKeepSession: (userId: string) => Promise<boolean>) {
   const asked: string[] = [];
   const app = express();
-  app.use('/api', allowlistGate(async (userId) => (asked.push(userId), mayKeepSession(userId))));
+  app.use('/api', accountGate(async (userId) => (asked.push(userId), mayKeepSession(userId))));
   app.get('/api/anything', (_req, res) => void res.json({ ok: true }));
   return { app, asked };
 }
 
 const bearer = (userId: string, claims: { guest?: boolean; admin?: boolean } = {}) => `Bearer ${generateToken(userId, claims)}`;
 
-describe('the guest list gate', () => {
-  it('lets the session of someone on the list through', async () => {
+describe('the account gate', () => {
+  it('lets a session that is still good through', async () => {
     const { app, asked } = build(async () => true);
 
     expect((await request(app).get('/api/anything').set('Authorization', bearer('user-1'))).status).toBe(200);
     expect(asked).toEqual(['user-1']);
   });
 
-  it('answers 401 SESSION_REVOKED once they are off the list, however long the token still had', async () => {
+  it('answers 401 SESSION_REVOKED once the account is gone or off the list, however long the token still had', async () => {
     const { app } = build(async () => false);
 
     const response = await request(app).get('/api/anything').set('Authorization', bearer('user-1'));

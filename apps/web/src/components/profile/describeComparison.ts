@@ -1,7 +1,11 @@
-import type { FixedCostCategory, PhaseComparisonResponse } from '../../contracts';
+import type { FixedCostCategory, HousingTenure, PhaseComparisonResponse, TimelineEntryDto } from '../../contracts';
 import { displayLocale, formatMinor, formatPercent, formatSignedMinor } from '../../lib/money';
 import { currentTranslator, type Translate } from '../../i18n/translate';
+import { missingCost } from './comparisonTable';
 import { CATEGORY_LABELS, RATE_SOURCE_LABELS, RATE_SOURCE_PHRASES } from './labels';
+
+/** What is known about one side's costs: enough to tell a cost of nothing from one never recorded. */
+export type ComparedHome = Pick<TimelineEntryDto, 'costBasisByCategory'> & { tenure?: HousingTenure };
 
 export interface CategoryChange {
   category: FixedCostCategory;
@@ -33,11 +37,13 @@ interface DescribeInput {
   fromName: string;
   toName: string;
   comparison: PhaseComparisonResponse;
+  from?: ComparedHome;
+  to?: ComparedHome;
 }
 
 /** Turns the server's numbers into plain sentences. Wording only: no maths beyond showing a size. */
 export function describeComparison(
-  { fromName, toName, comparison }: DescribeInput,
+  { fromName, toName, comparison, from, to }: DescribeInput,
   locale: string = displayLocale(),
   t: Translate = currentTranslator()
 ): ComparisonDescription {
@@ -69,6 +75,13 @@ export function describeComparison(
     .filter((entry) => entry.fromMinor !== 0 || entry.toMinor !== 0)
     .map((entry): CategoryChange => {
       const label = t(CATEGORY_LABELS[entry.category]);
+      const missingFrom = from ? missingCost(from, entry.category, entry.fromMinor, from.tenure, t) : null;
+      const missingTo = to ? missingCost(to, entry.category, entry.toMinor, to.tenure, t) : null;
+      // With one side unrecorded there is no change to work out: the figures stand beside each other.
+      if (missingFrom !== null || missingTo !== null) {
+        const text = `${label}: ${missingFrom ?? formatMinor(entry.fromMinor, currency, locale)} → ${missingTo ?? formatMinor(entry.toMinor, currency, locale)}`;
+        return { category: entry.category, label, text, direction: 'same' };
+      }
       if (entry.deltaMinor === 0) {
         return { category: entry.category, label, text: t('compare.noChange', { label, amount: formatMinor(entry.toMinor, currency, locale) }), direction: 'same' };
       }

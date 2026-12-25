@@ -84,7 +84,9 @@ describe('LoginModal: what it says and offers', () => {
 
     expect(screen.getByText('Portfolio Tracker')).toBeInTheDocument();
     expect(screen.getByText('See everything you own in one calm place')).toBeInTheDocument();
-    expect(screen.getByText('No passwords. No problems.')).toBeInTheDocument();
+    expect(screen.getByText('Connect your investments, income, and living costs to the life you’re building')).toBeInTheDocument();
+    expect(screen.getByText('No password to remember')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
     expect(screen.queryByText(/biometric/i)).not.toBeInTheDocument();
   });
 
@@ -101,6 +103,13 @@ describe('LoginModal: what it says and offers', () => {
 
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/email/i)).not.toBeInTheDocument();
+  });
+
+  it('puts signing in first: Google is the solid button and the demo is the quiet one', () => {
+    render(<LoginModal onSuccess={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toHaveClass('login__button--primary');
+    expect(screen.getByRole('button', { name: 'Try the demo' })).toHaveClass('login__button--quiet');
   });
 
   it('has no emoji on the demo button', () => {
@@ -120,7 +129,7 @@ describe('LoginModal: the demo exists only when the server has it', () => {
     render(<LoginModal onSuccess={vi.fn()} />);
 
     expect(screen.queryByRole('button', { name: 'Try the demo' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/demo portfolio/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/sample data/i)).not.toBeInTheDocument();
     expect(screen.getByText('Continue with Google')).toBeInTheDocument();
   });
 });

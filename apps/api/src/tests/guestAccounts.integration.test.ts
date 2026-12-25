@@ -101,7 +101,7 @@ if (!url) {
 
       const stored = await new PrismaSnapshotRepository(prisma, seal).list(guest.id);
       expect(stored.length).toBeGreaterThan(300);
-      expect(stored[0].day).toBe('2020-01-05');
+      expect(stored[0].day).toBe('2021-06-01');
       expect(stored[stored.length - 1].day).toBe('2026-11-22');
       expect(await new PrismaPortfolioRepository(prisma, seal).usersWithTransactions()).not.toContain(guest.id);
 
@@ -168,6 +168,60 @@ if (!url) {
       expect(await prisma.livingPhase.count({ where: { userId: user.id } })).toBe(0);
       expect(await prisma.billingRecord.count({ where: { userId: user.id } })).toBe(0);
       expect(await prisma.userProfile.count({ where: { userId: user.id } })).toBe(0);
+    });
+  });
+
+  describe('deleting a real account, against the real tables', () => {
+    it('takes everything it owns with it, and nothing of anyone else', async () => {
+      const key = Buffer.alloc(32, 3);
+      const profile = createProfileServices({
+        cipher: new AesGcmFieldCipher(key),
+        fingerprinter: new HmacBillFingerprinter(key),
+        livingPhaseRepository: new PrismaLivingPhaseRepository(prisma),
+        profileRepository: new PrismaProfileRepository(prisma),
+        billingRecordRepository: new PrismaBillingRecordRepository(prisma),
+      });
+      const seeder = new DemoGuestSeeder({
+        portfolio: new PrismaDemoPortfolio(prisma, seal),
+        history: { snapshots: new PrismaSnapshotRepository(prisma, seal), prices: { pricesFor: async () => new Map() }, eurValue: REFERENCE_EUR_RATES, priceTimeoutMs: 100 },
+        profile,
+        today: () => '2026-11-23',
+      });
+      const users = new PrismaUserRepository(prisma);
+      const [leaving, staying] = [await realAccount(), await realAccount()];
+      await seeder.seed(leaving);
+      await seeder.seed(staying);
+      const rowsOf = async (userId: string) => ({
+        user: await prisma.user.count({ where: { id: userId } }),
+        positions: await prisma.position.count({ where: { userId } }),
+        transactions: await prisma.transaction.count({ where: { userId } }),
+        gains: await prisma.realizedGain.count({ where: { userId } }),
+        readings: await prisma.portfolioSnapshot.count({ where: { userId } }),
+        phases: await prisma.livingPhase.count({ where: { userId } }),
+        fixedCosts: await prisma.fixedCostItem.count({ where: { phase: { userId } } }),
+        bills: await prisma.billingRecord.count({ where: { userId } }),
+        profile: await prisma.userProfile.count({ where: { userId } }),
+      });
+      const kept = await rowsOf(staying);
+      for (const count of Object.values(await rowsOf(leaving))) expect(count).toBeGreaterThan(0);
+      const fixedCostsBefore = await prisma.fixedCostItem.count();
+
+      expect(await users.erase(leaving)).toBe(true);
+
+      for (const count of Object.values(await rowsOf(leaving))) expect(count).toBe(0);
+      expect(await rowsOf(staying)).toEqual(kept);
+      // Costs hang from a phase, not from the user: none may be left behind.
+      expect(await prisma.fixedCostItem.count()).toBe(fixedCostsBefore - kept.fixedCosts);
+      expect(await users.erase(leaving)).toBe(false);
+    });
+
+    it('never erases a demo guest', async () => {
+      const guest = await accounts.create(inAnHour, NEW_USER_DEFAULTS);
+      created.push(guest.id);
+
+      expect(await new PrismaUserRepository(prisma).erase(guest.id)).toBe(false);
+
+      expect(await prisma.user.count({ where: { id: guest.id } })).toBe(1);
     });
   });
 

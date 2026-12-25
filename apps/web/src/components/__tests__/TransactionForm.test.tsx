@@ -121,7 +121,7 @@ describe('TransactionForm: the Sold tab only sells what is owned', () => {
   it('says nothing can be sold, and cannot be confirmed, with no open positions', () => {
     openSold([]);
     expect(screen.getByText('You do not hold anything you can sell yet')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
   });
 
   it('shows nothing about asset class, sector or region until a holding is picked, then shows them as plain text', () => {
@@ -158,14 +158,14 @@ describe('TransactionForm: the Sold tab only sells what is owned', () => {
     fireEvent.change(screen.getByPlaceholderText(/10.5 or 0.025/i), { target: { value: '11' } });
     fireEvent.change(screen.getByPlaceholderText(/1500.00/), { target: { value: '100' } });
     expect(screen.getByRole('alert')).toHaveTextContent('You only hold 10 units.');
-    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
   });
 
   it('allows confirming a valid sale', () => {
     openSold();
     pick('AAPL');
     fireEvent.change(screen.getByPlaceholderText(/10.5 or 0.025/i), { target: { value: '4' } });
-    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeEnabled();
   });
 });
 

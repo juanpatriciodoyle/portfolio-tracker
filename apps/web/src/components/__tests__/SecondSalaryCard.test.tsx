@@ -28,7 +28,7 @@ describe('SecondSalaryCard with a target', () => {
 
   it('says which living costs it already covers, without ticks or a fixed range', () => {
     setup();
-    expect(screen.getByText('Covers 100% of your rent.')).toBeInTheDocument();
+    expect(screen.getByText('Would cover the €900 a month your rent costs in your home.')).toBeInTheDocument();
     expect(screen.queryByText(/3,000/)).not.toBeInTheDocument();
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
@@ -57,7 +57,7 @@ describe('SecondSalaryCard without a target', () => {
 
   it('explains what a second salary is and asks for a target, with no bar', () => {
     setup(unset());
-    expect(screen.getByText(/like an independent paycheck that covers your life without working/)).toBeInTheDocument();
+    expect(screen.getByText(/Food, transport and leisure are not counted/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Set your target' })).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });

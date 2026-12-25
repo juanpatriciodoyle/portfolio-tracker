@@ -2,21 +2,23 @@ import { intlLocale } from '../../i18n/locale';
 import { useTranslation } from '../../i18n/useTranslation';
 import { X } from 'lucide-react';
 import type { ComparisonState } from '../../hooks/usePhaseComparison';
-import { describeComparison } from './describeComparison';
+import { describeComparison, type ComparedHome } from './describeComparison';
 
 interface PhaseComparisonProps {
   /** The earlier phase; the sentence reads "later home versus this one". */
   fromName: string;
   toName: string;
+  from?: ComparedHome;
+  to?: ComparedHome;
   state: ComparisonState;
   onClose: () => void;
 }
 
 /** Two homes side by side, in words first and numbers second. No charts. */
-export default function PhaseComparison({ fromName, toName, state, onClose }: PhaseComparisonProps) {
+export default function PhaseComparison({ fromName, toName, from, to, state, onClose }: PhaseComparisonProps) {
   const { t, locale } = useTranslation();
   if (state.status === 'idle') return null;
-  const description = state.status === 'ready' ? describeComparison({ fromName, toName, comparison: state.comparison }, intlLocale(locale), t) : null;
+  const description = state.status === 'ready' ? describeComparison({ fromName, toName, from, to, comparison: state.comparison }, intlLocale(locale), t) : null;
 
   return (
     <section

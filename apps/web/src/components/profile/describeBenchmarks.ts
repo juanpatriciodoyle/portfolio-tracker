@@ -1,4 +1,5 @@
 import type { BenchmarkGap, BenchmarkSource, NationalityEquivalenceDto, PhaseBenchmarkDto, StandingDto, StandingScope } from '../../contracts';
+import { dataLabel } from '../../i18n/dataLabels';
 import { countryName } from '../../lib/countries';
 import type { MessageKey } from '../../i18n/catalogs';
 import { currentTranslator, type Translate } from '../../i18n/translate';
@@ -44,6 +45,8 @@ export interface NationalityEquivalenceView {
 export interface StandingBadge {
   scope: StandingScope;
   text: string;
+  /** Who published the figures and the period they describe: "Eurostat, 2024". */
+  source: string;
 }
 
 export interface RentRow {
@@ -195,16 +198,22 @@ function describeRent(dto: PhaseBenchmarkDto, country: string, locale: string, t
     rows: [
       row('you', t('benchmark.rent.you'), yours.yourSharePercent),
       ...(same
-        ? [row('country', t('benchmark.rent.typicalBoth', { country, area: continentHousing.areaName }), housingBurden.typicalSharePercent)]
+        ? [row('country', t('benchmark.rent.typicalBoth', { country, area: areaLabel(continentHousing.areaCode, continentHousing.areaName, t) }), housingBurden.typicalSharePercent)]
         : [
             ...(housingBurden ? [row('country', typical(country), housingBurden.typicalSharePercent)] : []),
-            ...(continentHousing ? [row('area', typical(continentHousing.areaName), continentHousing.typicalSharePercent)] : []),
+            ...(continentHousing ? [row('area', typical(areaLabel(continentHousing.areaCode, continentHousing.areaName, t)), continentHousing.typicalSharePercent)] : []),
           ]),
     ],
   };
 }
 
-const areaOf = (entry: StandingDto, country: string) => (entry.scope === 'COUNTRY' ? country : (entry.areaName ?? entry.areaCode));
+/** A continent or the world in the language of the screen; the server's English name for a code the catalog does not have. */
+function areaLabel(code: string, serverName: string | null, t: Translate): string {
+  const label = dataLabel(t, 'area', code);
+  return label === code ? (serverName ?? code) : label;
+}
+
+const areaOf = (entry: StandingDto, country: string, t: Translate) => (entry.scope === 'COUNTRY' ? country : areaLabel(entry.areaCode, entry.areaName, t));
 
 /** What was compared for a continent or world rung, in words and with its figure. */
 function describeAreaFigure(entry: StandingDto, area: string, locale: string, t: Translate): Kpi {
@@ -232,7 +241,7 @@ export function describePhaseBenchmark(
   const income = dto.incomePercentile ? describeIncome(dto.incomePercentile, country, locale, t) : null;
   const housing = dto.housingBurden ? describeHousing(dto.housingBurden, dto.currency, country, locale, t) : null;
   const purchasingPower = dto.purchasingPower ? describePower(dto.purchasingPower, country, nameOf, locale, t) : null;
-  const areaFigures = dto.standing.filter((entry) => entry.scope !== 'COUNTRY').map((entry) => describeAreaFigure(entry, areaOf(entry, country), locale, t));
+  const areaFigures = dto.standing.filter((entry) => entry.scope !== 'COUNTRY').map((entry) => describeAreaFigure(entry, areaOf(entry, country, t), locale, t));
   const insights =
     dto.purchasingPower?.versusNationalAverage != null ? [t('benchmark.insight.power', { times: times(dto.purchasingPower.versusNationalAverage, locale), country })] : [];
   const sources = [...new Map(dto.standing.map((entry) => [entry.citation.url, entry.citation] as const)).values()].map((citation) => ({
@@ -243,7 +252,11 @@ export function describePhaseBenchmark(
   return {
     country,
     positioning: {
-      badges: dto.standing.map((entry) => ({ scope: entry.scope, text: tierBadge(entry, areaOf(entry, country), locale, t) })),
+      badges: dto.standing.map((entry) => ({
+        scope: entry.scope,
+        text: tierBadge(entry, areaOf(entry, country, t), locale, t),
+        source: `${SOURCE_LABELS[entry.source]}, ${entry.period}`,
+      })),
       rent: describeRent(dto, country, locale, t),
       insights,
       equivalences: dto.nationalityEquivalences.map((equivalence) => describeEquivalence(equivalence, locale, t)),

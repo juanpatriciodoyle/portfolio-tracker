@@ -214,7 +214,7 @@ describe('validateBill', () => {
       ok: false,
       errors: {
         category: 'Pick what this bill is for.',
-        vendor: 'Who sent this bill?',
+        vendor: 'Who do you pay for this bill?',
         amount: 'Enter an amount such as 96 or 96.50.',
         periodStart: 'Pick the first day the bill covers.',
         periodEnd: 'Pick the last day the bill covers.',

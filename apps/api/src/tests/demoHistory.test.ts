@@ -91,8 +91,8 @@ describe('the demo snapshot history', () => {
 
   it('starts on the first transaction with exactly the money put in and nothing held', () => {
     const [first] = demoSnapshotHistory(input());
-    expect(first.day).toBe('2020-01-05');
-    expect(first).toMatchObject({ totalValue: 140000, moneyPutIn: 140000, cash: 140000, holdingsValue: 0, currency: 'EUR' });
+    expect(first.day).toBe('2021-06-01');
+    expect(first).toMatchObject({ totalValue: 3500, moneyPutIn: 3500, cash: 3500, holdingsValue: 0, currency: 'EUR' });
   });
 
   it('ends on the end day, never later, and has no reading dated in the future', () => {
@@ -119,7 +119,8 @@ describe('the demo snapshot history', () => {
   it('values the last day at the end prices: cash plus every holding at its price', () => {
     const history = demoSnapshotHistory(input());
     const last = history[history.length - 1];
-    const quantity = (symbol: string) => DEMO_LEDGER.filter((entry) => entry.symbol === symbol && entry.type === 'BOUGHT').reduce((sum, entry) => sum + entry.quantity, 0);
+    const quantity = (symbol: string) =>
+      DEMO_LEDGER.filter((entry) => entry.symbol === symbol).reduce((sum, entry) => sum + (entry.type === 'BOUGHT' ? entry.quantity : entry.type === 'SOLD' ? -entry.quantity : 0), 0);
     const holdings = Object.entries(DEMO_REFERENCE_PRICES).reduce((sum, [symbol, price]) => sum + quantity(symbol) * price, 0);
     expect(last.holdingsValue).toBeCloseTo(holdings, 1);
     expect(last.totalValue).toBeCloseTo(last.cash + last.holdingsValue, 1);

@@ -42,7 +42,7 @@ describe('the first step', () => {
     expect(screen.getByLabelText('Choose bill PDFs')).toBeInTheDocument();
     expect(screen.getByText(/Drop your bills here/)).toBeInTheDocument();
     expect(screen.queryByText(/receipt|recurring|fixed rate/i)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Who sent it?')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Who do you pay?')).not.toBeInTheDocument();
   });
 
   it('moves on to the questions, one step at a time, when the person enters it manually', () => {
@@ -50,8 +50,8 @@ describe('the first step', () => {
 
     startManually();
 
-    expect(screen.getByText('Who sent it, and what is it for?')).toBeInTheDocument();
-    expect(screen.getByLabelText('Who sent it?')).toBeInTheDocument();
+    expect(screen.getByText('Who do you pay, and what for?')).toBeInTheDocument();
+    expect(screen.getByLabelText('Who do you pay?')).toBeInTheDocument();
     expect(screen.queryByLabelText('Total on the bill')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Covers from')).not.toBeInTheDocument();
   });
@@ -73,7 +73,7 @@ describe('the steps check each answer where it is given', () => {
 
     next();
 
-    expect(screen.getByText('Who sent it?', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('Who do you pay?', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByText('Pick what this is for.')).toBeInTheDocument();
     expect(screen.queryByLabelText('Total on the bill')).not.toBeInTheDocument();
   });
@@ -81,7 +81,7 @@ describe('the steps check each answer where it is given', () => {
   it('wants an amount and how often before moving on', () => {
     renderWizard();
     startManually();
-    type('Who sent it?', 'Landlord');
+    type('Who do you pay?', 'Landlord');
     fireEvent.click(screen.getByRole('radio', { name: 'Rent' }));
     next();
 
@@ -95,7 +95,7 @@ describe('the steps check each answer where it is given', () => {
 describe('saving an expense once', () => {
   const toLastStep = () => {
     startManually();
-    type('Who sent it?', 'Netflix');
+    type('Who do you pay?', 'Netflix');
     next();
     type('Total on the bill', '12.99');
     next();
@@ -146,7 +146,7 @@ describe('how an expense is stored follows from the answers', () => {
     const props = renderWizard();
     startManually();
 
-    type('Who sent it?', 'Netflix');
+    type('Who do you pay?', 'Netflix');
     expect(screen.getByRole('radio', { name: 'Subscriptions' })).toBeChecked();
     next();
     type('Total on the bill', '12.99');
@@ -166,7 +166,7 @@ describe('how an expense is stored follows from the answers', () => {
     const props = renderWizard();
     startManually();
 
-    type('Who sent it?', 'Octopus Energy');
+    type('Who do you pay?', 'Octopus Energy');
     expect(screen.getByRole('radio', { name: 'Electricity' })).toBeChecked();
     next();
     type('Total on the bill', '96.50');
@@ -196,7 +196,7 @@ describe('how an expense is stored follows from the answers', () => {
   it('keeps a bill that covers more days than how often it comes from being logged', () => {
     renderWizard();
     startManually();
-    type('Who sent it?', 'Octopus Energy');
+    type('Who do you pay?', 'Octopus Energy');
     next();
     type('Total on the bill', '96.50');
     fireEvent.click(screen.getByRole('radio', { name: 'Every month' }));
@@ -212,7 +212,7 @@ describe('how an expense is stored follows from the answers', () => {
   it('does not ask for "from – until" for a one-time expense: just the day it was paid', async () => {
     const props = renderWizard();
     startManually();
-    type('Who sent it?', 'Airalo eSIM');
+    type('Who do you pay?', 'Airalo eSIM');
     fireEvent.click(screen.getByRole('radio', { name: 'Other' }));
     next();
     type('Total on the bill', '18');
@@ -241,7 +241,7 @@ describe('how an expense is stored follows from the answers', () => {
   it('lets a one-time stay cover several days', async () => {
     const props = renderWizard();
     startManually();
-    type('Who sent it?', 'Airbnb');
+    type('Who do you pay?', 'Airbnb');
     fireEvent.click(screen.getByRole('radio', { name: 'Rent' }));
     next();
     type('Total on the bill', '1400');
@@ -259,7 +259,7 @@ describe('how an expense is stored follows from the answers', () => {
   it('asks "Will this come again?" for a rent with days, and a no makes it a one-off', async () => {
     const props = renderWizard();
     startManually();
-    type('Who sent it?', 'Landlord');
+    type('Who do you pay?', 'Landlord');
     fireEvent.click(screen.getByRole('radio', { name: 'Rent' }));
     next();
     type('Total on the bill', '900');
@@ -281,7 +281,7 @@ describe('how an expense is stored follows from the answers', () => {
   it('keeps the monthly cadence when the person says a rent with days repeats', async () => {
     const props = renderWizard();
     startManually();
-    type('Who sent it?', 'Landlord');
+    type('Who do you pay?', 'Landlord');
     fireEvent.click(screen.getByRole('radio', { name: 'Rent' }));
     next();
     type('Total on the bill', '900');
@@ -299,7 +299,7 @@ describe('how an expense is stored follows from the answers', () => {
   it('never asks it for a bill that changes every time', () => {
     renderWizard();
     startManually();
-    type('Who sent it?', 'Octopus Energy');
+    type('Who do you pay?', 'Octopus Energy');
     next();
     type('Total on the bill', '96.50');
     next();
@@ -311,7 +311,7 @@ describe('how an expense is stored follows from the answers', () => {
   it('says so, and guesses nothing, when no home covers the day', async () => {
     const props = renderWizard();
     startManually();
-    type('Who sent it?', 'Octopus Energy');
+    type('Who do you pay?', 'Octopus Energy');
     next();
     type('Total on the bill', '96.50');
     next();
@@ -327,7 +327,7 @@ describe('how an expense is stored follows from the answers', () => {
     const onSubmitReceipt = vi.fn().mockResolvedValue({ ok: false, failure: { kind: 'duplicate', message: 'dup', existingRecordId: 'b1' } });
     const props = renderWizard({ onSubmitReceipt });
     startManually();
-    type('Who sent it?', 'Octopus Energy');
+    type('Who do you pay?', 'Octopus Energy');
     next();
     type('Total on the bill', '96.50');
     next();

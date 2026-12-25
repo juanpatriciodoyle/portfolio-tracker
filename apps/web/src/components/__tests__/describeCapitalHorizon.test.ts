@@ -20,8 +20,8 @@ describe('describeCapitalMilestone', () => {
     expect(describeIt({ achieved: true, monthsRemaining: 0, capitalGapMinor: 0, progress: 1 }).badge).toBe('Property Down Payment: Goal achieved!');
   });
 
-  it('names the capital target and its requirement, and that spending stays protected', () => {
-    expect(describeIt().subtext).toBe('€105,000 capital target (30% requirement) · Paced with your current lifestyle & spending protected.');
+  it('names the capital target, its requirement and the monthly surplus behind the date', () => {
+    expect(describeIt().subtext).toBe('€105,000 capital target (30% requirement) · At the €2,000 left each month in your home.');
     expect(describeIt({ capitalRequiredPercentage: 100, capitalNeededMinor: 35_000_000 }).subtext).toMatch(/^€350,000 capital target \(100% requirement\)/);
   });
 

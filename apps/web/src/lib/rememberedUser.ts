@@ -27,3 +27,12 @@ export function recallUser(id: string): RememberedUser | null {
     return null;
   }
 }
+
+/** Drops what was remembered, for when the account is deleted. */
+export function forgetUser(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // Storage can be unavailable: then nothing was remembered either.
+  }
+}

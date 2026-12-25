@@ -28,20 +28,20 @@ describe('TransactionForm: paying with cash', () => {
   it('offers it on a buy, unticked: a buy brings new money unless the person says otherwise', () => {
     render(<TransactionForm cashAvailable={5000} />);
 
-    const box = screen.getByRole('checkbox', { name: /Pay with cash/ });
+    const box = screen.getByRole('checkbox', { name: /Paid with cash/ });
     expect(box).not.toBeChecked();
-    expect(screen.getByText('Use the cash you already hold instead of adding new money.')).toBeInTheDocument();
+    expect(screen.getByText('It came out of the cash you already held, not from new money.')).toBeInTheDocument();
   });
 
   it('is not offered when there is no cash to pay with, and says how much there is when there is', () => {
     const { rerender } = render(<TransactionForm />);
-    expect(screen.queryByRole('checkbox', { name: /Pay with cash/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Paid with cash/ })).not.toBeInTheDocument();
 
     rerender(<TransactionForm cashAvailable={0} />);
-    expect(screen.queryByRole('checkbox', { name: /Pay with cash/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Paid with cash/ })).not.toBeInTheDocument();
 
     rerender(<TransactionForm cashAvailable={2500} />);
-    expect(screen.getByRole('checkbox', { name: /Pay with cash/ })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Paid with cash/ })).toBeInTheDocument();
     expect(screen.getByText('Available: €2,500')).toBeInTheDocument();
   });
 
@@ -50,7 +50,7 @@ describe('TransactionForm: paying with cash', () => {
 
     for (const tab of [/Sell/, /Deposit/, /Withdraw/]) {
       fireEvent.click(screen.getByRole('button', { name: tab }));
-      expect(screen.queryByRole('checkbox', { name: /Pay with cash/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: /Paid with cash/ })).not.toBeInTheDocument();
     }
   });
 
@@ -67,7 +67,7 @@ describe('TransactionForm: paying with cash', () => {
     render(<TransactionForm cashAvailable={5000} />);
     fillBuy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
 
     await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
     expect(posted()).toMatchObject({ type: 'BOUGHT', symbol: 'AAPL', amount: 1800, paidWithCash: false });
@@ -77,9 +77,9 @@ describe('TransactionForm: paying with cash', () => {
     authorizedFetch.mockImplementation(() => answer({ success: true }));
     render(<TransactionForm cashAvailable={5000} />);
     fillBuy();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Pay with cash/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Paid with cash/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
 
     await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
     expect(posted()).toMatchObject({ type: 'BOUGHT', paidWithCash: true });
@@ -87,12 +87,12 @@ describe('TransactionForm: paying with cash', () => {
 
   it('forgets the tick when the person changes tab and comes back', () => {
     render(<TransactionForm cashAvailable={5000} />);
-    fireEvent.click(screen.getByRole('checkbox', { name: /Pay with cash/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Paid with cash/ }));
 
     fireEvent.click(screen.getByRole('button', { name: /Deposit/ }));
     fireEvent.click(screen.getByRole('button', { name: /Buy/ }));
 
-    expect(screen.getByRole('checkbox', { name: /Pay with cash/ })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Paid with cash/ })).not.toBeChecked();
   });
 
   it('says how much cash there is, and what to do instead, when the cash is not enough', async () => {
@@ -101,21 +101,21 @@ describe('TransactionForm: paying with cash', () => {
     );
     render(<TransactionForm cashAvailable={5000} />);
     fillBuy();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Pay with cash/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Paid with cash/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
 
-    expect(await screen.findByText(/You hold €250\.50 in cash, and this purchase needs more\. Untick "Pay with cash" to add new money instead\./)).toBeInTheDocument();
+    expect(await screen.findByText(/You hold €250\.50 in cash, and this purchase needs more\. Untick "Paid with cash" to record it as new money\./)).toBeInTheDocument();
   });
 
   it('says there is no cash at all when the balance is zero', async () => {
     authorizedFetch.mockImplementation(() => answer({ error: 'x', code: 'INSUFFICIENT_CASH', currency: 'EUR', availableMinor: 0 }, false));
     render(<TransactionForm cashAvailable={5000} />);
     fillBuy();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Pay with cash/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Paid with cash/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
 
-    expect(await screen.findByText(/You hold no cash in EUR, so this purchase cannot be paid with cash\./)).toBeInTheDocument();
+    expect(await screen.findByText(/You hold no cash in EUR, so this purchase cannot have been paid with cash\./)).toBeInTheDocument();
   });
 });

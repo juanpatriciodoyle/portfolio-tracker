@@ -1,6 +1,7 @@
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMemo, useState } from 'react';
-import type { LivingPhaseDto } from '../../contracts';
+import { dateRangesOverlap, type LivingPhaseDto } from '../../contracts';
+import { describeFailure } from './failureMessage';
 import { useStepDraft } from '../../hooks/useStepDraft';
 import type { MutationResult } from '../../lib/apiErrors';
 import WizardModal from '../wizard/WizardModal';
@@ -90,8 +91,19 @@ export default function PhaseWizard({ phase, phases, hasCurrentPhase, defaultCur
     });
   };
 
+  /** The other homes these dates run into: said while the dates are on screen, not after everything else is answered. */
+  const overlapping = () => {
+    const range = { startDate: form.startDate, endDate: form.stillLivingHere ? null : form.endDate };
+    return phases.filter((other) => other.id !== phase?.id && dateRangesOverlap(range, other)).map((other) => other.id);
+  };
+
   const next = () => {
     if (Object.keys(feedback.tryStep(stepId)).length > 0) return;
+    const clashes = stepId === 'dates' ? overlapping() : [];
+    if (clashes.length > 0) {
+      setFormError(describeFailure({ kind: 'overlap', message: '', conflictingPhaseIds: clashes }, phases));
+      return;
+    }
     if (step < stepIds.length - 1) setStep(step + 1);
     else void submit();
   };

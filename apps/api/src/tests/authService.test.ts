@@ -363,7 +363,35 @@ describe('AuthService: allowlist', () => {
     await expect(service.mayKeepSession('nobody')).resolves.toBe(false);
   });
 
-  it('keeps every session when there is no list', async () => {
-    await expect(build().service.mayKeepSession('nobody')).resolves.toBe(true);
+  it('with no list, keeps the session of an account that exists and ends that of one that is gone', async () => {
+    const { service, users } = build();
+    const someone = await users.create('hash:someone@example.com', NEW_USER_DEFAULTS);
+
+    await expect(service.mayKeepSession(someone.id)).resolves.toBe(true);
+    await expect(service.mayKeepSession('nobody')).resolves.toBe(false);
+  });
+});
+
+describe('AuthService.deleteAccount', () => {
+  it('erases the account, which ends its sessions and lets the person start again', async () => {
+    const { service, users } = build();
+    const { user } = await service.signInWithGoogle('access-token');
+
+    await service.deleteAccount(user.id);
+
+    expect(users.size).toBe(0);
+    await expect(service.mayKeepSession(user.id)).resolves.toBe(false);
+    await service.signInWithGoogle('access-token');
+    expect(users.size).toBe(1);
+  });
+
+  it('refuses a demo account and an account that does not exist, and touches nothing', async () => {
+    const { service, users } = build();
+    await service.signInWithGoogle('access-token');
+    users.addGuest('guest-1');
+
+    await expect(service.deleteAccount('guest-1')).rejects.toBeInstanceOf(ResourceNotFoundError);
+    await expect(service.deleteAccount('nobody')).rejects.toBeInstanceOf(ResourceNotFoundError);
+    expect(users.size).toBe(1);
   });
 });

@@ -95,6 +95,7 @@ export default function BenchmarksCard({ phaseId, view }: BenchmarksCardProps) {
                 <span className={`benchmarks__badge${badge.scope === 'COUNTRY' ? ' benchmarks__badge--primary' : ''}`} data-scope={badge.scope}>
                   {badge.text}
                 </span>
+                <span className="benchmarks__badge-source">{badge.source}</span>
               </li>
             ))}
             {described.positioning.equivalences.map((equivalence) => (

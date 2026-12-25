@@ -69,7 +69,8 @@ sequenceDiagram
 - 🤖 **Human check (hCaptcha)** after the Google click (invisible; the demo is never checked), verified on the server. It fails closed and stays off unless both keys are set.
 - 🔑 **No passwords.** Google tokens are checked against this app's client id; accounts are found by an HMAC of the email, never the email itself. Passkeys are optional.
 - 🔒 **Encrypted data.** Income, homes, bills, goals, transactions, positions, gains and daily readings are sealed with AES-256-GCM. The database keeps readable only whose a row is, its dates and a transaction's kind.
-- 👥 **A guest list.** `ALLOWED_EMAILS` names who may sign in (10 people at most); taking someone off it ends their open sessions.
+- 👥 **Open or private.** Anyone with a Google account can sign up; or list up to 10 people in `ALLOWED_EMAILS`, and taking someone off ends their open sessions.
+- 🗑️ **Delete my account.** One action erases the account and everything in it, on every device. A privacy page says what is stored.
 - 🧪 **Throwaway demo.** Every visitor gets a separate account, erased on sign-out and after an hour.
 - 🛡️ **Hardened production.** Non-root read-only containers, a database with no route to the internet, strict CSP, rate-limited sign-in, and age-encrypted daily backups with a tested restore.
 
@@ -92,6 +93,6 @@ Before the first start on Linux, create the backup folder: `mkdir -p backups && 
 
 **Keys and secrets** reach the containers from the environment only (`.env.production`, git-ignored, or your secret manager): never from the repository and never from the database. That includes `PROFILE_ENCRYPTION_KEY`, `USER_HASH_SALT` and `JWT_SECRET`. Keep a copy of the first two away from the server and from the backups: without the key nothing sealed can be read again, portfolios included.
 
-**The demo is closed in production** (`ENABLE_DEMO=false`, the compose default). Fill `ALLOWED_EMAILS` before anyone is invited: empty lets anyone in.
+**The demo is open in production** (`ENABLE_DEMO=true`, the compose default) as a live preview, and sign-up is open while `ALLOWED_EMAILS` is empty. Set `CONTACT_EMAIL` for the privacy page.
 
 Everything else (rules, endpoints, vocabulary, decisions) lives in [CLAUDE.md](CLAUDE.md).

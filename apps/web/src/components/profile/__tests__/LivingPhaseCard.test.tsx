@@ -129,8 +129,8 @@ describe('LivingPhaseCard at a glance', () => {
     it('starts on the current rate', () => {
       const { container } = renderCard({ entry });
 
-      expect(screen.getByRole('radio', { name: 'Current rate' })).toBeChecked();
-      expect(screen.getByRole('radio', { name: 'Phase average' })).not.toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Today' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Average of this stay' })).not.toBeChecked();
       expect(container.querySelector('.phase-card__leftover')).toHaveTextContent('€2,500 left each month');
       expect(container.querySelector('[data-ratio="saved"]')).toHaveTextContent('Left after fixed costs63%');
     });
@@ -138,21 +138,21 @@ describe('LivingPhaseCard at a glance', () => {
     it('switches the leftover, the saved share and the housing share to the average month of the stay', () => {
       const { container } = renderCard({ entry });
 
-      fireEvent.click(screen.getByRole('radio', { name: 'Phase average' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'Average of this stay' }));
 
-      expect(screen.getByRole('radio', { name: 'Phase average' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Average of this stay' })).toBeChecked();
       expect(container.querySelector('.phase-card__leftover')).toHaveTextContent('€500 left each month');
       expect(container.querySelector('[data-ratio="saved"]')).toHaveTextContent('Left after fixed costs25%');
       // €1,400 of rent and utilities over an average income of €2,000
       expect(container.querySelector('[data-ratio="housing"]')).toHaveTextContent('Housing70%');
 
-      fireEvent.click(screen.getByRole('radio', { name: 'Current rate' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'Today' }));
       expect(container.querySelector('.phase-card__leftover')).toHaveTextContent('€2,500 left each month');
     });
 
     it('keeps each card on its own choice', () => {
       renderCard({ entry });
-      fireEvent.click(screen.getByRole('radio', { name: 'Phase average' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'Average of this stay' }));
 
       expect(screen.getAllByRole('radiogroup', { name: 'Income shown' })).toHaveLength(1);
     });
@@ -380,7 +380,7 @@ describe('LivingPhaseCard trend', () => {
     const entry = makeEntry({ savingsRate: 0.53125, averageSavingsRate: 0.34, averageMonthlyIncomeMinor: 280000, averageSavingsCapacityMinor: 130000 });
     const { container } = renderCard({ previousEntry, entry });
 
-    fireEvent.click(screen.getByRole('radio', { name: /Phase average/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Average of this stay/ }));
 
     // 34% against 30% is under 5 points: nothing to say.
     expect(container.querySelector('.phase-card__trend')).not.toBeInTheDocument();
@@ -457,14 +457,14 @@ describe('LivingPhaseCard income views', () => {
   it('offers the choice between today’s rate and the average only when they say different things', () => {
     renderCard({ entry: makeEntry({ monthlyIncomeMinor: 340000, averageMonthlyIncomeMinor: 316000 }) });
 
-    expect(screen.getByRole('radio', { name: /Phase average/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Average of this stay/ })).toBeInTheDocument();
     expect(screen.queryByText(/pay has been steady/)).not.toBeInTheDocument();
   });
 
   it('says the pay has been steady instead of showing a control that changes nothing', () => {
     renderCard({ entry: makeEntry({ monthlyIncomeMinor: 340000, averageMonthlyIncomeMinor: 340000 }) });
 
-    expect(screen.queryByRole('radio', { name: /Phase average/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Average of this stay/ })).not.toBeInTheDocument();
     expect(screen.getByText('Your pay has been steady, so today’s rate is also your average.')).toBeInTheDocument();
   });
 
@@ -481,7 +481,7 @@ describe('LivingPhaseCard income views', () => {
     });
     expect(container.querySelector('.phase-card__leftover')).toHaveTextContent('€1,900');
 
-    fireEvent.click(screen.getByRole('radio', { name: /Phase average/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Average of this stay/ }));
 
     expect(container.querySelector('.phase-card__leftover')).toHaveTextContent('€1,660');
   });

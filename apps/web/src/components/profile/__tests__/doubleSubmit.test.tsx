@@ -35,7 +35,7 @@ describe('tapping twice saves once: the editors', () => {
     const context: BillFormContext = { today: '2026-10-31', countryCode: 'ES', history: [] };
     const onSubmit = vi.fn().mockResolvedValue(ok);
     render(<BillEditor phaseId="p1" currency="EUR" context={context} onSubmit={onSubmit} onCancel={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Who sent it?'), { target: { value: 'Iberdrola' } });
+    fireEvent.change(screen.getByLabelText('Who do you pay?'), { target: { value: 'Iberdrola' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Electricity' }));
     fireEvent.change(screen.getByLabelText('Total on the bill'), { target: { value: '96,50' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Monthly' }));

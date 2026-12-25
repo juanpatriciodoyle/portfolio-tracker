@@ -30,6 +30,13 @@ export class PrismaUserRepository implements UserRepository {
     return asAuthUser(user);
   }
 
+  async erase(userId: string): Promise<boolean> {
+    // One delete is enough: every table that belongs to a user cascades from this row. A guest is left to the demo's own exit.
+    const { count } = await this.db.user.deleteMany({ where: { id: userId, isGuest: false } });
+    if (count > 0) log.info('account_deleted');
+    return count > 0;
+  }
+
   async recordLogin(userId: string, at: Date): Promise<void> {
     await this.db.user.update({ where: { id: userId }, data: { lastLoginAt: at } });
   }

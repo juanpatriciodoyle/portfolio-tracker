@@ -7,5 +7,7 @@ export const appConfigResponse = z.object({
   demoEnabled: z.boolean(),
   /** The public site key of the human check shown before Google sign-in and the demo; null when the server does not ask for one. */
   captchaSiteKey: z.string().min(1).nullable(),
+  /** Where people write about their data, shown on the privacy page; null until the server is given one. */
+  contactEmail: z.email().nullable(),
 });
 export type AppConfigResponse = z.infer<typeof appConfigResponse>;

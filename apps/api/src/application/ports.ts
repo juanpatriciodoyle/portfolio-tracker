@@ -219,6 +219,8 @@ export interface UserRepository {
   recordLogin(userId: string, at: Date): Promise<void>;
   /** The hash an account is stored under, or null when there is no such account. */
   identityHashOf(userId: string): Promise<string | null>;
+  /** Command: removes a real account and everything it owns. False when there is no such account; a demo account is never erased here. */
+  erase(userId: string): Promise<boolean>;
 }
 
 /** Who administers the app, known only by the hash of their email. */

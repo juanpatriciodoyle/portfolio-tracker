@@ -110,11 +110,17 @@ export class AuthService {
   }
 
   /**
-   * Whether an open session of a real account is still good. A session lasts weeks; being taken off the list ends it at
-   * the next request. With no list there is nothing to ask, and nothing is read.
+   * Whether an open session of a real account is still good. A session lasts weeks; deleting the account, or being taken
+   * off the guest list, ends it on every device at the next request.
    */
   async mayKeepSession(userId: string): Promise<boolean> {
-    return this.allowlist === undefined || this.isOnAllowlist(await this.users.identityHashOf(userId));
+    if (this.allowlist === undefined) return (await this.users.findById(userId)) !== null;
+    return this.isOnAllowlist(await this.users.identityHashOf(userId));
+  }
+
+  /** The person erases their account, and everything recorded in it goes with it. A demo account leaves by signing out. */
+  async deleteAccount(userId: string): Promise<void> {
+    if (!(await this.users.erase(userId))) throw new ResourceNotFoundError('Account not found');
   }
 
   private async accountFor(email: string): Promise<AuthUser> {

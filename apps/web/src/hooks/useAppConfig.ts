@@ -7,9 +7,10 @@ import { apiRequest } from '../lib/apiClient';
  * never does): the sign-in screen then shows only what is certain. `captchaSiteKey` is the public key of the human
  * check when the server asks for one, and null when it does not (or has not answered).
  */
-export function useAppConfig(): { demoEnabled: boolean | null; captchaSiteKey: string | null } {
+export function useAppConfig(): { demoEnabled: boolean | null; captchaSiteKey: string | null; contactEmail: string | null } {
   const [demoEnabled, setDemoEnabled] = useState<boolean | null>(null);
   const [captchaSiteKey, setCaptchaSiteKey] = useState<string | null>(null);
+  const [contactEmail, setContactEmail] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -18,6 +19,7 @@ export function useAppConfig(): { demoEnabled: boolean | null; captchaSiteKey: s
         if (cancelled) return;
         setDemoEnabled(config.demoEnabled);
         setCaptchaSiteKey(config.captchaSiteKey);
+        setContactEmail(config.contactEmail);
       },
       () => undefined,
     );
@@ -26,5 +28,5 @@ export function useAppConfig(): { demoEnabled: boolean | null; captchaSiteKey: s
     };
   }, []);
 
-  return { demoEnabled, captchaSiteKey };
+  return { demoEnabled, captchaSiteKey, contactEmail };
 }

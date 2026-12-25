@@ -83,3 +83,40 @@ describe('buildComparisonTable', () => {
     expect(table).toEqual({ kind: 'mixed-currencies', currencies: expect.arrayContaining(['EUR', 'USD']) });
   });
 });
+
+describe('buildComparisonTable: the answer first', () => {
+  const lessLeft = { ...lisbon, savingsCapacityMinor: 158200 };
+
+  it('says in one sentence where more is left, and by how much', () => {
+    expect(rowsOf(lessLeft, madrid).summary).toBe('€118 more left each month in Madrid than in Lisbon.');
+    expect(rowsOf(madrid, { ...madrid, phaseId: 'p9', city: 'Lisbon', startDate: '2020-01-01' }).summary).toBe('Lisbon and Madrid leave the same each month.');
+  });
+
+  it('says less short when neither home leaves anything, and tells two homes of one city apart', () => {
+    expect(rowsOf({ ...lessLeft, savingsCapacityMinor: -30000 }, { ...madrid, savingsCapacityMinor: -10000 }).summary).toBe('€200 less short each month in Madrid than in Lisbon.');
+    expect(rowsOf({ ...lessLeft, city: 'Madrid' }, madrid).summary).toBe('€118 more left each month in Madrid (2022) than in Madrid (2020).');
+  });
+
+  it('names the home that leaves the most among three, with no difference column', () => {
+    const table = rowsOf(lessLeft, madrid, { ...lisbon, phaseId: 'p3', city: 'Porto', startDate: '2021-01-01', savingsCapacityMinor: 100000 });
+
+    expect(table.summary).toBe('Madrid leaves the most each month: €1,700.');
+    expect(table.rows.every((row) => row.difference === null)).toBe(true);
+  });
+
+  it('gives the later home minus the earlier one for two, and a share in points', () => {
+    const rows = rowsOf(madrid, { ...lisbon, savingsRate: 0.4 }).rows;
+
+    expect(rows.find((row) => row.key === 'fixed-costs')?.difference).toBe('+€250');
+    expect(rows.find((row) => row.key === 'saved')?.difference).toBe('+13 pts');
+  });
+
+  it('says a cost was not added, or that there is no rent, instead of €0', () => {
+    const owned = makeEntry({ phaseId: 'p3', startDate: '2021-01-01', fixedCostsByCategoryMinor: { ...madrid.fixedCostsByCategoryMinor, RENT: 0, INTERNET: 0 } });
+    const table = buildComparisonTable([owned, madrid], 'en-GB', undefined, (phaseId) => (phaseId === 'p3' ? 'OWN' : 'RENT'));
+    if (table.kind !== 'table') throw new Error('expected a table');
+
+    expect(table.rows.find((row) => row.key === 'RENT')).toMatchObject({ cells: ['No rent', '€1,200'], difference: '—' });
+    expect(table.rows.find((row) => row.key === 'INTERNET')).toMatchObject({ cells: ['Not added', '€50'], difference: '—' });
+  });
+});

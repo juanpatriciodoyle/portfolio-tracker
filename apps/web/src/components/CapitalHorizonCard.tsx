@@ -12,6 +12,8 @@ import { describeCapitalMilestone } from './describeCapitalHorizon';
 
 interface CapitalHorizonCardProps {
   capitalHorizon: CapitalHorizonResponse;
+  /** The city lived in today: whose monthly surplus sets the pace. */
+  home?: string;
   /** Replaces the whole list of goals. */
   onSave: (milestones: CapitalMilestone[]) => Promise<MutationResult>;
 }
@@ -22,7 +24,7 @@ const PRESETS: readonly CapitalMilestoneCategory[] = CAPITAL_MILESTONE_CATEGORIE
 type Editing = { kind: 'new'; form: MilestoneForm } | { kind: 'existing'; id: string };
 
 /** How far each goal is from the portfolio, and a quiet way to set or change one. */
-export default function CapitalHorizonCard({ capitalHorizon, onSave }: CapitalHorizonCardProps) {
+export default function CapitalHorizonCard({ capitalHorizon, home, onSave }: CapitalHorizonCardProps) {
   const { t, locale } = useTranslation();
   const [editing, setEditing] = useState<Editing | null>(null);
   const stored = capitalHorizon.milestones.map(toCapitalMilestone);
@@ -38,8 +40,9 @@ export default function CapitalHorizonCard({ capitalHorizon, onSave }: CapitalHo
 
   return (
     <section className="capital-horizon" aria-label={t('capital.label')}>
+      {active.length > 0 && <p className="capital-horizon__whole">{t('capital.whole')}</p>}
       {ahead.map((milestone) => {
-        const view = describeCapitalMilestone(milestone, capitalHorizon, intlLocale(locale), t);
+        const view = describeCapitalMilestone(milestone, capitalHorizon, intlLocale(locale), t, home);
         return (
           <article key={milestone.id} className="capital-horizon__milestone">
             <div className="capital-horizon__top">
@@ -67,7 +70,7 @@ export default function CapitalHorizonCard({ capitalHorizon, onSave }: CapitalHo
       {reached.length > 0 && (
         <ul className="capital-horizon__reached">
           {reached.map((milestone) => {
-            const view = describeCapitalMilestone(milestone, capitalHorizon, intlLocale(locale), t);
+            const view = describeCapitalMilestone(milestone, capitalHorizon, intlLocale(locale), t, home);
             return (
               <li key={milestone.id}>
                 <Check size={16} aria-hidden="true" />

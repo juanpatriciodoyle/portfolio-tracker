@@ -6,6 +6,11 @@ describe('valueDomain', () => {
     expect(valueDomain([100, 200])).toEqual({ min: 92, max: 208 });
   });
 
+  it('stops at zero when no value is below it, however far apart they are', () => {
+    expect(valueDomain([3500, 56000]).min).toBe(0);
+    expect(valueDomain([-10, 56000]).min).toBeLessThan(-10);
+  });
+
   it('gives an empty chart a readable 0 to 1,000', () => {
     expect(valueDomain([])).toEqual({ min: 0, max: 1000 });
     expect(valueDomain([0, 0])).toEqual({ min: 0, max: 1000 });

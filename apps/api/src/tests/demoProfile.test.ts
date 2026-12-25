@@ -9,7 +9,7 @@ describe('the demo guest’s profile', () => {
   it('is a complete life: a past home and the one lived in today, with income and costs', () => {
     const { phases } = demoProfile(TODAY);
 
-    expect(phases.map(({ phase }) => phase.city)).toEqual(['Valencia', 'Madrid']);
+    expect(phases.map(({ phase }) => phase.city)).toEqual(['Zaragoza', 'Valladolid']);
     const [past, current] = phases.map(({ phase }) => phase);
     expect(past.endDate).not.toBeNull();
     expect(current.endDate).toBeNull();

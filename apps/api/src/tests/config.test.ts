@@ -40,6 +40,7 @@ describe('loadConfig: development', () => {
       trustProxy: 0,
       allowRegistration: true,
       enableDemo: true,
+      contactEmail: null,
       benchmarkRefresh: true,
     });
   });
@@ -69,6 +70,7 @@ describe('loadConfig: production', () => {
       origin: 'https://portfolio.example.test',
       profileEncryptionKey: KEY,
       enableDemo: false,
+      contactEmail: null,
       allowRegistration: true,
       trustProxy: 0,
     });
@@ -134,6 +136,7 @@ describe('loadConfig: switches', () => {
       trustProxy: 1,
       allowRegistration: false,
       enableDemo: true,
+      contactEmail: null,
       benchmarkRefresh: false,
     });
   });
@@ -145,12 +148,14 @@ describe('loadConfig: switches', () => {
       trustProxy: 0,
       allowRegistration: true,
       enableDemo: false,
+      contactEmail: null,
     });
   });
 
   it.each([
     ['ALLOW_REGISTRATION', 'maybe'],
     ['ENABLE_DEMO', 'yes'],
+    ['CONTACT_EMAIL', 'not an address'],
     ['TRUST_PROXY', '-1'],
     ['TRUST_PROXY', 'two'],
     ['PORT', '0'],

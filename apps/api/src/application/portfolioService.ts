@@ -273,7 +273,6 @@ export class PortfolioService {
       state.netWorth - contributionsInflationLoss(moves.map((tx) => ({ amount: moneyPutInEffect(tx), inflationPercent: inflationSince.get(tx.date.getTime()) ?? 0 })));
 
     const realProfitEuros = summary.totalReturn - (openInflationLoss + soldInflationLoss);
-    const totalFees = transactions.reduce((sum, tx) => sum + tx.fee, 0);
     const reportingCurrency = owner.baseCurrency;
 
     const cashLines = Object.entries(state.balances)
@@ -299,13 +298,14 @@ export class PortfolioService {
       openMarketValue: summary.openValue,
       soldProfit: summary.realizedPnl,
       openProfit: summary.unrealizedPnl,
-      // The same two figures after the inflation lost while each asset was held (they add up to realProfitEuros with dividends and buying fees).
+      // The same two figures after the inflation lost while each asset was held (they add up to realProfitEuros with dividends and fees).
       realSoldProfit: summary.realizedPnl - soldInflationLoss,
       realOpenProfit: summary.unrealizedPnl - openInflationLoss,
       dividends: summary.dividends,
       pricesAvailable: summary.allPriced,
       totalProfit: summary.totalReturn,
-      totalFees,
+      // Only the fees the total still has to subtract: a sale's profit already has its own taken off.
+      totalFees: summary.fees,
       allTimeRoiPercent: summary.totalReturnPercent,
       realProfitEuros,
       realRoiPercent: state.moneyPutIn > 0 ? (realProfitEuros / state.moneyPutIn) * 100 : 0,
@@ -376,7 +376,7 @@ export class PortfolioService {
     const summary = summarizeReturn({
       realizedPnl: gains.reduce((sum, gain) => sum + gain.realizedPnl, 0),
       dividends: dividendsReceived(transactions),
-      buyFees: transactions.filter((tx) => tx.type === 'BOUGHT').reduce((sum, tx) => sum + tx.fee, 0),
+      fees: transactions.filter((tx) => tx.type !== 'SOLD').reduce((sum, tx) => sum + tx.fee, 0),
       contributed: putIn,
       openPositions: valued.map(({ value }) => value),
     });

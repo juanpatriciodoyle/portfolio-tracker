@@ -189,7 +189,7 @@ describe('assertAmendmentAllowed: a change is refused when it leaves the ledger 
 });
 
 describe('amendedRow: what a correction keeps and what it recalculates', () => {
-  it('takes the corrected fields and recalculates the total with the fee: a buy adds it, other types take it off', () => {
+  it('takes the corrected fields and recalculates the total with the fee: a buy and a withdrawal add it, other types take it off', () => {
     const purchase = buy(10, 1000, '2026-01-05', { fee: 2, totalAmount: 1002 });
     const sale = sell(5, 700, '2026-02-01', { fee: 3, totalAmount: 697 });
 

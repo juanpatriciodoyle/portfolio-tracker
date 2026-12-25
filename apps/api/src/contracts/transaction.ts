@@ -22,7 +22,7 @@ export const recordTransactionRequest = z.object({
   sector: z.string().max(60).optional(),
   quantity: finiteNumber.optional(),
   amount: finiteNumber,
-  fee: finiteNumber.optional(),
+  fee: finiteNumber.pipe(z.number().min(0)).optional(),
   currency: z.string().max(10).optional(),
   notes: z.string().max(2000).optional(),
   date: z

@@ -74,7 +74,7 @@ describe('CapitalHorizonCard: active milestone', () => {
   it('shows the months away, the capital target and the progress', () => {
     setup();
     expect(screen.getByRole('heading', { name: 'Property Down Payment: 13 months away' })).toBeInTheDocument();
-    expect(screen.getByText('€105,000 capital target (30% requirement) · Paced with your current lifestyle & spending protected.')).toBeInTheDocument();
+    expect(screen.getByText('€105,000 capital target (30% requirement) · At the €2,000 left each month in your home.')).toBeInTheDocument();
     const bar = screen.getByRole('progressbar', { name: '€80,000 of €105,000 capital target' });
     expect(bar).toHaveAttribute('aria-valuenow', '76');
   });

@@ -691,6 +691,8 @@
   color: var(--text-heading);
 }
 
+.compare-table td.compare-table__difference { color: var(--text-secondary); }
+
 .phase-card__header {
   display: flex;
   flex-wrap: wrap;
@@ -737,14 +739,21 @@
   transform: rotate(180deg);
 }
 
+/* A fact about the home, not a button: plain words after a dot. */
 .phase-status {
-  padding: 2px 8px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--text-xs);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+}
+
+.phase-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: currentColor;
 }
 
 .phase-status--current {
@@ -2172,7 +2181,13 @@
 
 /* ---------- The month in one row ---------- */
 
-.profile-summary { display: flex; flex-wrap: wrap; gap: 16px 56px; margin: 0; }
+.profile-summary { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 40px; }
+.profile-summary__when { margin: 0 0 8px; font-size: var(--text-xs); font-weight: 600; color: var(--text-secondary); }
+.profile-summary__figures { display: flex; flex-wrap: wrap; gap: 16px 56px; margin: 0; }
+.profile-summary__home + .profile-summary__portfolio { padding-left: 40px; border-left: 1px solid var(--border-divider-color); }
+@media (max-width: 640px) {
+  .profile-summary__home + .profile-summary__portfolio { width: 100%; padding: 16px 0 0; border-left: none; border-top: 1px solid var(--border-divider-color); }
+}
 .profile-summary dt { margin-bottom: 4px; font-size: 13px; color: var(--text-muted); }
 .profile-summary dd {
   margin: 0;
@@ -2218,3 +2233,39 @@
 .benchmarks__rent-row[data-rent='you'] .benchmarks__rent-fill { background-color: var(--accent-primary); }
 .benchmarks__rent-value { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
 
+/* The foot of Profile: the privacy page, and leaving for good. */
+.profile-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: var(--space-block);
+  padding-top: var(--space-row);
+  border-top: 1px solid var(--border-divider-color);
+}
+.profile-account a { font-size: var(--text-xs); color: var(--text-muted); }
+.profile-account a:hover { color: var(--text-primary); }
+.delete-account h2 { margin: 0 0 12px; font-size: 1.25rem; }
+.delete-account p { color: var(--text-secondary); line-height: var(--line-height-text); }
+.delete-account__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.delete-account__confirm { min-height: var(--touch-target); padding: 10px 16px; border-radius: 8px; }
+
+/* What a figure rests on, said quietly beside it. */
+.second-salary-card__assumption,
+.capital-horizon__whole { margin: 0; font-size: var(--text-xs); color: var(--text-muted); }
+.benchmarks__badge-source { margin-left: 8px; font-size: var(--text-xs); color: var(--text-muted); }
+
+/* On a phone each row's name takes a line of its own and the figures share the width under it. */
+@media (max-width: 520px) {
+  .compare-table,
+  .compare-table thead,
+  .compare-table tbody { display: block; }
+  .compare-table tr { display: grid; grid-template-columns: repeat(var(--compare-columns), minmax(0, 1fr)); }
+  .compare-table thead td { display: none; }
+  .compare-table th,
+  .compare-table td { padding: 8px 3px; }
+  .compare-table thead th { text-align: right; font-size: var(--text-xs); }
+  .compare-table tbody th { grid-column: 1 / -1; padding-bottom: 0; font-size: var(--text-xs); }
+  .compare-table tbody td { padding-top: 2px; }
+}

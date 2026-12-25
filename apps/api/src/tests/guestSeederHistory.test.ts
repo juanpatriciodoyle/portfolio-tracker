@@ -24,7 +24,7 @@ describe('seeding the demo history of a guest', () => {
     await seeder.seed('guest-1');
 
     const days = (await snapshots.list('guest-1')).map((snapshot) => snapshot.day).sort();
-    expect(days[0]).toBe('2020-01-05');
+    expect(days[0]).toBe('2021-06-01');
     expect(days[days.length - 1]).toBe('2026-11-22');
     expect(days.length).toBeGreaterThan(300);
   });
@@ -39,8 +39,8 @@ describe('seeding the demo history of a guest', () => {
     const withReference = build(answering({}));
     await withReference.seeder.seed('guest-2');
     const base = (await withReference.snapshots.list('guest-2')).sort((a, b) => a.day.localeCompare(b.day)).pop()!;
-    // 230 shares of Apple at 400 instead of the reference price.
-    expect(last.holdingsValue - base.holdingsValue).toBeCloseTo(230 * (400 - DEMO_REFERENCE_PRICES.AAPL), 0);
+    // 5 shares of Apple at 400 instead of the reference price.
+    expect(last.holdingsValue - base.holdingsValue).toBeCloseTo(5 * (400 - DEMO_REFERENCE_PRICES.AAPL), 0);
   });
 
   it('falls back to the demo’s own reference prices when the market cannot be read, and still seeds', async () => {

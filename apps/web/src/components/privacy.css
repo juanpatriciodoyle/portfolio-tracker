@@ -1,0 +1,28 @@
+/* The privacy page: plain text in a readable column. */
+.privacy-page {
+  width: min(680px, 100%);
+  margin: 0 auto;
+  padding: 16px 16px 64px;
+  box-sizing: border-box;
+}
+.privacy-page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.privacy-page__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch-target);
+  color: var(--text-accent);
+  text-decoration: none;
+}
+.privacy-page__content h1 { font-size: var(--text-title); }
+.privacy-page__content h2 { margin-top: var(--space-block); font-size: 1.125rem; color: var(--text-heading); }
+.privacy-page__content p,
+.privacy-page__content li { line-height: var(--line-height-text); color: var(--text-secondary); }
+.privacy-page__content ul { padding-left: 20px; }
+.privacy-page__content li + li { margin-top: 8px; }
+.privacy-page__content a { color: var(--text-accent); }

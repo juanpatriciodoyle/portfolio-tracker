@@ -18,7 +18,7 @@ function renderEditor(props: Partial<{ phaseId: string; currency: string; contex
 }
 
 const fillValid = () => {
-  fireEvent.change(screen.getByLabelText('Who sent it?'), { target: { value: 'Iberdrola' } });
+  fireEvent.change(screen.getByLabelText('Who do you pay?'), { target: { value: 'Iberdrola' } });
   fireEvent.click(screen.getByRole('radio', { name: 'Electricity' }));
   fireEvent.change(screen.getByLabelText('Total on the bill'), { target: { value: '96,50' } });
   fireEvent.click(screen.getByRole('radio', { name: 'Monthly' }));
@@ -63,13 +63,13 @@ describe('BillEditor for a new bill', () => {
   it('preselects the category and cadence from the sender typed, until the person picks their own', () => {
     renderEditor();
 
-    fireEvent.change(screen.getByLabelText('Who sent it?'), { target: { value: 'Octopus Energy' } });
+    fireEvent.change(screen.getByLabelText('Who do you pay?'), { target: { value: 'Octopus Energy' } });
 
     expect(screen.getByRole('radio', { name: 'Electricity' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Every 2 months' })).toBeChecked();
 
     fireEvent.click(screen.getByRole('radio', { name: 'Gas' }));
-    fireEvent.change(screen.getByLabelText('Who sent it?'), { target: { value: 'NESS' } });
+    fireEvent.change(screen.getByLabelText('Who do you pay?'), { target: { value: 'NESS' } });
 
     expect(screen.getByRole('radio', { name: 'Gas' })).toBeChecked();
   });
@@ -77,7 +77,7 @@ describe('BillEditor for a new bill', () => {
   it('reads a heating sender as heating / cooling', () => {
     renderEditor();
 
-    fireEvent.change(screen.getByLabelText('Who sent it?'), { target: { value: 'NESS' } });
+    fireEvent.change(screen.getByLabelText('Who do you pay?'), { target: { value: 'NESS' } });
 
     expect(screen.getByRole('radio', { name: 'Heating / cooling' })).toBeChecked();
   });
@@ -122,12 +122,12 @@ describe('BillEditor for a new bill', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add expense' }));
 
     expect(screen.getByText('Pick what this bill is for.')).toBeInTheDocument();
-    expect(screen.getByText('Who sent this bill?')).toBeInTheDocument();
+    expect(screen.getByText('Who do you pay for this bill?')).toBeInTheDocument();
     expect(screen.getByText('Enter an amount such as 96 or 96.50.')).toBeInTheDocument();
     expect(screen.getByText('Pick how often this bill comes.')).toBeInTheDocument();
     expect(screen.getByText('Pick the first day the bill covers.')).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Who sent it?')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Who do you pay?')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('refuses a bill that ends before it starts', () => {
@@ -160,7 +160,7 @@ describe('BillEditor for a new bill', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add expense' }));
 
     expect(await screen.findByText('That item no longer exists. It may have been removed elsewhere.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Who sent it?')).toHaveValue('Iberdrola');
+    expect(screen.getByLabelText('Who do you pay?')).toHaveValue('Iberdrola');
   });
 
   it('can be cancelled', () => {
@@ -187,7 +187,7 @@ describe('BillEditor for an existing bill', () => {
     expect(screen.getByRole('form', { name: 'Edit bill' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Electricity' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Every 2 months' })).toBeChecked();
-    expect(screen.getByLabelText('Who sent it?')).toHaveValue('Iberdrola');
+    expect(screen.getByLabelText('Who do you pay?')).toHaveValue('Iberdrola');
     expect(screen.getByLabelText('Total on the bill')).toHaveValue('96.50');
     expect(screen.getByLabelText('Covers from')).toHaveValue('2026-07-15');
   });

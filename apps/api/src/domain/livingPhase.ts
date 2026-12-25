@@ -1,3 +1,4 @@
+import { dateRangesOverlap, type DateRange } from '../contracts/calendarDate';
 import { incomeReferenceDay } from '../contracts/incomeGaps';
 import type { CalendarDate, FixedCostCategory, PhaseStatus } from '../contracts/vocabulary';
 import { AVERAGE_DAYS_PER_MONTH, compareCalendarDates, daysInclusive } from './calendarDate';
@@ -61,17 +62,7 @@ export function createLivingPhase(input: LivingPhase): LivingPhase {
   return { ...input, fixedCosts: input.fixedCosts.map(createFixedCost) };
 }
 
-export interface DateRange {
-  readonly startDate: CalendarDate;
-  readonly endDate: CalendarDate | null;
-}
-
-/** Later than any real date, so an open-ended phase never "ends". Calendar dates compare as strings. */
-const NEVER = '9999-12-31';
-
-/** Phases are closed ranges: a phase ending on a day and another starting that same day do overlap. */
-const rangesOverlap = (a: DateRange, b: DateRange) =>
-  a.startDate <= (b.endDate ?? NEVER) && b.startDate <= (a.endDate ?? NEVER);
+export type { DateRange };
 
 const byStartThenId = (a: DateRange & { id: string }, b: DateRange & { id: string }) =>
   compareCalendarDates(a.startDate, b.startDate) || compareCalendarDates(a.id, b.id);
@@ -84,7 +75,7 @@ export function findOverlaps(
   const pairs: (readonly [string, string])[] = [];
   for (let first = 0; first < ordered.length; first++) {
     for (let second = first + 1; second < ordered.length; second++) {
-      if (rangesOverlap(ordered[first], ordered[second])) pairs.push([ordered[first].id, ordered[second].id]);
+      if (dateRangesOverlap(ordered[first], ordered[second])) pairs.push([ordered[first].id, ordered[second].id]);
     }
   }
   return pairs;
@@ -96,7 +87,7 @@ export function findConflicts(
   existing: readonly (DateRange & { id: string })[]
 ): readonly string[] {
   return existing
-    .filter((other) => other.id !== candidate.id && rangesOverlap(candidate, other))
+    .filter((other) => other.id !== candidate.id && dateRangesOverlap(candidate, other))
     .map((other) => other.id);
 }
 

@@ -5,6 +5,7 @@ import { useHumanCheck } from '../hooks/useHumanCheck';
 import { useSignIn } from '../hooks/useSignIn';
 import { isGoogleSignInConfigured } from '../lib/googleConfig';
 import { browserSupportsWebAuthn } from '../lib/passkeys';
+import { PRIVACY_PATH } from '../lib/privacyPath';
 import LanguageSelector from '../i18n/LanguageSelector';
 import { useTranslation } from '../i18n/useTranslation';
 import type { SignedInUserDto } from '../contracts';
@@ -55,6 +56,7 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
         <div className="hero__enter" style={staggerStyle(0)}>
           <p className="login__brand">Portfolio Tracker</p>
           <h1 className="login__headline">{t('login.tagline')}</h1>
+          <p className="login__subtitle">{t('login.subtitle')}</p>
         </div>
 
         <div className="login__card surface-lit hero__enter" style={staggerStyle(2)}>
@@ -79,7 +81,7 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
                 {(signIn) => (
                   <button
                     type="button"
-                    className="login__button"
+                    className="login__button login__button--primary"
                     onClick={() => {
                       if (isLoading) return;
                       setError(null);
@@ -88,7 +90,8 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
                     disabled={isLoading}
                     aria-busy={isLoading}
                   >
-                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <span className="login__google-mark" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
                       <path
                         fill="#EA4335"
                         d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.4 9 5 12 5z"
@@ -106,6 +109,7 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
                         d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.4-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z"
                       />
                     </svg>
+                    </span>
                     {t('login.google')}
                   </button>
                 )}
@@ -126,7 +130,7 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
           {demoEnabled === true && (
             <div className="login__demo">
               <p className="login__blurb">{t('login.demoBlurb')}</p>
-              <button type="button" className="login__button login__button--demo" onClick={() => void asGuest()} disabled={isLoading} aria-busy={isLoading}>
+              <button type="button" className="login__button login__button--quiet" onClick={() => void asGuest()} disabled={isLoading} aria-busy={isLoading}>
                 {t('login.demoButton')}
               </button>
             </div>
@@ -135,6 +139,9 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
           <p className="login__security">
             <ShieldCheck size={14} aria-hidden="true" /> {t('login.security')}
           </p>
+          <a className="login__privacy" href={PRIVACY_PATH}>
+            {t('privacy.link')}
+          </a>
         </div>
       </main>
     </div>

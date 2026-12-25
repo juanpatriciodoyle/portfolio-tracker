@@ -95,8 +95,8 @@ export function demoPricePath(anchors: readonly PriceAnchor[], volatility: numbe
 
 /** How much an instrument wobbles around its trend: coins a lot, single companies some, broad funds little, short bonds hardly. */
 const volatilityOf = (assetClass: string, sector: string): number => {
-  if (assetClass === 'Cryptocurrency') return 0.18;
-  if (assetClass === 'Fixed Income') return 0.004;
+  if (assetClass === 'Crypto') return 0.18;
+  if (assetClass === 'Bond') return 0.004;
   return sector === 'Diversified' ? 0.035 : 0.07;
 };
 

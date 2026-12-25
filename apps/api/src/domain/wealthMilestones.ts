@@ -3,7 +3,7 @@ import { UTILITY_CATEGORIES, type FixedCostCategory } from '../contracts/vocabul
 import { roundHalfAwayFromZero } from './money';
 
 /** What invested capital can sustainably pay out each year, after inflation. Deliberately cautious. */
-export const CONSERVATIVE_REAL_YIELD = 0.06;
+export const CONSERVATIVE_REAL_YIELD = 0.04;
 
 const MONTHS_PER_YEAR = 12;
 /** Float noise such as 6.000000000000001 must not push a whole amount up to the next unit. */

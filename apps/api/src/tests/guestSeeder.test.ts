@@ -35,12 +35,12 @@ describe('seeding a demo guest', () => {
     await seeder.seed('guest-1');
 
     const phases = await services.phases.listPhases('guest-1');
-    expect(phases.map(({ city }) => city)).toEqual(['Valencia', 'Madrid']);
-    const madrid = phases.find(({ city }) => city === 'Madrid')!;
-    expect(madrid.endDate).toBeNull();
-    expect(madrid.incomeStreams).toHaveLength(2);
-    expect(madrid.fixedCosts.map(({ category }) => category)).toEqual(expect.arrayContaining(['RENT', 'INTERNET']));
-    const { records } = await services.bills.listRecords('guest-1', { phaseId: madrid.id });
+    expect(phases.map(({ city }) => city)).toEqual(['Zaragoza', 'Valladolid']);
+    const current = phases.find(({ city }) => city === 'Valladolid')!;
+    expect(current.endDate).toBeNull();
+    expect(current.incomeStreams).toHaveLength(2);
+    expect(current.fixedCosts.map(({ category }) => category)).toEqual(expect.arrayContaining(['RENT', 'INTERNET']));
+    const { records } = await services.bills.listRecords('guest-1', { phaseId: current.id });
     expect(records.length).toBeGreaterThanOrEqual(4);
     expect(await services.profiles.getProfile('guest-1')).toMatchObject({ fullName: 'Joe Demo', taxResidence: 'ES' });
     expect(await services.profiles.getCapitalMilestones('guest-1')).toHaveLength(2);
@@ -53,7 +53,7 @@ describe('seeding a demo guest', () => {
     await seeder.seed('guest-1');
 
     const stored = JSON.stringify([phaseRepository.dump(), profileRepository.dump(), billRepository.dump()]);
-    for (const readable of ['Madrid', 'Joe Demo', 'Iberdrola', 'Product designer', 'Flat deposit']) {
+    for (const readable of ['Valladolid', 'Joe Demo', 'Iberdrola', 'Family doctor', 'Flat deposit']) {
       expect(stored).not.toContain(readable);
     }
   });

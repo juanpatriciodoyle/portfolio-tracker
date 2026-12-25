@@ -300,12 +300,15 @@ export default function ExpenseSteps({
     </>
   );
 
-  const hints: Partial<Record<ExpenseStepId, string>> = {
-    dates: !datesRequired(form)
-      ? t('expense.hint.optional')
-      : form.cadence === 'ONE_OFF'
+  // How often it comes was the step before: these dates are about this one bill.
+  const datesHint =
+    form.cadence === 'ONE_OFF'
+      ? datesRequired(form)
         ? undefined
-        : t('expense.hint.suggested'),
+        : t('expense.hint.optional')
+      : `${t('expense.hint.covers')} ${t(datesRequired(form) ? 'expense.hint.suggested' : 'expense.hint.optional')}`;
+  const hints: Partial<Record<ExpenseStepId, string>> = {
+    dates: datesHint,
     again: t('expense.hint.again'),
   };
 

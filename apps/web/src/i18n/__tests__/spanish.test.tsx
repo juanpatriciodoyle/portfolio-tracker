@@ -108,7 +108,7 @@ describe('what the server says, in Spanish', () => {
 
   it('translates the answers it recognises', () => {
     expect(serverMessage({ error: 'x', code: 'DUPLICATE_BILLING_RECORD' }, spanish, 'error.notCompleted')).toBe('Esta factura ya está registrada.');
-    expect(serverMessage({ error: 'x', code: 'INSUFFICIENT_CASH', currency: 'EUR', availableMinor: 25050 }, spanish, 'tx.notRecorded')).toMatch(/^Tenés €\s?250,50 en efectivo y esta compra necesita más\. Destildá "Pagar con efectivo"/);
+    expect(serverMessage({ error: 'x', code: 'INSUFFICIENT_CASH', currency: 'EUR', availableMinor: 25050 }, spanish, 'tx.notRecorded')).toMatch(/^Tenés €\s?250,50 en efectivo y esta compra necesita más\. Destildá "Pagado con efectivo"/);
     expect(serverMessage({ error: 'x', code: 'INSUFFICIENT_CASH', currency: 'EUR', availableMinor: 0 }, spanish, 'tx.notRecorded')).toMatch(/^No tenés efectivo en EUR/);
     expect(serverMessage({ error: 'x', code: 'INSUFFICIENT_HOLDINGS', availableUnits: 3 }, spanish, 'tx.notRecorded')).toBe('Podés vender como máximo 3 unidades de este activo.');
     expect(serverMessage({ error: 'x', code: 'INSUFFICIENT_HOLDINGS', availableUnits: 0 }, spanish, 'tx.notRecorded')).toBe('No tenés este activo en esa fecha, así que no se puede vender.');

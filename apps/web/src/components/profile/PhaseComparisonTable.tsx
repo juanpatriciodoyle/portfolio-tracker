@@ -1,19 +1,21 @@
 import { intlLocale } from '../../i18n/locale';
 import { useTranslation } from '../../i18n/useTranslation';
 import { X } from 'lucide-react';
-import type { TimelineEntryDto } from '../../contracts';
+import type { LivingPhaseDto, TimelineEntryDto } from '../../contracts';
 import { buildComparisonTable, SIGNIFICANT_DIFFERENCE } from './comparisonTable';
 import { formatPercent } from '../../lib/money';
 
 interface PhaseComparisonTableProps {
   entries: readonly TimelineEntryDto[];
+  /** Whether rent is owed at all in each home, so an owned one says so. */
+  phases?: readonly LivingPhaseDto[];
   onClose: () => void;
 }
 
 /** Two to four homes as columns. Only what differs by more than a few percent is listed. */
-export default function PhaseComparisonTable({ entries, onClose }: PhaseComparisonTableProps) {
+export default function PhaseComparisonTable({ entries, phases = [], onClose }: PhaseComparisonTableProps) {
   const { t, locale } = useTranslation();
-  const table = buildComparisonTable(entries, intlLocale(locale), t);
+  const table = buildComparisonTable(entries, intlLocale(locale), t, (phaseId) => phases.find((phase) => phase.id === phaseId)?.tenure);
   const threshold = formatPercent(SIGNIFICANT_DIFFERENCE);
 
   return (
@@ -33,26 +35,29 @@ export default function PhaseComparisonTable({ entries, onClose }: PhaseComparis
 
       {table.kind === 'table' && (
         <>
+          <p className="phase-comparison__headline">{table.summary}</p>
           {table.rows.length > 0 ? (
-            <table className="compare-table" style={{ ['--compare-columns' as string]: table.columns.length }}>
+            <table className="compare-table" role="table" style={{ ['--compare-columns' as string]: table.columns.length + (table.columns.length === 2 ? 1 : 0) }}>
               <caption className="visually-hidden">{t('compare.caption', { currency: table.currency, threshold })}</caption>
-              <thead>
-                <tr>
-                  <td />
+              <thead role="rowgroup">
+                <tr role="row">
+                  <td role="cell" />
                   {table.columns.map((column) => (
-                    <th key={column.phaseId} scope="col">
+                    <th key={column.phaseId} scope="col" role="columnheader">
                       {column.title}
                     </th>
                   ))}
+                  {table.columns.length === 2 && <th scope="col" role="columnheader">{t('compare.difference')}</th>}
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {table.rows.map((row) => (
-                  <tr key={row.key} data-row={row.key}>
-                    <th scope="row">{row.label}</th>
+                  <tr key={row.key} data-row={row.key} role="row">
+                    <th scope="row" role="rowheader">{row.label}</th>
                     {row.cells.map((cell, index) => (
-                      <td key={table.columns[index].phaseId}>{cell}</td>
+                      <td key={table.columns[index].phaseId} role="cell">{cell}</td>
                     ))}
+                    {row.difference !== null && <td role="cell" className="compare-table__difference">{row.difference}</td>}
                   </tr>
                 ))}
               </tbody>
