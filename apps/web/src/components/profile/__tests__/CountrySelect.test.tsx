@@ -147,3 +147,32 @@ describe('CountrySelect', () => {
     expect(input).toHaveClass('combobox__input');
   });
 });
+
+describe('CountrySelect list placement', () => {
+  const fieldAt = (top: number) =>
+    vi.spyOn(HTMLInputElement.prototype, 'getBoundingClientRect').mockReturnValue({ top, bottom: top + 40, left: 20, width: 300 } as DOMRect);
+
+  it('sits under the field, and follows it by moving alone when the page scrolls', () => {
+    const rect = fieldAt(100);
+    const { input } = renderSelect();
+    fireEvent.click(input);
+    const list = screen.getByRole('listbox');
+
+    expect(list.style.transform).toBe('translate(20px, 144px)');
+    expect(list.style.width).toBe('300px');
+    rect.mockReturnValue({ top: 60, bottom: 100, left: 20, width: 300 } as DOMRect);
+    fireEvent.scroll(window);
+    expect(list.style.transform).toBe('translate(20px, 104px)');
+    expect(list.style.top).toBe('');
+    rect.mockRestore();
+  });
+
+  it('opens upwards when there is no room below', () => {
+    const rect = fieldAt(window.innerHeight - 60);
+    const { input } = renderSelect();
+    fireEvent.click(input);
+
+    expect(screen.getByRole('listbox').style.transform).toBe(`translate(20px, ${window.innerHeight - 64}px) translateY(-100%)`);
+    rect.mockRestore();
+  });
+});

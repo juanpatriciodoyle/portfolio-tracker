@@ -218,7 +218,6 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
               alignItems: 'center',
               justifyContent: 'center',
               gap: '8px',
-              transition: 'all 0.2s ease',
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.background = 'var(--gradient-accent-soft-hover)';

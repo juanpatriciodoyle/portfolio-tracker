@@ -37,8 +37,8 @@ export default function ChartTooltip({ anchorX, plot, lineSpan, children }: Char
       gap: GAP,
       margin: MARGIN,
     });
-    element.style.left = `${place.left}px`;
-    element.style.top = `${place.top}px`;
+    // Moved with a transform (the box sits at left 0, top 0): the pointer never forces layout.
+    element.style.transform = `translate(${place.left}px, ${place.top}px)`;
     element.style.visibility = 'visible';
   });
 

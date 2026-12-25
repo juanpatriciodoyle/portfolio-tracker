@@ -3,6 +3,7 @@ import { useTranslation } from '../i18n/useTranslation';
 import { useState } from 'react';
 import { CAPITAL_MILESTONE_CATEGORIES, MAX_CAPITAL_MILESTONES, type CapitalHorizonResponse, type CapitalMilestone, type CapitalMilestoneCategory } from '../contracts';
 import type { MutationResult } from '../lib/apiErrors';
+import { barSlide } from '../lib/scale';
 import CapitalMilestoneEditor from './CapitalMilestoneEditor';
 import { CATEGORY_LABELS, formForPreset, formFromMilestone, toCapitalMilestone, type MilestoneForm } from './capitalMilestoneForm';
 import { describeCapitalMilestone } from './describeCapitalHorizon';
@@ -51,7 +52,7 @@ export default function CapitalHorizonCard({ capitalHorizon, onSave }: CapitalHo
               aria-valuemax={100}
               aria-valuenow={Math.floor(view.progress * 100)}
             >
-              <div className={`capital-horizon__fill${milestone.achieved ? ' is-achieved' : ''}`} style={{ width: `${view.progress * 100}%` }} />
+              <div className={`capital-horizon__fill${milestone.achieved ? ' is-achieved' : ''}`} style={{ transform: barSlide(view.progress * 100) }} />
             </div>
           </article>
         );

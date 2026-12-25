@@ -189,8 +189,9 @@ input, select, button, textarea {
   font-family: inherit;
 }
 
+/* Only movement is animated: a colour that fades is repainted on every frame, so colours switch at once. */
 button {
-  transition: all 0.15s ease-in-out;
+  transition: transform 0.15s ease-in-out;
 }
 
 /* Every dropdown draws its own chevron, kept well clear of the field edge.
@@ -360,6 +361,32 @@ select:disabled {
   width: 100%;
   height: 300px;
   display: block;
+}
+/* The lines lie over the grid on their own canvas, so they can be uncovered without drawing anything again. */
+.portfolio-chart-canvas-wrap .portfolio-chart-series {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.portfolio-chart-crosshair,
+.portfolio-chart-dot {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+}
+.portfolio-chart-crosshair {
+  width: 1px;
+  margin-left: -0.5px;
+  background-image: repeating-linear-gradient(to bottom, currentColor 0 3px, transparent 3px 6px);
+}
+.portfolio-chart-dot {
+  top: 0;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid;
+  border-radius: 50%;
 }
 
 .portfolio-chart-tooltip {
@@ -654,7 +681,6 @@ select:disabled {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.15s ease;
 }
 
 .dashboard-icon-button:hover {
@@ -740,7 +766,6 @@ select:disabled {
 
 .dashboard-table__body tr {
   border-bottom: 1px solid var(--border-divider-color);
-  transition: background-color 0.12s ease;
 }
 
 .dashboard-table__body tr:hover {
@@ -865,7 +890,6 @@ select:disabled {
   cursor: pointer;
   padding: 4px 8px;
   border-radius: 6px;
-  transition: all 0.15s ease;
 }
 
 .dashboard-flat-button:hover {
@@ -995,7 +1019,7 @@ select:disabled {
   background-color: var(--bg-tile);
   border: 1px solid var(--border-divider-color);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease;
 }
 
 .dashboard-allocation__legend-item:hover,
@@ -1068,7 +1092,7 @@ select:disabled {
 .dashboard-allocation__progress-fill {
   height: 100%;
   border-radius: 2px;
-  transition: width 0.3s ease;
+  transition: transform 0.3s ease;
 }
 
 .dashboard-allocation__empty {
@@ -1140,10 +1164,11 @@ select:disabled {
   overflow: hidden;
 }
 .capital-horizon__fill {
+  width: 100%;
   height: 100%;
   background-color: var(--color-portfolio);
   border-radius: 999px;
-  transition: width 0.3s ease;
+  transition: transform 0.3s ease;
 }
 .capital-horizon__fill.is-achieved {
   background-color: var(--color-profit);
@@ -1410,7 +1435,6 @@ input, textarea { caret-color: var(--accent-blue-light); }
   height: 18px;
   border-radius: 9px;
   background-color: var(--border-popover);
-  transition: background-color 0.3s var(--ease-out);
 }
 .inflation-switch__thumb,
 .switch__thumb {
@@ -1562,6 +1586,31 @@ input, textarea { caret-color: var(--accent-blue-light); }
   letter-spacing: -0.01em;
   color: var(--text-muted);
 }
+/* A rolling figure: every digit is a window over a strip of 0 to 9. The real digit holds the place, unseen. */
+.roll { white-space: nowrap; }
+.roll__digit {
+  position: relative;
+  display: inline-block;
+  line-height: 1;
+  /* A clip, not overflow: hidden, which would move the digit off the line it is written on. */
+  clip-path: inset(0 -0.1em);
+}
+.roll__value { color: transparent; }
+.roll__strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: pre;
+  transition: transform 0.45s var(--ease-out);
+}
+.roll__strip::before { content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9'; }
+.roll--enter .roll__strip { animation: roll-in 0.9s var(--ease-out); }
+@keyframes roll-in { from { transform: none; } }
+/* High-contrast modes repaint the unseen digit, which would show on top of the strip: show the digit alone. */
+@media (forced-colors: active) {
+  .roll__value { color: inherit; }
+  .roll__strip { display: none; }
+}
 .hero__meta {
   margin: 0;
   font-size: 16px;
@@ -1611,11 +1660,15 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .hero__breakdown {
   display: grid;
   grid-template-rows: 0fr;
-  opacity: 0;
-  transition: grid-template-rows 0.45s var(--ease-out), opacity 0.3s ease;
 }
-.hero__breakdown[data-open='true'] { grid-template-rows: 1fr; opacity: 1; }
-.hero__breakdown-inner { min-height: 0; overflow: hidden; }
+/* The room opens at once and what is in it settles in: animating the height would lay out the whole page on every frame. */
+.hero__breakdown[data-open='true'] { grid-template-rows: 1fr; }
+.hero__breakdown-inner { min-height: 0; overflow: hidden; opacity: 0; transform: translateY(-8px); }
+.hero__breakdown[data-open='true'] .hero__breakdown-inner {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.3s ease, transform 0.45s var(--ease-out);
+}
 .hero__parts {
   display: flex;
   flex-direction: column;
@@ -1726,7 +1779,14 @@ input, textarea { caret-color: var(--accent-blue-light); }
   .reveal[data-reveal='shown'] { opacity: 1; transform: none; transition: none; }
   .reveal[data-reveal='shown'] .dashboard-allocation__donut-svg,
   .dashboard-allocation__progress-fill { animation: none; transform: none; }
-  .hero__breakdown { transition: opacity 0.2s linear; }
+  .hero__breakdown-inner { transform: none; }
+  .hero__breakdown[data-open='true'] .hero__breakdown-inner { transition: opacity 0.2s linear; }
+  .roll--enter .roll__strip { animation: none; }
+  .roll__strip,
+  .dashboard-allocation__legend-item,
+  .dashboard-allocation__progress-fill { transition: none; }
+  .dashboard-allocation__legend-item:hover,
+  .dashboard-allocation__legend-item.is-active { transform: none; }
   .hero__toggle svg,
   .inflation-switch__thumb,
   .switch__thumb { transition: none; }
@@ -1753,7 +1813,6 @@ input, textarea { caret-color: var(--accent-blue-light); }
   color: var(--text-secondary);
   font: inherit;
   cursor: pointer;
-  transition: color 0.15s ease;
 }
 .holdings-sort:hover,
 .holdings-sort:focus-visible { color: var(--text-primary); }
@@ -1783,7 +1842,6 @@ input, textarea { caret-color: var(--accent-blue-light); }
   background: none;
   color: var(--text-muted);
   cursor: pointer;
-  transition: color 0.15s ease;
 }
 .help-tip__button:hover,
 .help-tip__button[aria-expanded='true'] { color: var(--text-primary); }
@@ -2205,7 +2263,6 @@ input, textarea { caret-color: var(--accent-blue-light); }
   border-radius: 8px;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
 }
 .tx-action:hover,
 .tx-action[aria-expanded='true'] { color: var(--text-primary); background-color: rgba(255, 255, 255, 0.06); }

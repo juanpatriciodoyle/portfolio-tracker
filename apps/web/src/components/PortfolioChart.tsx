@@ -1,5 +1,5 @@
 import { intlLocale } from '../i18n/locale';
-import React, { useState, useRef, useEffect, useMemo, useCallback, type ReactNode } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect, type ReactNode } from 'react';
 import { useTranslation } from '../i18n/useTranslation';
 import { axisLabels } from '../lib/chartAxis';
 import type { LineSpan } from '../lib/tooltipPlacement';
@@ -10,7 +10,6 @@ import ChartTooltip from './ChartTooltip';
 import HelpTip from './HelpTip';
 import Switch from './Switch';
 import { displayLocale } from '../lib/money';
-import { easeOutExpo } from '../lib/easing';
 import { prefersReducedMotion } from '../lib/prefersReducedMotion';
 import {
   type ChartDataPoint,
@@ -48,6 +47,38 @@ const PADDING = { top: 20, right: 16, bottom: 34, left: 72 };
 const CHART_HEIGHT = 300;
 /** A phone has room for about three dates under the line; wider screens for six. */
 const NARROW_CHART_WIDTH = 480;
+/** How the lines are uncovered. The curve is `--ease-out`: script animations cannot read CSS variables. */
+const REVEAL = { duration: 1100, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' };
+
+/** A cleared canvas as wide as its container, sharp on dense screens, and the room inside the padding. Null when there is none. */
+function prepareCanvas(canvas: HTMLCanvasElement | null, container: HTMLElement | null) {
+  if (!canvas || !container) return null;
+  const width = container.getBoundingClientRect().width;
+  const dpr = window.devicePixelRatio || 1;
+  // Resizing a canvas reallocates its bitmap, so it is resized only when its size really changed.
+  const pixelWidth = Math.floor(width * dpr);
+  const pixelHeight = Math.floor(CHART_HEIGHT * dpr);
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${CHART_HEIGHT}px`;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, CHART_HEIGHT);
+
+  const chartW = width - PADDING.left - PADDING.right;
+  const chartH = CHART_HEIGHT - PADDING.top - PADDING.bottom;
+  return chartW > 0 ? { ctx, width, chartW, chartH } : null;
+}
+
+/** Draws now and whenever the window changes size; returns how to stop. */
+function redrawOnResize(draw: () => void) {
+  draw();
+  window.addEventListener('resize', draw);
+  return () => window.removeEventListener('resize', draw);
+}
 
 /**
  * The value over time: your portfolio and, beside it, what the same money would be worth in a world index fund.
@@ -63,10 +94,9 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
   const { filteredData } = useMemo(() => filterDataByPeriod(data, period, customRange), [data, period, customRange]);
   const hasWorldIndex = useMemo(() => filteredData.some((point) => point.benchmark_value_in_reporting_currency !== null), [filteredData]);
 
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const axesRef = useRef<HTMLCanvasElement | null>(null);
+  const seriesRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  /** How much of the series is drawn, 0 to 1: the line writes itself in from the left. */
-  const revealRef = useRef(1);
   const [hoverPoint, setHoverPoint] = useState<{ point: ChartDataPoint; index: number; containerRect: DOMRect } | null>(null);
 
   /** The vertical axis for what is on screen: shared by the drawing and by the tooltip, which clears the lines. */
@@ -80,32 +110,11 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     return valueDomain(values);
   }, [filteredData, chartMode]);
 
-  const drawChart = useCallback(() => {
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
-
-    const width = container.getBoundingClientRect().width;
-    const height = CHART_HEIGHT;
-
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, width, height);
-
-    const chartW = width - PADDING.left - PADDING.right;
-    const chartH = height - PADDING.top - PADDING.bottom;
-    if (chartW <= 0 || chartH <= 0) return;
-
-    const portfolio = portfolioAt(chartMode);
-    const worldIndex = worldIndexAt(chartMode);
+  /** The grid, the money scale and the dates. */
+  const drawAxes = useCallback(() => {
+    const surface = prepareCanvas(axesRef.current, containerRef.current);
+    if (!surface) return;
+    const { ctx, width, chartW, chartH } = surface;
 
     const { min: minY, max: maxY } = domain;
     const getY = (val: number) => scaleY(val, domain, PADDING.top, chartH);
@@ -139,6 +148,28 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
       ctx.stroke();
       ctx.setLineDash([]);
     }
+
+    // The time axis: none when everything happened on one day
+    ctx.fillStyle = theme.axisText;
+    ctx.font = CHART_FONT;
+    ctx.textBaseline = 'top';
+    const labels = axisLabels(filteredData, dateLocale, width < NARROW_CHART_WIDTH ? 3 : 6);
+    labels.forEach(({ index, label }, position) => {
+      ctx.textAlign = position === 0 ? 'left' : position === labels.length - 1 ? 'right' : 'center';
+      ctx.fillText(label, getX(index), PADDING.top + chartH + 10);
+    });
+  }, [filteredData, currency, theme, dateLocale, domain]);
+
+  /** The lines. */
+  const drawSeries = useCallback(() => {
+    const surface = prepareCanvas(seriesRef.current, containerRef.current);
+    if (!surface) return;
+    const { ctx, chartW, chartH } = surface;
+
+    const portfolio = portfolioAt(chartMode);
+    const worldIndex = worldIndexAt(chartMode);
+    const getY = (val: number) => scaleY(val, domain, PADDING.top, chartH);
+    const getX = (idx: number) => scaleX(idx, filteredData.length, PADDING.left, chartW);
 
     /** One line over the readings; a reading without a value breaks it rather than being guessed. */
     const drawLineSeries = (getVal: (d: ChartDataPoint) => number | null, color: string, gradientColor?: string, isDashed = false) => {
@@ -195,88 +226,21 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
       ctx.restore();
     };
 
-    // The lines, uncovered from the left while the chart reveals itself
-    ctx.save();
-    if (revealRef.current < 1) {
-      ctx.beginPath();
-      ctx.rect(PADDING.left - 4, 0, chartW * revealRef.current + 8, height);
-      ctx.clip();
-    }
     if (hasWorldIndex) drawLineSeries(worldIndex, theme.benchmarkLine, undefined, true);
     if (chartMode === 'value') drawLineSeries(portfolio, theme.portfolioLine, theme.portfolioArea, false);
     else drawLineSeries(portfolio, theme.profitLine, theme.profitArea, false);
-    ctx.restore();
+  }, [filteredData, chartMode, hasWorldIndex, theme, domain]);
 
-    // The time axis: none when everything happened on one day
-    ctx.fillStyle = theme.axisText;
-    ctx.font = CHART_FONT;
-    ctx.textBaseline = 'top';
-    const labels = axisLabels(filteredData, dateLocale, width < NARROW_CHART_WIDTH ? 3 : 6);
-    labels.forEach(({ index, label }, position) => {
-      ctx.textAlign = position === 0 ? 'left' : position === labels.length - 1 ? 'right' : 'center';
-      ctx.fillText(label, getX(index), PADDING.top + chartH + 10);
-    });
+  useEffect(() => redrawOnResize(drawAxes), [drawAxes]);
+  useEffect(() => redrawOnResize(drawSeries), [drawSeries]);
 
-    // The crosshair and its dot
-    if (hoverPoint) {
-      const idx = filteredData.findIndex((p) => p.date_time === hoverPoint.point.date_time);
-      if (idx >= 0) {
-        const hX = getX(idx);
-        ctx.save();
-        ctx.beginPath();
-        ctx.setLineDash([3, 3]);
-        ctx.strokeStyle = theme.crosshair;
-        ctx.lineWidth = 1;
-        ctx.moveTo(hX, PADDING.top);
-        ctx.lineTo(hX, PADDING.top + chartH);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(hX, getY(portfolio(hoverPoint.point)), 5, 0, Math.PI * 2);
-        ctx.fillStyle = chartMode === 'value' ? theme.portfolioLine : theme.profitLine;
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = theme.markerRing;
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-  }, [filteredData, chartMode, hasWorldIndex, currency, hoverPoint, theme, dateLocale, domain]);
-
-  useEffect(() => {
-    drawChart();
-    const handleResize = () => drawChart();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [drawChart]);
-
-  // The chart writes itself in when its data arrives and when the period or the view changes.
-  const drawRef = useRef(drawChart);
-  useEffect(() => {
-    drawRef.current = drawChart;
-  }, [drawChart]);
-
+  // The lines are uncovered from the left when their data arrives and when the period or the view changes.
   const hasSeries = filteredData.length > 1;
-  useEffect(() => {
-    if (!hasSeries || prefersReducedMotion()) {
-      revealRef.current = 1;
-      return;
-    }
-    const startedAt = performance.now();
-    const duration = 1100;
-    let frame = 0;
-    const step = (now: number) => {
-      const progress = Math.min(1, (now - startedAt) / duration);
-      revealRef.current = easeOutExpo(progress);
-      drawRef.current();
-      if (progress < 1) frame = requestAnimationFrame(step);
-    };
-    revealRef.current = 0;
-    frame = requestAnimationFrame(step);
-    return () => {
-      cancelAnimationFrame(frame);
-      revealRef.current = 1;
-    };
+  useLayoutEffect(() => {
+    const series = seriesRef.current;
+    if (!hasSeries || !series || typeof series.animate !== 'function' || prefersReducedMotion()) return;
+    const reveal = series.animate([{ clipPath: `inset(0 calc(100% - ${PADDING.left}px) 0 0)` }, { clipPath: 'inset(0 0 0 0)' }], REVEAL);
+    return () => reveal.cancel();
   }, [hasSeries, period, customRange, chartMode]);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -330,6 +294,16 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     );
   }
 
+  // The crosshair and its dot are elements moved over the lines, so following the pointer repaints nothing.
+  const hoverIndex = hoverPoint ? filteredData.findIndex((point) => point.date_time === hoverPoint.point.date_time) : -1;
+  const marker =
+    hoverPoint && hoverIndex >= 0
+      ? {
+          x: scaleX(hoverIndex, filteredData.length, PADDING.left, hoverPoint.containerRect.width - PADDING.left - PADDING.right),
+          y: scaleY(portfolioAt(chartMode)(hoverPoint.point), domain, PADDING.top, CHART_HEIGHT - PADDING.top - PADDING.bottom),
+        }
+      : null;
+
   // The picture in one sentence, for whoever cannot see it.
   const summary = chartSummary({
     points: filteredData,
@@ -354,7 +328,26 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
         {periodNote && <p className="value-overview__window">{periodNote}</p>}
 
         <div ref={containerRef} className="portfolio-chart-canvas-wrap" onPointerMove={handlePointerMove} onPointerLeave={() => setHoverPoint(null)}>
-          <canvas ref={canvasRef} role="img" aria-label={summary ?? undefined} />
+          <canvas ref={axesRef} role="img" aria-label={summary ?? undefined} />
+          <canvas ref={seriesRef} className="portfolio-chart-series" aria-hidden="true" />
+          {marker && (
+            <>
+              <span
+                className="portfolio-chart-crosshair"
+                aria-hidden="true"
+                style={{ top: PADDING.top, bottom: PADDING.bottom, color: theme.crosshair, transform: `translateX(${marker.x}px)` }}
+              />
+              <span
+                className="portfolio-chart-dot"
+                aria-hidden="true"
+                style={{
+                  backgroundColor: chartMode === 'value' ? theme.portfolioLine : theme.profitLine,
+                  borderColor: theme.markerRing,
+                  transform: `translate(${marker.x}px, ${marker.y}px)`,
+                }}
+              />
+            </>
+          )}
         </div>
 
         {hoverPoint && (

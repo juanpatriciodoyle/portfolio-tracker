@@ -256,6 +256,21 @@ describe('PortfolioChart tooltip', () => {
     vi.restoreAllMocks();
   });
 
+  it('marks the reading with a crosshair and a dot that only move, and removes them with the pointer', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(plot);
+    const { container } = render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
+    expect(container.querySelector('.portfolio-chart-dot')).toBeNull();
+
+    const wrap = hover(container, 780);
+
+    // The last reading sits at the right edge of the plot: 800 wide, less 16 of padding.
+    expect(container.querySelector<HTMLElement>('.portfolio-chart-crosshair')?.style.transform).toBe('translateX(784px)');
+    expect(container.querySelector<HTMLElement>('.portfolio-chart-dot')?.style.transform).toMatch(/^translate\(784px, [\d.]+px\)$/);
+    fireEvent.pointerLeave(wrap);
+    expect(container.querySelector('.portfolio-chart-dot')).toBeNull();
+    vi.restoreAllMocks();
+  });
+
   it('goes away when the pointer leaves', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(plot);
     const { container } = render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
@@ -283,5 +298,47 @@ describe('PortfolioChart before there is a line to draw', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('starts today');
     expect(container.querySelector('canvas')).toBeNull();
+  });
+});
+
+describe('PortfolioChart reveal', () => {
+  const stubAnimate = () => {
+    const cancel = vi.fn();
+    const animate = vi.fn(() => ({ cancel }) as unknown as Animation);
+    const original = HTMLElement.prototype.animate;
+    HTMLElement.prototype.animate = animate;
+    return { animate, cancel, restore: () => void (HTMLElement.prototype.animate = original) };
+  };
+
+  it('keeps the grid and the lines on their own canvases, and only the first speaks', () => {
+    const { container } = render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
+    const [axes, series] = container.querySelectorAll('canvas');
+
+    expect(axes).toHaveAttribute('role', 'img');
+    expect(series).toHaveAttribute('aria-hidden', 'true');
+    expect(series).toHaveClass('portfolio-chart-series');
+  });
+
+  it('uncovers the lines with one clip-path animation, and starts it again when the view changes', () => {
+    const stub = stubAnimate();
+    const { container } = render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
+
+    expect(stub.animate).toHaveBeenCalledTimes(1);
+    expect(stub.animate.mock.contexts[0]).toBe(container.querySelector('.portfolio-chart-series'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Show profit' }));
+    expect(stub.cancel).toHaveBeenCalledTimes(1);
+    expect(stub.animate).toHaveBeenCalledTimes(2);
+    stub.restore();
+  });
+
+  it('shows the lines at once to whoever asked for less motion', () => {
+    const stub = stubAnimate();
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+
+    render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
+
+    expect(stub.animate).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    stub.restore();
   });
 });

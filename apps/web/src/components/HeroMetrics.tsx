@@ -1,13 +1,13 @@
 import React, { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { formatPercent, type ReportingPeriod } from '../data/sampleChartData';
-import { useCountUp } from '../hooks/useCountUp';
 import { HelpTip } from './HelpTip';
+import RollingFigure from './RollingFigure';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
 import { heroSummary, type GainPart, type HeroFigures } from '../lib/heroSummary';
 import type { InflationLine } from '../lib/inflationLine';
-import { formatMoney, formatUpTo, splitCents } from '../lib/money';
+import { formatMoney, formatUpTo } from '../lib/money';
 
 export type { HeroFigures };
 
@@ -21,7 +21,7 @@ interface HeroMetricsProps {
   country: string;
   /** True until the first answer from the server: the hero holds its place instead of showing zeros as results. */
   loading?: boolean;
-  /** The figures were already known when the screen opened (kept from the last visit): they appear in place, with no count-up. */
+  /** The figures were already known when the screen opened (kept from the last visit): they appear in place, with no entrance. */
   settled?: boolean;
   /** What drove the profit, in a sentence or two (null when there is nothing worth saying): it sits under the profit. */
   story?: string | null;
@@ -45,18 +45,9 @@ interface MoneyProps {
   settled?: boolean;
 }
 
-/** An amount that settles into place. Assistive technology reads the final figure, never the ones on the way. */
+/** An amount that rolls into place. */
 function Money({ amount, currency, signed = false, quietCents = false, settled = false }: MoneyProps) {
-  const shown = useCountUp(amount, { settled });
-  const format = (value: number) => formatMoney(value, currency, { signed });
-  const { whole, cents } = quietCents ? splitCents(format(shown)) : { whole: format(shown), cents: '' };
-
-  return (
-    <span role="img" aria-label={format(amount)}>
-      {whole}
-      {cents && <span className="hero__cents">{cents}</span>}
-    </span>
-  );
+  return <RollingFigure text={formatMoney(amount, currency, { signed })} quietCents={quietCents} settled={settled} />;
 }
 
 function GainBreakdown({ parts, total, currency }: { parts: GainPart[]; total: number; currency: string }) {
@@ -130,7 +121,6 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
   const summary = heroSummary({ figures, period, periodGain, periodPercent, isRealInflationMode }, t);
   const money = (amount: number) => formatMoney(amount, currency);
   const { totalValue, gain } = summary;
-  const percentShown = useCountUp(gain.percent ?? 0, { settled });
 
   const body = () => {
     if (loading) return <HeroSkeleton />;
@@ -173,7 +163,9 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
               <p className="hero__meta">
                 {gain.percent !== null && (
                   <>
-                    <span className="hero__percent">{withSign(gain.percent, formatPercent(percentShown, false))}</span>{' '}
+                    <span className="hero__percent">
+                      <RollingFigure text={withSign(gain.percent, formatPercent(gain.percent, false))} settled={settled} />
+                    </span>{' '}
                   </>
                 )}
                 {gain.phrase}

@@ -5,7 +5,7 @@ import { incomeReferenceDay, type LivingPhaseDto, type TimelineEntryDto, type Up
 import type { MutationResult } from '../../lib/apiErrors';
 import { formatCalendarDate, formatMinor, formatPercent, formatPhaseRange } from '../../lib/money';
 import { phaseAddress } from '../../lib/phaseName';
-import { barWidthPercent } from '../../lib/scale';
+import { barSlide, barWidthPercent } from '../../lib/scale';
 import type { BillingView } from './billingView';
 import { describeFailure } from './failureMessage';
 import { STATUS_LABELS } from './labels';
@@ -159,7 +159,7 @@ export default function LivingPhaseCard({
                   <span className="phase-bar" aria-hidden="true">
                     <span
                       className={`phase-bar__fill ${savingsRate >= 0 ? 'phase-bar__fill--saved' : 'phase-bar__fill--loss'}`}
-                      style={{ width: `${barWidthPercent(Math.abs(savingsRate), 1)}%` }}
+                      style={{ transform: barSlide(barWidthPercent(Math.abs(savingsRate), 1)) }}
                     />
                   </span>
                   <span className="phase-bar-row__value">
@@ -171,7 +171,7 @@ export default function LivingPhaseCard({
                 <div className="phase-bar-row" data-ratio="housing" title={t('card.housingHint')}>
                   <span className="phase-bar-row__label">{t('phaseFields.housing')}</span>
                   <span className="phase-bar" aria-hidden="true">
-                    <span className="phase-bar__fill phase-bar__fill--housing" style={{ width: `${barWidthPercent(housing, 1)}%` }} />
+                    <span className="phase-bar__fill phase-bar__fill--housing" style={{ transform: barSlide(barWidthPercent(housing, 1)) }} />
                   </span>
                   <span className="phase-bar-row__value">{formatPercent(housing)}</span>
                 </div>

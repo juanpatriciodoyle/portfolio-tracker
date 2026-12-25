@@ -55,7 +55,7 @@ describe('HeroMetrics: one answer to "how am I doing?"', () => {
     render(<HeroMetrics {...props} />);
     expect(figuresBlock().getByText('Total profit')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '+€199,172' })).toBeInTheDocument();
-    expect(screen.getByText('+70.25%')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '+70.25%' })).toBeInTheDocument();
     expect(screen.getByText(/since you started/)).toBeInTheDocument();
   });
 
@@ -133,7 +133,7 @@ describe('HeroMetrics: one answer to "how am I doing?"', () => {
   it('marks a loss as negative', () => {
     render(<HeroMetrics {...props} figures={{ ...figures, totalGain: -1200, totalGainPercent: -3.5 }} />);
     expect(screen.getByRole('img', { name: '-€1,200' }).closest('.hero__figure--profit')).toHaveClass('is-negative');
-    expect(screen.getByText('-3.50%')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '-3.50%' })).toBeInTheDocument();
   });
 });
 
@@ -176,7 +176,7 @@ describe('HeroMetrics: periods', () => {
   it('shows the gain of the window and names it in words: the dates sit with the picker, above the chart', () => {
     render(<HeroMetrics {...props} period="YTD" periodGain={117670.76} periodPercent={41.51} />);
     expect(screen.getByRole('img', { name: '+€117,671' })).toBeInTheDocument();
-    expect(screen.getByText('+41.51%')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '+41.51%' })).toBeInTheDocument();
     expect(screen.getByText(/this year/)).toBeInTheDocument();
     expect(screen.queryByText(/1 Jan/)).not.toBeInTheDocument();
   });

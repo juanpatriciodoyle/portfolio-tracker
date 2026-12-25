@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import { useTranslation } from '../../i18n/useTranslation';
+import { barSlide } from '../../lib/scale';
 
 export interface WizardStepInfo {
   id: string;
@@ -29,7 +30,7 @@ export default function MilestoneBar({ steps, current }: MilestoneBarProps) {
       aria-valuetext={t('wizard.stepOf', { step: current + 1, total: steps.length, label: steps[current]?.label ?? '' })}
     >
       <div className="milestones__track" aria-hidden="true">
-        <div className="milestones__fill" style={{ width: `${filled * 100}%` }} />
+        <div className="milestones__fill" style={{ transform: barSlide(filled * 100) }} />
       </div>
       <ol className="milestones__list" aria-hidden="true">
         {steps.map((step, position) => (

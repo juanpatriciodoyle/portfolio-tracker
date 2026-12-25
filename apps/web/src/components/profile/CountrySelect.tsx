@@ -7,6 +7,8 @@ import { flagEmoji } from '../../lib/countries';
 
 /** Room the list keeps from the screen edge, and the least it will shrink to before opening upward instead. */
 const LIST_MARGIN = 8;
+/** Between the field and the list. */
+const LIST_GAP = 4;
 const LIST_MIN_HEIGHT = 160;
 
 interface CountrySelectProps {
@@ -46,24 +48,31 @@ export default function CountrySelect({
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement | null>(null);
 
+  const opensUp = useRef(false);
+
+  /** Keeps the list on its field while the page scrolls. It only moves (a transform), so scrolling lays nothing out again. */
+  const followField = useCallback(() => {
+    if (!list.current || !input.current) return;
+    const field = input.current.getBoundingClientRect();
+    list.current.style.transform = opensUp.current
+      ? `translate(${field.left}px, ${field.top - LIST_GAP}px) translateY(-100%)`
+      : `translate(${field.left}px, ${field.bottom + LIST_GAP}px)`;
+  }, []);
+
   /**
    * The list floats over the dialog instead of growing it, so a short step cannot cut it off. It sits under
-   * the field, or above it when there is no room below.
+   * the field, or above it when there is no room below. Decided when it opens and when the window changes size.
    */
   const placeList = useCallback(() => {
     if (!list.current || !input.current) return;
     const field = input.current.getBoundingClientRect();
     const below = window.innerHeight - field.bottom - LIST_MARGIN;
     const above = field.top - LIST_MARGIN;
-    const opensUp = below < LIST_MIN_HEIGHT && above > below;
-    Object.assign(list.current.style, {
-      left: `${field.left}px`,
-      width: `${field.width}px`,
-      top: opensUp ? 'auto' : `${field.bottom + 4}px`,
-      bottom: opensUp ? `${window.innerHeight - field.top + 4}px` : 'auto',
-      maxHeight: `${Math.max(Math.min(opensUp ? above : below, 280), LIST_MIN_HEIGHT)}px`,
-    });
-  }, []);
+    opensUp.current = below < LIST_MIN_HEIGHT && above > below;
+    list.current.style.width = `${field.width}px`;
+    list.current.style.maxHeight = `${Math.max(Math.min(opensUp.current ? above : below, 280), LIST_MIN_HEIGHT)}px`;
+    followField();
+  }, [followField]);
 
   const listRef = useCallback(
     (element: HTMLUListElement | null) => {
@@ -75,13 +84,17 @@ export default function CountrySelect({
 
   useEffect(() => {
     if (!open) return;
+    const handleScroll = (event: Event) => {
+      // Scrolling the list itself does not move the field.
+      if (event.target !== list.current) followField();
+    };
     window.addEventListener('resize', placeList);
-    window.addEventListener('scroll', placeList, true);
+    window.addEventListener('scroll', handleScroll, true);
     return () => {
       window.removeEventListener('resize', placeList);
-      window.removeEventListener('scroll', placeList, true);
+      window.removeEventListener('scroll', handleScroll, true);
     };
-  }, [open, placeList]);
+  }, [open, placeList, followField]);
 
   const chosen = index.find((entry) => entry.code === value);
   const chosenLabel = chosen ? `${flagEmoji(chosen.code)} ${chosen.name}` : '';

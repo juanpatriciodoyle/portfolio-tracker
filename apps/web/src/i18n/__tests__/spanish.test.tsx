@@ -59,7 +59,7 @@ describe('the app in Argentine Spanish', () => {
     expect(screen.getByText('desde que empezaste', { exact: false })).toBeInTheDocument();
     // 10.000 with a dot for thousands and no cents at that size, and the percentage with a comma
     expect(screen.getByRole('img', { name: /^€\s?10\.000$/ })).toBeInTheDocument();
-    expect(screen.getByText('+12,50%')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '+12,50%' })).toBeInTheDocument();
   });
 
   it('keeps the same figures in English the English way', () => {
@@ -69,7 +69,7 @@ describe('the app in Argentine Spanish', () => {
       </LocaleProvider>,
     );
     expect(screen.getByRole('img', { name: '€10,000' })).toBeInTheDocument();
-    expect(screen.getByText('+12.50%')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '+12.50%' })).toBeInTheDocument();
     expect(screen.getByText('Money you put in: €8,000')).toBeInTheDocument();
   });
 

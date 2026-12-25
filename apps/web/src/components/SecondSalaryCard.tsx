@@ -5,6 +5,7 @@ import type { SecondSalaryResponse } from '../contracts';
 import type { MutationResult } from '../lib/apiErrors';
 import { keepDecimal } from '../lib/inputFilters';
 import { minorToInputString } from '../lib/money';
+import { barSlide } from '../lib/scale';
 import { describeSecondSalary } from './describeSecondSalary';
 import { describeFailure } from './profile/failureMessage';
 import { validateTargetForm } from './secondSalaryTargetForm';
@@ -120,7 +121,7 @@ export default function SecondSalaryCard({ secondSalary, onSaveTarget }: SecondS
             aria-valuemax={100}
             aria-valuenow={Math.floor(view.target.fill * 100)}
           >
-            <div className={`second-salary-card__fill${view.target.reached ? ' is-reached' : ''}`} style={{ width: `${view.target.fill * 100}%` }} />
+            <div className={`second-salary-card__fill${view.target.reached ? ' is-reached' : ''}`} style={{ transform: barSlide(view.target.fill * 100) }} />
           </div>
           <p className="second-salary-card__note">{view.target.note}</p>
         </>

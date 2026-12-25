@@ -3,6 +3,7 @@ import { formatCurrency } from '../../data/sampleChartData';
 import { dataLabel, type DataKind } from '../../i18n/dataLabels';
 import { useTranslation } from '../../i18n/useTranslation';
 import { formatFixed } from '../../lib/money';
+import { barScale } from '../../lib/scale';
 import { type PositionItem } from '../HoldingsTable';
 import { COLOR_PALETTE } from './palette';
 
@@ -173,7 +174,6 @@ export const AllocationExplorer: React.FC<AllocationExplorerProps> = ({
                     className="dashboard-allocation__donut-slice"
                     style={{
                       cursor: 'pointer',
-                      transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
                       opacity: hoveredIndex === null || hoveredIndex === i ? 1 : 0.45,
                     }}
                     onMouseEnter={() => setHoveredIndex(i)}
@@ -244,7 +244,7 @@ export const AllocationExplorer: React.FC<AllocationExplorerProps> = ({
                       <div
                         className="dashboard-allocation__progress-fill"
                         style={{
-                          width: `${Math.min(100, Math.max(0, item.percentage))}%`,
+                          transform: barScale(item.percentage),
                           backgroundColor: item.color,
                         }}
                       />

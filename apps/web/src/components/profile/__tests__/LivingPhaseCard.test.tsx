@@ -67,7 +67,7 @@ describe('LivingPhaseCard at a glance', () => {
     expect(container.querySelector('[data-ratio="saved"]')).toHaveTextContent('Left after fixed costs53%');
     // €1,200 rent + €150 electricity + €50 water of €3,200
     expect(container.querySelector('[data-ratio="housing"]')).toHaveTextContent('Housing44%');
-    expect(container.querySelector<HTMLElement>('[data-ratio="saved"] .phase-bar__fill')?.style.width).toBe('53.125%');
+    expect(container.querySelector<HTMLElement>('[data-ratio="saved"] .phase-bar__fill')?.style.transform).toBe('translateX(-46.875%)');
     const metrics = container.querySelector('.phase-card__metrics') as HTMLElement;
     expect(within(metrics).queryByText('Income')).not.toBeInTheDocument();
     expect(within(metrics).queryByText('Fixed costs')).not.toBeInTheDocument();

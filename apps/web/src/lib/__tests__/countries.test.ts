@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COUNTRY_CODES } from '../../data/countries';
 import { countryName, flagEmoji } from '../countries';
 import { currencyOptions } from '../currencies';
-import { barWidthPercent } from '../scale';
+import { barScale, barSlide, barWidthPercent } from '../scale';
 
 describe('country list', () => {
   it('holds the 249 ISO codes exactly once each', () => {
@@ -55,5 +55,27 @@ describe('barWidthPercent', () => {
     expect(barWidthPercent(0, 100)).toBe(0);
     expect(barWidthPercent(5, 0)).toBe(0);
     expect(barWidthPercent(150, 100)).toBe(100);
+  });
+});
+
+describe('bar fill transforms', () => {
+  it('slides a full-width fill left until only the share shows', () => {
+    expect(barSlide(100)).toBe('translateX(0%)');
+    expect(barSlide(53.125)).toBe('translateX(-46.875%)');
+    expect(barSlide(0)).toBe('translateX(-100%)');
+  });
+
+  it('scales a fill to the share of its track', () => {
+    expect(barScale(100)).toBe('scaleX(1)');
+    expect(barScale(25)).toBe('scaleX(0.25)');
+    expect(barScale(0)).toBe('scaleX(0)');
+  });
+
+  it('keeps a bad share inside the track', () => {
+    expect(barSlide(-5)).toBe('translateX(-100%)');
+    expect(barSlide(Number.NaN)).toBe('translateX(-100%)');
+    expect(barSlide(150)).toBe('translateX(0%)');
+    expect(barScale(-5)).toBe('scaleX(0)');
+    expect(barScale(150)).toBe('scaleX(1)');
   });
 });
