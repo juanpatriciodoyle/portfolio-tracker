@@ -5,6 +5,10 @@ import { displayLocale, formatMinor } from '../lib/money';
 
 export interface CapitalMilestoneView {
   badge: string;
+  /** The capital the goal asks for. */
+  needed: string;
+  /** What is still missing, or null once the goal is reached. */
+  toGo: string | null;
   subtext: string;
   /** From 0 to 1: how much of the capital needed is held. */
   progress: number;
@@ -36,6 +40,8 @@ export function describeCapitalMilestone(milestone: CapitalMilestonePacingDto, h
 
   return {
     badge: describeWhen(milestone, t),
+    needed,
+    toGo: milestone.achieved ? null : t('capital.toGo', { amount: money(milestone.capitalGapMinor) }),
     subtext: t('capital.subtext', { needed, percentage: milestone.capitalRequiredPercentage, why: milestone.monthsRemaining === null ? whyNoDate(horizon, t) : t('capital.paced') }),
     progress: milestone.progress,
     progressLabel: t('capital.progress', { held: money(held), needed }),

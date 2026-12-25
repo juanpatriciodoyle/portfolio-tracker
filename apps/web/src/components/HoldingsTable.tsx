@@ -28,6 +28,9 @@ interface HoldingsTableProps {
   isRealInflationMode?: boolean;
 }
 
+/** How many holdings show before "See all": the biggest ones by default, the first of whatever order is chosen. */
+const SHORT_LIST = 5;
+
 /** The first click on a column sorts the biggest first; a name starts at A. */
 const firstDirection = (key: SortKey): SortDirection => (key === 'name' ? 'asc' : 'desc');
 
@@ -40,6 +43,7 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
   const [showClosed, setShowClosed] = useState(false);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<HoldingsFilters>(EMPTY_FILTERS);
+  const [showEvery, setShowEvery] = useState(false);
 
   const sortBy = (key: SortKey) => {
     if (sortKey === key) {
@@ -56,7 +60,7 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
   );
 
   // What the filter can offer: every holding shown in the table, before any filter is applied.
-  const rows = useMemo(
+  const matching = useMemo(
     () =>
       sortHoldingRows(
         allRows.filter((row) => matchesHoldingsFilters(row, filters) && matchesHoldingsQuery({ symbol: row.symbol, name: row.name, sector: row.sector }, query)),
@@ -65,6 +69,11 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
       ),
     [allRows, filters, query, sortKey, sortDirection]
   );
+
+  // Whoever searches or filters is looking for something: every match shows. A list one row over the limit is not cut.
+  const narrowing = query.trim() !== '' || matching.length < allRows.length;
+  const canShorten = !narrowing && matching.length > SHORT_LIST + 1;
+  const rows = canShorten && !showEvery ? matching.slice(0, SHORT_LIST) : matching;
 
   const shownColumns = COLUMN_KEYS.filter((key) => choice[key]);
   /** Which rows are shown, and in what order: rows are measured (and travel) only when this changes. */
@@ -195,7 +204,13 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
         )}
 
         <nav className="dashboard-section-footer" aria-label={t('holdings.actions')}>
-          <div className="dashboard-section-footer__meta" />
+          <div className="dashboard-section-footer__meta">
+            {canShorten && (
+              <button type="button" className="dashboard-flat-button" aria-expanded={showEvery} onClick={() => setShowEvery(!showEvery)}>
+                {showEvery ? t('holdings.showFewer') : t('holdings.showEvery', { count: matching.length })}
+              </button>
+            )}
+          </div>
           <div className="dashboard-section-footer__actions">
             <button type="button" className="dashboard-flat-button" onClick={() => setShowClosed(!showClosed)}>
               {showClosed ? t('holdings.showOpenOnly') : t('holdings.showAll')}

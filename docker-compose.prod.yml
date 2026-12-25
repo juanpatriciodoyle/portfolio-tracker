@@ -2,6 +2,9 @@
 #
 #   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 #
+# Before the first start on Linux, give the backup container (user 1000) its folder, or every backup fails:
+#   mkdir -p backups && sudo chown 1000:1000 backups
+#
 # Only the web container is reachable from outside, on 127.0.0.1:8080 unless WEB_BIND says otherwise. How that port
 # reaches the internet (a tunnel, a reverse proxy) is a separate choice. The database has no port at all, and its
 # network cannot reach the internet.
@@ -72,6 +75,7 @@ services:
       ORIGIN: ${ORIGIN:?set ORIGIN in .env.production}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      ALLOWED_EMAILS: ${ALLOWED_EMAILS:-}
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
       ENABLE_DEMO: ${ENABLE_DEMO:-false}
       HCAPTCHA_SITEKEY: ${HCAPTCHA_SITEKEY:-}

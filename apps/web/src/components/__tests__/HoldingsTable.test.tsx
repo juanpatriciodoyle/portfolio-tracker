@@ -470,3 +470,42 @@ describe('HoldingsTable toolbar', () => {
     expect(screen.getByText('Apple Inc.')).toBeInTheDocument();
   });
 });
+
+describe('a long list of holdings', () => {
+  const many: PositionItem[] = Array.from({ length: 10 }, (_, index) => ({
+    ...mockPositions[0],
+    id: `many-${index}`,
+    symbol: `SYM${index}`,
+    name: `Company ${index}`,
+    currentValue: 1000 * (10 - index),
+  }));
+  const shown = () => screen.getAllByRole('row').length - 1;
+  const renderMany = () => render(<HoldingsTable positions={many} soldAssets={[]} netWorth={55000} />);
+
+  it('opens on the five biggest, and shows them all on request', () => {
+    renderMany();
+    expect(shown()).toBe(5);
+    expect(screen.getByText('Company 0')).toBeInTheDocument();
+    expect(screen.queryByText('Company 5')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'See all 10' }));
+    expect(shown()).toBe(10);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(shown()).toBe(5);
+  });
+
+  it('finds any of them when searching, and offers nothing to unfold meanwhile', () => {
+    renderMany();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Company 9' } });
+
+    expect(screen.getByText('Company 9')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /See all|Show fewer/ })).not.toBeInTheDocument();
+  });
+
+  it('does not cut a list only one longer than the short one', () => {
+    render(<HoldingsTable positions={many.slice(0, 6)} soldAssets={[]} netWorth={45000} />);
+    expect(shown()).toBe(6);
+    expect(screen.queryByRole('button', { name: /See all/ })).not.toBeInTheDocument();
+  });
+});

@@ -35,6 +35,8 @@ export const holdings: Translated<typeof english> = {
   'holdings.emptyBefore': 'Todavía no tenés tenencias en tu portfolio. Tocá ',
   'holdings.emptyAfter': ' arriba para registrar tu primera compra.',
   'holdings.showOpenOnly': 'Mostrar solo lo que todavía tenés',
+  'holdings.showEvery': 'Ver las {count}',
+  'holdings.showFewer': 'Mostrar menos',
   'holdings.showAll': 'Ver lo que tenés y lo que vendiste',
   'holdings.actions': 'Acciones de la tabla de tenencias',
   'holdings.cards': 'Tus tenencias',

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { act, render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import ReportingPeriodBar from '../ReportingPeriodBar';
 import PortfolioChart from '../PortfolioChart';
 import { type ChartDataPoint, filterDataByPeriod, formatCurrency, formatPercent } from '../../data/sampleChartData';
@@ -353,5 +353,64 @@ describe('PortfolioChart reveal', () => {
     expect(stub.animate).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
     stub.restore();
+  });
+});
+
+describe('PortfolioChart when the page moves or changes size', () => {
+  const box = (width: number) => ({ left: 0, top: 0, width, height: 300, right: width, bottom: 300, x: 0, y: 0, toJSON: () => ({}) });
+  const tooltip = () => document.querySelector('.portfolio-chart-tooltip');
+  const hover = (container: HTMLElement) => fireEvent.pointerMove(container.querySelector('.portfolio-chart-canvas-wrap') as HTMLElement, { clientX: 780, clientY: 120 });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('draws again once, after the size has stopped changing', () => {
+    vi.useFakeTimers();
+    let width = 800;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => box(width));
+    const clearRect = vi.fn();
+    const context = new Proxy({ clearRect, createLinearGradient: () => ({ addColorStop: vi.fn() }) } as Record<string, unknown>, {
+      get: (target, name: string) => (name in target ? target[name] : () => undefined),
+      set: () => true,
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
+    clearRect.mockClear();
+
+    for (const next of [700, 600, 500]) {
+      width = next;
+      fireEvent(window, new Event('resize'));
+      act(() => void vi.advanceTimersByTime(50));
+    }
+    expect(clearRect).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(120));
+
+    // One each for the grid and for the lines
+    expect(clearRect).toHaveBeenCalledTimes(2);
+    expect(clearRect).toHaveBeenLastCalledWith(0, 0, 500, 300);
+  });
+
+  it.each(['scroll', 'resize'])('puts the tooltip away on %s', (type) => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(box(800));
+    const { container } = render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
+    hover(container);
+    expect(tooltip()).not.toBeNull();
+
+    fireEvent(window, new Event(type));
+
+    expect(tooltip()).toBeNull();
+  });
+
+  it('forgets the reading when the period changes, even where the same day is in both', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(box(800));
+    const { container, rerender } = render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
+    hover(container);
+    expect(tooltip()).not.toBeNull();
+
+    rerender(<PortfolioChart data={testHistoryData} period="1Y" currency="EUR" />);
+
+    expect(tooltip()).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { AnimatePresence } from 'motion/react';
+import { Check } from 'lucide-react';
 import { intlLocale } from '../i18n/locale';
 import { useTranslation } from '../i18n/useTranslation';
 import { useState } from 'react';
@@ -26,6 +27,9 @@ export default function CapitalHorizonCard({ capitalHorizon, onSave }: CapitalHo
   const [editing, setEditing] = useState<Editing | null>(null);
   const stored = capitalHorizon.milestones.map(toCapitalMilestone);
   const active = capitalHorizon.milestones.filter(({ enabled }) => enabled);
+  // What is still ahead comes first and in full; what is reached keeps one line each.
+  const ahead = active.filter(({ achieved }) => !achieved);
+  const reached = active.filter(({ achieved }) => achieved);
   const hasRoom = stored.length < MAX_CAPITAL_MILESTONES;
 
   const existing = editing?.kind === 'existing' ? capitalHorizon.milestones.find(({ id }) => id === editing.id) : undefined;
@@ -34,7 +38,7 @@ export default function CapitalHorizonCard({ capitalHorizon, onSave }: CapitalHo
 
   return (
     <section className="capital-horizon" aria-label={t('capital.label')}>
-      {active.map((milestone) => {
+      {ahead.map((milestone) => {
         const view = describeCapitalMilestone(milestone, capitalHorizon, intlLocale(locale), t);
         return (
           <article key={milestone.id} className="capital-horizon__milestone">
@@ -44,6 +48,7 @@ export default function CapitalHorizonCard({ capitalHorizon, onSave }: CapitalHo
                 {t('capital.edit')}
               </button>
             </div>
+            <p className="capital-horizon__to-go">{view.toGo}</p>
             <p className="capital-horizon__subtext">{view.subtext}</p>
             <div
               className="capital-horizon__track"
@@ -53,19 +58,39 @@ export default function CapitalHorizonCard({ capitalHorizon, onSave }: CapitalHo
               aria-valuemax={100}
               aria-valuenow={Math.floor(view.progress * 100)}
             >
-              <div className={`capital-horizon__fill${milestone.achieved ? ' is-achieved' : ''}`} style={{ transform: barSlide(view.progress * 100) }} />
+              <div className="capital-horizon__fill" style={{ transform: barSlide(view.progress * 100) }} />
             </div>
           </article>
         );
       })}
 
+      {reached.length > 0 && (
+        <ul className="capital-horizon__reached">
+          {reached.map((milestone) => {
+            const view = describeCapitalMilestone(milestone, capitalHorizon, intlLocale(locale), t);
+            return (
+              <li key={milestone.id}>
+                <Check size={16} aria-hidden="true" />
+                <h3 className="capital-horizon__done">{view.badge}</h3>
+                <span className="capital-horizon__done-amount">{view.needed}</span>
+                <button type="button" className="profile-text-button" onClick={() => setEditing({ kind: 'existing', id: milestone.id })}>
+                  {t('capital.edit')}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       {hasRoom && (
-        <div className={`capital-horizon__ghost${active.length === 0 ? ' is-empty' : ''}`}>
+        <div className={`capital-horizon__ghost${ahead.length === 0 ? ' is-empty' : ''}`}>
+          {/* With nothing left ahead, the next one is suggested rather than left for the person to think of. */}
+          {ahead.length === 0 && reached.length > 0 && <p className="capital-horizon__next">{t('capital.next')}</p>}
           <button type="button" className="profile-text-button" onClick={() => setEditing({ kind: 'new', form: formForPreset('CUSTOM', t) })}>
             {t('capital.set')}
           </button>
-          {active.length === 0 &&
-            PRESETS.map((category) => (
+          {ahead.length === 0 &&
+            PRESETS.filter((category) => !active.some((milestone) => milestone.category === category)).map((category) => (
               <button key={category} type="button" className="profile-toggle-button" onClick={() => setEditing({ kind: 'new', form: formForPreset(category, t) })}>
                 {t(CATEGORY_LABELS[category])}
               </button>

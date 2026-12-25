@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n/useTranslation';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { CreateBillingRecordRequest, CreateFixedCostRequest, LivingPhaseDto } from '../../contracts';
 import { useDocumentExtraction } from '../../hooks/useDocumentExtraction';
 import type { MutationResult } from '../../lib/apiErrors';
@@ -28,15 +28,17 @@ interface ExpenseWizardProps {
   onClose: () => void;
 }
 
-/** A browser-held copy of the file for the preview, released as soon as the wizard moves on. */
-function usePreviewUrl(file: File): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    const created = URL.createObjectURL(file);
-    setUrl(created);
-    return () => URL.revokeObjectURL(created);
-  }, [file]);
-  return url;
+/** Gives the preview a browser-held copy of the file, released when the element goes or the file changes. */
+function usePreviewRef(file: File) {
+  return useCallback(
+    (preview: HTMLObjectElement | null) => {
+      if (!preview) return;
+      const url = URL.createObjectURL(file);
+      preview.setAttribute('data', url);
+      return () => URL.revokeObjectURL(url);
+    },
+    [file]
+  );
 }
 
 type PdfBillProps = Pick<ExpenseStepsProps, 'phases' | 'context' | 'onSubmitReceipt' | 'onSubmitRate' | 'onClose'> & {
@@ -53,7 +55,7 @@ type PdfBillProps = Pick<ExpenseStepsProps, 'phases' | 'context' | 'onSubmitRece
 function PdfBill({ file, phases, context, openedFromPhaseId, title, progress, hasNext, onNext, onSubmitReceipt, onSubmitRate, onClose }: PdfBillProps) {
   const words = useTranslation();
   const { t } = words;
-  const previewUrl = usePreviewUrl(file);
+  const previewRef = usePreviewRef(file);
   const extraction = useDocumentExtraction(file, openedFromPhaseId);
   const result = extraction.result;
   const suggested = phases.find((phase) => phase.id === result?.suggestedPhaseId) ?? phases.find((phase) => phase.id === openedFromPhaseId) ?? phases[0];
@@ -111,13 +113,9 @@ function PdfBill({ file, phases, context, openedFromPhaseId, title, progress, ha
       progress={progress}
       onSkip={hasNext ? onNext : undefined}
       preview={
-        previewUrl ? (
-          <object className="document-review__preview" data={previewUrl} type="application/pdf" aria-label={t('pdf.preview')}>
-            <p className="document-review__notice">{t('pdf.noPreview')}</p>
-          </object>
-        ) : (
-          <p className="document-review__notice">{t('pdf.preparing')}</p>
-        )
+        <object ref={previewRef} className="document-review__preview" type="application/pdf" aria-label={t('pdf.preview')}>
+          <p className="document-review__notice">{t('pdf.noPreview')}</p>
+        </object>
       }
       notices={
         <>

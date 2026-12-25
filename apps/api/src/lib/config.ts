@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { parseAdminEmails } from '../application/adminIdentities';
+import { parseEmailList } from '../application/adminIdentities';
 import { PROFILE_ENCRYPTION_KEY_PATTERN } from '../infrastructure/aesGcmFieldCipher';
 
 /** Every setting the server reads, parsed once at start. Past this point nothing asks the environment for anything. */
@@ -8,12 +8,15 @@ export interface AppConfig {
   readonly port: number;
   readonly jwtSecret: string;
   readonly userHashSalt: string;
-  readonly profileEncryptionKey: string | undefined;
+  /** Seals the profile and the portfolio. It comes from the environment only: never the repository, never the database. */
+  readonly profileEncryptionKey: string;
   /** The passkey identity: the site's domain, and the exact address the browser shows. */
   readonly rpId: string;
   readonly origin: string;
   readonly googleClientId: string | undefined;
   readonly adminEmails: readonly string[];
+  /** The only people who may sign in (the administrators always can). Empty: no list, anyone may. */
+  readonly allowedEmails: readonly string[];
   /** How many reverse proxies stand in front of the API (0 for none). It decides which address counts as the client's. */
   readonly trustProxy: number;
   /** False closes sign-up: only people who already have an account can sign in. */
@@ -34,6 +37,8 @@ export class ConfigError extends Error {
 }
 
 const MIN_SECRET_LENGTH = 32;
+/** How many people this server is meant for, administrators included. */
+export const MAX_USERS = 10;
 
 /** A copied .env.example has empty values: they mean "not set". */
 const nothingIfEmpty = (value: string | undefined): string | undefined => (value === undefined || value.trim() === '' ? undefined : value.trim());
@@ -51,6 +56,7 @@ const settings = z.object({
   ORIGIN: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
   ADMIN_EMAILS: z.string().optional(),
+  ALLOWED_EMAILS: z.string().optional(),
   TRUST_PROXY: z.coerce.number({ error: 'must be a whole number from 0 to 10' }).int().min(0, 'must be a whole number from 0 to 10').max(10, 'must be a whole number from 0 to 10'),
   ALLOW_REGISTRATION: switchValue,
   ENABLE_DEMO: switchValue.optional(),
@@ -65,7 +71,7 @@ const isLocalOrigin = (url: URL) => url.protocol === 'http:' && (url.hostname ==
 
 /**
  * Parse, don't validate: the environment becomes a typed AppConfig, or the server refuses to start. Production
- * must say everything itself (no localhost defaults, long secrets); development only needs the two secrets.
+ * must say everything itself (no localhost defaults, long secrets); development only needs the two secrets and the encryption key.
  */
 export function loadConfig(env: Readonly<Record<string, string | undefined>>): AppConfig {
   const raw: Record<string, string | undefined> = {};
@@ -80,6 +86,8 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
 
   // Checks that need several settings at once run on the raw text, so every problem is reported together.
   const production = raw.NODE_ENV === 'production';
+  // Without it nothing of a portfolio can be stored or read, in development too.
+  if (raw.PROFILE_ENCRYPTION_KEY === undefined) problems.push('PROFILE_ENCRYPTION_KEY: is required (openssl rand -base64 32)');
   for (const name of ['JWT_SECRET', 'USER_HASH_SALT'] as const) {
     const value = raw[name];
     if (value === undefined) problems.push(`${name}: is required`);
@@ -90,10 +98,15 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     problems.push(`${raw.HCAPTCHA_SECRET === undefined ? 'HCAPTCHA_SECRET' : 'HCAPTCHA_SITEKEY'}: is required when ${raw.HCAPTCHA_SECRET === undefined ? 'HCAPTCHA_SITEKEY' : 'HCAPTCHA_SECRET'} is set (both or neither)`);
   }
   if (production) {
-    for (const name of ['DATABASE_URL', 'PROFILE_ENCRYPTION_KEY', 'RP_ID', 'ORIGIN'] as const) {
+    for (const name of ['DATABASE_URL', 'RP_ID', 'ORIGIN'] as const) {
       if (raw[name] === undefined) problems.push(`${name}: is required in production`);
     }
   }
+
+  const adminEmails = parseEmailList(raw.ADMIN_EMAILS);
+  const allowedEmails = parseEmailList(raw.ALLOWED_EMAILS);
+  const people = new Set([...adminEmails, ...allowedEmails].map((email) => email.toLowerCase()));
+  if (allowedEmails.length > 0 && people.size > MAX_USERS) problems.push(`ALLOWED_EMAILS: at most ${MAX_USERS} people, counting ADMIN_EMAILS`);
 
   const rpId = raw.RP_ID ?? (production ? '' : 'localhost');
   const origin = raw.ORIGIN ?? (production ? '' : 'http://localhost:5173');
@@ -108,7 +121,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
   }
 
   const values = parsed.success ? parsed.data : undefined;
-  if (!values || values.JWT_SECRET === undefined || values.USER_HASH_SALT === undefined || problems.length > 0) throw new ConfigError(problems);
+  if (!values || values.JWT_SECRET === undefined || values.USER_HASH_SALT === undefined || values.PROFILE_ENCRYPTION_KEY === undefined || problems.length > 0) throw new ConfigError(problems);
 
   return {
     nodeEnv: values.NODE_ENV,
@@ -119,7 +132,8 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     rpId,
     origin,
     googleClientId: values.GOOGLE_CLIENT_ID,
-    adminEmails: parseAdminEmails(values.ADMIN_EMAILS),
+    adminEmails,
+    allowedEmails,
     trustProxy: values.TRUST_PROXY,
     allowRegistration: values.ALLOW_REGISTRATION,
     enableDemo: values.ENABLE_DEMO ?? !production,

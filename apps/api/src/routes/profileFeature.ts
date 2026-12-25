@@ -2,6 +2,7 @@ import type { Express, Router } from 'express';
 import { Router as createRouter } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { BilledCostReader } from '../application/billedCosts';
+import { PayloadVault } from '../application/payloadVault';
 import { BillingRecordService } from '../application/billingRecordService';
 import { LivingPhaseService } from '../application/livingPhaseService';
 import { ProfileService } from '../application/profileService';
@@ -31,6 +32,7 @@ import { PnlPortfolioValueReader } from '../infrastructure/pnlPortfolioValueRead
 import { marketPrices } from '../infrastructure/market/marketPrices';
 import { PrismaBillingRecordRepository } from '../infrastructure/prismaBillingRecordRepository';
 import { PrismaCountryStatisticsRepository } from '../infrastructure/prismaCountryStatisticsRepository';
+import { PortfolioSeal } from '../infrastructure/portfolioSeal';
 import { createPortfolioService } from '../infrastructure/prismaPortfolioDeps';
 import { PrismaJobLock } from '../infrastructure/prismaJobLock';
 import { PrismaLivingPhaseRepository } from '../infrastructure/prismaLivingPhaseRepository';
@@ -146,7 +148,7 @@ export function mountProfileFeature(
       fingerprinter: new HmacBillFingerprinter(key),
       pdfTextExtractor: new WorkerPdfTextExtractor(),
       statistics,
-      portfolio: new PnlPortfolioValueReader(createPortfolioService(prisma, marketPrices)),
+      portfolio: new PnlPortfolioValueReader(createPortfolioService(prisma, new PortfolioSeal(new PayloadVault(cipher)), marketPrices)),
       livingPhaseRepository: new PrismaLivingPhaseRepository(prisma),
       profileRepository: new PrismaProfileRepository(prisma),
       billingRecordRepository: new PrismaBillingRecordRepository(prisma),

@@ -5,14 +5,15 @@ import { calculateHoldingPeriodInflation, syncCountryInflationHistory } from '..
 import type { PortfolioRouterDeps } from '../routes/portfolio';
 import { REFERENCE_EUR_RATES } from './fx/referenceFxRates';
 import { marketPrices } from './market/marketPrices';
+import type { PortfolioSeal } from './portfolioSeal';
 import { PrismaPortfolioRepository } from './prismaPortfolioRepository';
 import { PrismaSnapshotRepository } from './prismaSnapshotRepository';
 
 /** The portfolio use cases wired to the database, the market and the inflation history. */
-export function createPortfolioService(prisma: PrismaClient, prices: PriceProvider = marketPrices): PortfolioService {
+export function createPortfolioService(prisma: PrismaClient, seal: PortfolioSeal, prices: PriceProvider = marketPrices): PortfolioService {
   return new PortfolioService({
-    repository: new PrismaPortfolioRepository(prisma),
-    snapshots: new PrismaSnapshotRepository(prisma),
+    repository: new PrismaPortfolioRepository(prisma, seal),
+    snapshots: new PrismaSnapshotRepository(prisma, seal),
     prices,
     inflation: {
       sync: async (country) => void (await syncCountryInflationHistory(country)),
@@ -24,11 +25,13 @@ export function createPortfolioService(prisma: PrismaClient, prices: PriceProvid
 }
 
 /** Connects the portfolio routes to the use cases and the database. */
-export function createPrismaPortfolioDeps(prisma: PrismaClient, portfolio: PortfolioService): PortfolioRouterDeps {
+export function createPrismaPortfolioDeps(prisma: PrismaClient, portfolio: PortfolioService, seal: PortfolioSeal): PortfolioRouterDeps {
+  const ledger = new PrismaPortfolioRepository(prisma, seal);
   return {
     overview: (userId) => portfolio.overview(userId),
     history: (userId) => portfolio.history(userId),
-    listTransactions: (userId) => prisma.transaction.findMany({ where: { userId }, orderBy: { date: 'desc' } }),
+    // Newest first
+    listTransactions: async (userId) => (await ledger.transactions(userId)).reverse(),
     recordTransaction: (command) => portfolio.recordTransaction(command),
     updateTransaction: (command) => portfolio.updateTransaction(command),
     deleteTransaction: (command) => portfolio.deleteTransaction(command),

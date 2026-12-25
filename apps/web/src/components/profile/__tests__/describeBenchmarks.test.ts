@@ -131,38 +131,32 @@ describe('positioning', () => {
     expect(describeIt({ standing: [DEFAULT_STANDING[0], DEFAULT_STANDING[2]] }).positioning.badges.map((badge) => badge.scope)).toEqual(['COUNTRY', 'WORLD']);
   });
 
-  it('words the rent against what people who pay rent spend, neutrally: it describes, it does not judge', () => {
+  const rentRows = (dto?: Parameters<typeof describeIt>[0]) => describeIt(dto).positioning.rent?.rows.map((row) => `${row.label}: ${row.value}`);
+
+  it('sets the rent beside what people who pay rent spend, neutrally: it describes, it does not judge', () => {
     const base = { housingMonthlyMinor: 30000, typicalSharePercent: 31, period: '2025', source: 'EUROSTAT' as const };
 
-    expect(describeIt({ housingBurden: { ...base, yourSharePercent: 24, differencePoints: -7, verdict: 'LOWER' }, continentHousing: null }).positioning.insights[0]).toBe(
-      'Your rent is 24% of your income. People who pay rent in Spain typically spend 31%.'
-    );
-    expect(describeIt({ housingBurden: { ...base, yourSharePercent: 38, differencePoints: 7, verdict: 'HIGHER' }, continentHousing: null }).positioning.insights[0]).toBe(
-      'Your rent is 38% of your income. People who pay rent in Spain typically spend 31%.'
-    );
+    for (const [yourSharePercent, verdict] of [[24, 'LOWER'], [38, 'HIGHER']] as const) {
+      const rows = rentRows({ housingBurden: { ...base, yourSharePercent, differencePoints: yourSharePercent - 31, verdict }, continentHousing: null });
+      expect(rows).toEqual([`You: ${yourSharePercent}%`, 'Typical in Spain: 31%']);
+    }
   });
 
-  it('gives the EU its own line when it says something different from the country', () => {
-    const insights = describeIt().positioning.insights;
-
-    expect(insights[0]).toBe('Your rent is 42.8% of your income. People who pay rent in Spain typically spend 26.7%.');
-    expect(insights[1]).toBe('Your rent is 42.8% of your income. People who pay rent in the EU typically spend 25%.');
+  it('gives the EU its own row when it says something different from the country', () => {
+    expect(rentRows()).toEqual(['You: 42.8%', 'Typical in Spain: 26.7%', 'Typical in the EU: 25%']);
   });
 
-  it('merges the EU line into the country line when both typical shares read the same', () => {
+  it('merges the EU into the country row when both typical shares read the same', () => {
     const same = { ...makePhaseBenchmark().continentHousing!, typicalSharePercent: 26.7 };
 
-    const { insights } = describeIt({ continentHousing: same }).positioning;
-
-    expect(insights[0]).toBe('Your rent is 42.8% of your income. People who pay rent in Spain and the EU typically spend 26.7%.');
-    expect(insights.filter((line) => line.startsWith('Your rent'))).toHaveLength(1);
-    expect(insights).toHaveLength(2);
+    expect(rentRows({ continentHousing: same })).toEqual(['You: 42.8%', 'Typical in Spain and the EU: 26.7%']);
   });
 
-  it('keeps to three one-line insights and leaves out what is not known', () => {
-    expect(describeIt().positioning.insights).toHaveLength(3);
-    expect(describeIt().positioning.insights[2]).toBe('Your income buys 1.4x what the average person in Spain has');
-    expect(describeIt({ housingBurden: null, continentHousing: null, purchasingPower: null }).positioning.insights).toEqual([]);
+  it('keeps one sentence for what the income buys, and leaves out what is not known', () => {
+    expect(describeIt().positioning.insights).toEqual(['Your income buys 1.4x what the average person in Spain has']);
+    const nothing = describeIt({ housingBurden: null, continentHousing: null, purchasingPower: null }).positioning;
+    expect(nothing.insights).toEqual([]);
+    expect(nothing.rent).toBeNull();
   });
 
   it('keeps what was compared, with the figure and its source, for the data sources', () => {

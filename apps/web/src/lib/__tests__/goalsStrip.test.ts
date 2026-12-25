@@ -40,7 +40,8 @@ const secondSalary = (overrides: Partial<SecondSalaryResponse> = {}): SecondSala
 
 const strip = (input: Partial<Parameters<typeof goalsStrip>[0]> = {}) => goalsStrip({ phase: phase(), secondSalary: secondSalary(), ...input }, t, 'en-US');
 
-const lines = (view: ReturnType<typeof strip>) => (view.kind === 'goals' ? view.lines : []);
+const cards = (view: ReturnType<typeof strip>) => (view.kind === 'goals' ? view.cards : []);
+const pays = (overrides: Partial<SecondSalaryResponse> = {}) => cards(strip({ secondSalary: secondSalary(overrides) }))[1];
 
 describe('goalsStrip: a prompt when there is nothing to say yet', () => {
   it('asks for the profile when no home is being lived in', () => {
@@ -52,71 +53,87 @@ describe('goalsStrip: a prompt when there is nothing to say yet', () => {
   });
 });
 
-describe('goalsStrip: what you keep and what the portfolio could pay', () => {
-  it('says the two things, in order, each with its label, and no goal', () => {
-    const view = strip();
-    expect(view.kind).toBe('goals');
-    expect(lines(view).map((line) => line.key)).toEqual(['keep', 'pays']);
-    expect(lines(view).map((line) => line.label)).toEqual(['What you keep', 'What your portfolio could pay']);
+describe('goalsStrip: what you keep', () => {
+  it('leads with the amount, and fills its bar with the share of the income that is kept', () => {
+    expect(cards(strip())[0]).toEqual({
+      key: 'keep',
+      label: 'What you keep',
+      figure: '€2,215',
+      unit: 'a month',
+      progress: 221500 / 320000,
+      caption: '69% of your income, after fixed costs',
+    });
   });
 
-  it('says what is kept after fixed costs, in the currency of the home', () => {
-    const view = strip({ phase: phase({ currency: 'USD', savingsCapacityMinor: 221500 }) });
-    expect(lines(view)[0].text).toBe('You keep about $2,215 a month after fixed costs.');
+  it('is written in the currency of the home', () => {
+    expect(cards(strip({ phase: phase({ currency: 'USD' }) }))[0].figure).toBe('$2,215');
   });
 
-  it('says plainly when fixed costs are above the income', () => {
-    const view = strip({ phase: phase({ savingsCapacityMinor: -40000 }) });
-    expect(lines(view)[0].text).toBe('Your fixed costs are about €400 a month more than you earn.');
+  it('says plainly when fixed costs are above the income, with no bar to fill', () => {
+    expect(cards(strip({ phase: phase({ savingsCapacityMinor: -40000 }) }))[0]).toMatchObject({
+      figure: '€400',
+      unit: 'short each month',
+      progress: null,
+      caption: 'Your fixed costs are more than you earn.',
+    });
+  });
+});
+
+describe('goalsStrip: what the portfolio could pay', () => {
+  it('says the amount with the 6% beside it, and that it covers all the living costs', () => {
+    expect(pays()).toEqual({
+      key: 'pays',
+      label: 'What your portfolio could pay',
+      figure: '€2,495',
+      unit: 'a month at 6% a year',
+      progress: 1,
+      caption: '100% of your monthly living costs',
+    });
   });
 
-  it('says what the portfolio could pay with the 6% in the sentence, and that it covers all the living costs', () => {
-    expect(lines(strip())[1].text).toBe("At 6% a year, your portfolio could pay about €2,495 a month. That's 100% of your monthly living costs.");
+  it('measures against the target the person chose, before the living costs', () => {
+    expect(pays({ target: { monthlyMinor: 250000, progress: 0.998, reached: false, capitalNeededMinor: 50000000 } })).toMatchObject({
+      progress: 0.998,
+      caption: 'of your €2,500 a month target',
+    });
   });
 
-  it('says how much of the living costs it covers when it is only part of them (rounded down)', () => {
-    const view = strip({ secondSalary: secondSalary({ secondSalaryMinor: 150000, milestones: [livingCost({ progress: 0.6249, reached: false })], reachedMilestone: 2 }) });
-    expect(lines(view)[1].text).toBe("At 6% a year, your portfolio could pay about €1,500 a month. That's 62% of your monthly living costs.");
+  it('fills only the part of the living costs it covers (rounded down)', () => {
+    expect(pays({ milestones: [livingCost({ progress: 0.6249, reached: false })], reachedMilestone: 2 })).toMatchObject({
+      progress: 0.62,
+      caption: '62% of your monthly living costs',
+    });
   });
 
-  it('writes no sentence about the coverage when it is under 1%', () => {
-    const view = strip({ secondSalary: secondSalary({ milestones: [livingCost({ progress: 0.004, reached: false })], reachedMilestone: null }) });
-    expect(lines(view)[1].text).toBe('At 6% a year, your portfolio could pay about €2,495 a month.');
+  it('draws no bar when the coverage is under 1%', () => {
+    expect(pays({ milestones: [livingCost({ progress: 0.004, reached: false })], reachedMilestone: null })).toMatchObject({ progress: null, caption: null });
   });
 
-  it('writes no sentence about the coverage when the living costs are not known', () => {
-    const view = strip({ secondSalary: secondSalary({ milestones: [livingCost({ id: 2, kind: 'RENT' })], reachedMilestone: 2 }) });
-    expect(lines(view)[1].text).toBe('At 6% a year, your portfolio could pay about €2,495 a month.');
-  });
-
-  it('never says the old long wording', () => {
-    const text = lines(strip()).map((line) => line.text).join(' ');
-    expect(text).not.toMatch(/Autonomy|cautious/i);
+  it('draws no bar when the living costs are not known', () => {
+    expect(pays({ milestones: [livingCost({ id: 2, kind: 'RENT' })], reachedMilestone: 2 })).toMatchObject({ progress: null, caption: null });
   });
 
   it('puts the reason in words when costs cannot be compared with the portfolio', () => {
-    const view = strip({ secondSalary: secondSalary({ gap: 'CURRENCY_MISMATCH', reachedMilestone: null, milestones: [] }) });
-    expect(lines(view)[1].text).toContain('Your costs are in another currency than your portfolio');
+    expect(pays({ gap: 'CURRENCY_MISMATCH', reachedMilestone: null, milestones: [] }).caption).toContain('Your costs are in another currency than your portfolio');
   });
 
-  it('leaves the line out instead of saying zero when the portfolio pays nothing', () => {
-    const view = strip({ secondSalary: secondSalary({ secondSalaryMinor: 0 }) });
-    expect(lines(view).map((line) => line.key)).toEqual(['keep']);
+  it('is left out instead of saying zero when the portfolio pays nothing', () => {
+    expect(cards(strip({ secondSalary: secondSalary({ secondSalaryMinor: 0 }) })).map((card) => card.key)).toEqual(['keep']);
   });
 
-  it('does not say what a tiny portfolio could pay: a few euros a month is true but only noise', () => {
+  it('is not said of a tiny portfolio: a few euros a month is true but only noise', () => {
     const view = strip({ secondSalary: secondSalary({ capitalMinor: MIN_PORTFOLIO_FOR_PAYOUT_MINOR - 1, secondSalaryMinor: 151 }) });
-    expect(lines(view).map((line) => line.key)).toEqual(['keep']);
+    expect(cards(view).map((card) => card.key)).toEqual(['keep']);
   });
 
-  it('says it from a portfolio of 1,000 up', () => {
+  it('is said from a portfolio of 1,000 up', () => {
     expect(MIN_PORTFOLIO_FOR_PAYOUT_MINOR).toBe(100000);
     const view = strip({ secondSalary: secondSalary({ capitalMinor: MIN_PORTFOLIO_FOR_PAYOUT_MINOR, secondSalaryMinor: 500 }) });
-    expect(lines(view).map((line) => line.key)).toEqual(['keep', 'pays']);
+    expect(cards(view).map((card) => card.key)).toEqual(['keep', 'pays']);
   });
 
-  it('does not wait for a missing answer: the other line still shows', () => {
-    expect(strip({ secondSalary: null })).toMatchObject({ kind: 'goals', lines: [{ key: 'keep' }] });
+  it('is not waited for: the other card still shows', () => {
+    expect(strip({ secondSalary: null })).toMatchObject({ kind: 'goals', cards: [{ key: 'keep' }] });
   });
 });
 
@@ -124,7 +141,7 @@ describe('goalsStrip in Argentine Spanish', () => {
   it('speaks in voseo, with amounts written the Argentine way', () => {
     const es = translatorFor('es-AR');
     const view = goalsStrip({ phase: phase(), secondSalary: secondSalary() }, es, 'es-AR');
-    expect(lines(view)[0].text).toBe('Te quedan unos € 2.215 por mes después de los costos fijos.');
-    expect(lines(view)[1].text).toBe('Con un 6% anual, tu portfolio podría pagar unos € 2.495 por mes. Eso es el 100% de tus costos de vida mensuales.');
+    expect(cards(view)[0]).toMatchObject({ figure: '€\u00a02.215', unit: 'por mes', caption: '69% de tus ingresos, después de los costos fijos' });
+    expect(cards(view)[1]).toMatchObject({ unit: 'por mes con un 6% anual', caption: '100% de tus costos de vida mensuales' });
   });
 });

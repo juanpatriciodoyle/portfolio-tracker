@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStorage } from '../../test/memoryStorage';
-import { GUEST_ENDED_KEY, clearGuestEndedNotice, endGuestSession, isGuestUser, leaveEndedGuestSession, peekGuestEndedNotice } from '../guestSession';
+import { GUEST_ENDED_KEY, clearGuestEndedNotice, endGuestSession, isGuestUser, leaveEndedSession, peekGuestEndedNotice } from '../guestSession';
 
 describe('isGuestUser', () => {
   it('recognises the demo guest by the flag the server sends', () => {
@@ -69,7 +69,7 @@ describe('when a guest’s hour is over', () => {
     localStorage.setItem('auth_token', 'guest-token');
     localStorage.setItem('auth_user', '{}');
 
-    const handled = leaveEndedGuestSession(401, { error: 'ended', code: 'GUEST_SESSION_ENDED' });
+    const handled = leaveEndedSession(401, { error: 'ended', code: 'GUEST_SESSION_ENDED' });
 
     expect(handled).toBe(true);
     expect(localStorage.getItem('auth_token')).toBeNull();
@@ -78,12 +78,24 @@ describe('when a guest’s hour is over', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('does the same for an account taken off the guest list, without talking about a demo, and forgets half-filled forms', () => {
+    localStorage.setItem('auth_token', 'token');
+    sessionStorage.setItem('draft:expense', '{"amount":"96.50"}');
+
+    expect(leaveEndedSession(401, { code: 'SESSION_REVOKED' })).toBe(true);
+
+    expect(localStorage.getItem('auth_token')).toBeNull();
+    expect(sessionStorage.getItem('draft:expense')).toBeNull();
+    expect(sessionStorage.getItem(GUEST_ENDED_KEY)).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves every other answer alone, including other 401s', () => {
     localStorage.setItem('auth_token', 'token');
 
-    expect(leaveEndedGuestSession(401, { error: 'signed out' })).toBe(false);
-    expect(leaveEndedGuestSession(403, { code: 'GUEST_SESSION_ENDED' })).toBe(false);
-    expect(leaveEndedGuestSession(401, null)).toBe(false);
+    expect(leaveEndedSession(401, { error: 'signed out' })).toBe(false);
+    expect(leaveEndedSession(403, { code: 'GUEST_SESSION_ENDED' })).toBe(false);
+    expect(leaveEndedSession(401, null)).toBe(false);
     expect(localStorage.getItem('auth_token')).toBe('token');
     expect(reload).not.toHaveBeenCalled();
   });

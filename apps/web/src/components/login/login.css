@@ -117,7 +117,7 @@
 .login__blurb {
   margin: 0 0 12px;
   font-size: var(--text-xs);
-  line-height: 1.45;
+  line-height: var(--line-height-text);
   color: var(--text-muted);
 }
 .login__security {

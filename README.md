@@ -68,7 +68,8 @@ sequenceDiagram
 
 - 🤖 **Human check (hCaptcha)** after the Google click (invisible; the demo is never checked), verified on the server. It fails closed and stays off unless both keys are set.
 - 🔑 **No passwords.** Google tokens are checked against this app's client id; accounts are found by an HMAC of the email, never the email itself. Passkeys are optional.
-- 🔒 **Encrypted profile.** Income, homes, bills and goals are encrypted per field. Transactions and snapshots follow in the next phase.
+- 🔒 **Encrypted data.** Income, homes, bills, goals, transactions, positions, gains and daily readings are sealed with AES-256-GCM. The database keeps readable only whose a row is, its dates and a transaction's kind.
+- 👥 **A guest list.** `ALLOWED_EMAILS` names who may sign in (10 people at most); taking someone off it ends their open sessions.
 - 🧪 **Throwaway demo.** Every visitor gets a separate account, erased on sign-out and after an hour.
 - 🛡️ **Hardened production.** Non-root read-only containers, a database with no route to the internet, strict CSP, rate-limited sign-in, and age-encrypted daily backups with a tested restore.
 
@@ -86,5 +87,11 @@ Tests are hermetic (no network, no database): `npm test` inside `apps/api` or `a
 ## Deploy
 
 `docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build` runs the whole stack (web on nginx, API, database, one-shot migrations, backups). Designed for a Raspberry Pi 4/5 behind a tunnel such as Tailscale Funnel. Updates are `git pull` and the same command; data stays in its volume.
+
+Before the first start on Linux, create the backup folder: `mkdir -p backups && sudo chown 1000:1000 backups`.
+
+**Keys and secrets** reach the containers from the environment only (`.env.production`, git-ignored, or your secret manager): never from the repository and never from the database. That includes `PROFILE_ENCRYPTION_KEY`, `USER_HASH_SALT` and `JWT_SECRET`. Keep a copy of the first two away from the server and from the backups: without the key nothing sealed can be read again, portfolios included.
+
+**The demo is closed in production** (`ENABLE_DEMO=false`, the compose default). Fill `ALLOWED_EMAILS` before anyone is invited: empty lets anyone in.
 
 Everything else (rules, endpoints, vocabulary, decisions) lives in [CLAUDE.md](CLAUDE.md).

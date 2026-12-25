@@ -3,6 +3,7 @@ import { intlLocale } from '../i18n/locale';
 import { useTranslation } from '../i18n/useTranslation';
 import type { HomeGoals } from '../hooks/useHomeGoals';
 import { goalsStrip } from '../lib/goalsStrip';
+import { barSlide } from '../lib/scale';
 
 interface GoalsStripProps {
   goals: HomeGoals;
@@ -13,7 +14,8 @@ interface GoalsStripProps {
 const ARRIVAL: CSSProperties = { ['--i' as string]: 5 };
 
 /**
- * Under the hero: what the person keeps each month and what the portfolio could pay, each in a sentence. With no home or income to speak from it is one quiet prompt toward the profile.
+ * Under the chart: what the person keeps each month and what the portfolio could pay, one card each with a figure and
+ * a bar. With no home or income to speak from it is one quiet prompt toward the profile.
  */
 export default function GoalsStrip({ goals, onOpenProfile }: GoalsStripProps) {
   const { t, locale } = useTranslation();
@@ -32,12 +34,20 @@ export default function GoalsStrip({ goals, onOpenProfile }: GoalsStripProps) {
   }
 
   return (
-    <section className="goals-strip hero__enter" style={ARRIVAL} aria-label={t('goals.section')}>
-      <div className="goals-strip__lines">
-        {view.lines.map((line) => (
-          <div key={line.key} className="goals-strip__line">
-            <p className="goals-strip__label">{line.label}</p>
-            <p className="goals-strip__text">{line.text}</p>
+    <section className="goals-strip goals-strip--cards hero__enter" style={ARRIVAL} aria-label={t('goals.section')}>
+      <div className="goals-strip__cards">
+        {view.cards.map((card) => (
+          <div key={card.key} className="goal-card surface-lit" data-goal={card.key}>
+            <p className="goal-card__label">{card.label}</p>
+            <p className="goal-card__amount">
+              <strong>{card.figure}</strong> <span>{card.unit}</span>
+            </p>
+            {card.progress !== null && (
+              <span className="goal-card__track" aria-hidden="true">
+                <span className={`goal-card__fill goal-card__fill--${card.key}`} style={{ transform: barSlide(card.progress * 100) }} />
+              </span>
+            )}
+            {card.caption && <p className="goal-card__caption">{card.caption}</p>}
           </div>
         ))}
       </div>

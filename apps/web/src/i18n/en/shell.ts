@@ -107,6 +107,7 @@ export const shell = {
   'error.demoUnavailable': 'The demo could not be prepared right now. Try again in a moment, or sign in with Google.',
   'error.demoBusy': 'The demo is busy right now. Try again in a few minutes.',
   'error.notAGuest': 'Only a demo session can be ended this way. Your own data was not touched.',
+  'error.sessionRevoked': 'Your access to this app has ended. Ask the owner of this app for access.',
   'error.guestEnded': 'Your demo session has ended. Start a new one to keep exploring.',
   'error.captchaFailed': 'The security check was not completed. Try again.',
   'error.captchaUnavailable': 'The security check could not be confirmed right now. Try again in a moment.',

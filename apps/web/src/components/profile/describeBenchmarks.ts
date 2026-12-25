@@ -46,6 +46,18 @@ export interface StandingBadge {
   text: string;
 }
 
+export interface RentRow {
+  key: 'you' | 'country' | 'area';
+  label: string;
+  percent: number;
+  /** The share as written. */
+  value: string;
+}
+
+export interface RentView {
+  rows: RentRow[];
+}
+
 /** Where the numbers come from, for the data sources. */
 export interface SourceView {
   name: string;
@@ -58,7 +70,9 @@ export interface SourceView {
 export interface PositioningView {
   /** Country, continent and world, in that order; a rung the data cannot place is left out. */
   badges: StandingBadge[];
-  /** Up to three one-line comparisons, worded for what they say about the person. */
+  /** The rent as a share of income, beside what people who pay rent typically spend; null with nothing to compare with. */
+  rent: RentView | null;
+  /** One-line comparisons, worded for what they say about the person. */
   insights: string[];
   equivalences: NationalityEquivalenceView[];
   unavailable: string[];
@@ -167,30 +181,27 @@ function describePower(
 }
 
 /**
- * "Your rent is 38% of your income. People who pay rent in Spain typically spend 31%.": a description, not a judgement.
- * The comparison is rent against households that pay rent, so a tenant is never set against owners.
+ * The person's rent beside the typical share: a description, not a judgement. The comparison is rent against households
+ * that pay rent, so a tenant is never set against owners. The country and the EU share a row when they read the same.
  */
-function housingInsight(dto: NonNullable<PhaseBenchmarkDto['housingBurden']>, where: string, locale: string, t: Translate): string {
-  return t('benchmark.insight.housing', { share: percent(dto.yourSharePercent, locale), typical: percent(dto.typicalSharePercent, locale), where });
-}
-
-/** One line for the country and the EU when both typical shares read the same, so nothing is said twice. */
-function housingInsights(dto: PhaseBenchmarkDto, country: string, locale: string, t: Translate): string[] {
+function describeRent(dto: PhaseBenchmarkDto, country: string, locale: string, t: Translate): RentView | null {
   const { housingBurden, continentHousing } = dto;
-  if (housingBurden && continentHousing && percent(housingBurden.typicalSharePercent, locale) === percent(continentHousing.typicalSharePercent, locale)) {
-    return [
-      t('benchmark.insight.housingBoth', {
-        share: percent(housingBurden.yourSharePercent, locale),
-        typical: percent(housingBurden.typicalSharePercent, locale),
-        country,
-        area: continentHousing.areaName,
-      }),
-    ];
-  }
-  return [
-    ...(housingBurden ? [housingInsight(housingBurden, country, locale, t)] : []),
-    ...(continentHousing ? [housingInsight(continentHousing, continentHousing.areaName, locale, t)] : []),
-  ];
+  const yours = housingBurden ?? continentHousing;
+  if (!yours) return null;
+  const row = (key: RentRow['key'], label: string, share: number): RentRow => ({ key, label, percent: share, value: percent(share, locale) });
+  const typical = (where: string) => t('benchmark.rent.typical', { where });
+  const same = housingBurden && continentHousing && percent(housingBurden.typicalSharePercent, locale) === percent(continentHousing.typicalSharePercent, locale);
+  return {
+    rows: [
+      row('you', t('benchmark.rent.you'), yours.yourSharePercent),
+      ...(same
+        ? [row('country', t('benchmark.rent.typicalBoth', { country, area: continentHousing.areaName }), housingBurden.typicalSharePercent)]
+        : [
+            ...(housingBurden ? [row('country', typical(country), housingBurden.typicalSharePercent)] : []),
+            ...(continentHousing ? [row('area', typical(continentHousing.areaName), continentHousing.typicalSharePercent)] : []),
+          ]),
+    ],
+  };
 }
 
 const areaOf = (entry: StandingDto, country: string) => (entry.scope === 'COUNTRY' ? country : (entry.areaName ?? entry.areaCode));
@@ -222,12 +233,8 @@ export function describePhaseBenchmark(
   const housing = dto.housingBurden ? describeHousing(dto.housingBurden, dto.currency, country, locale, t) : null;
   const purchasingPower = dto.purchasingPower ? describePower(dto.purchasingPower, country, nameOf, locale, t) : null;
   const areaFigures = dto.standing.filter((entry) => entry.scope !== 'COUNTRY').map((entry) => describeAreaFigure(entry, areaOf(entry, country), locale, t));
-  const insights = [
-    ...housingInsights(dto, country, locale, t),
-    ...(dto.purchasingPower?.versusNationalAverage != null
-      ? [t('benchmark.insight.power', { times: times(dto.purchasingPower.versusNationalAverage, locale), country })]
-      : []),
-  ].slice(0, 3);
+  const insights =
+    dto.purchasingPower?.versusNationalAverage != null ? [t('benchmark.insight.power', { times: times(dto.purchasingPower.versusNationalAverage, locale), country })] : [];
   const sources = [...new Map(dto.standing.map((entry) => [entry.citation.url, entry.citation] as const)).values()].map((citation) => ({
     name: citation.name,
     url: citation.url,
@@ -237,6 +244,7 @@ export function describePhaseBenchmark(
     country,
     positioning: {
       badges: dto.standing.map((entry) => ({ scope: entry.scope, text: tierBadge(entry, areaOf(entry, country), locale, t) })),
+      rent: describeRent(dto, country, locale, t),
       insights,
       equivalences: dto.nationalityEquivalences.map((equivalence) => describeEquivalence(equivalence, locale, t)),
       unavailable: [t('benchmark.unavailable')],

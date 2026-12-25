@@ -246,9 +246,6 @@ function App() {
 
           {view === 'portfolio' && (
             <>
-              {/* What the person keeps, and what the portfolio could pay */}
-              <GoalsStrip goals={homeGoals} onOpenProfile={() => navigate(PROFILE_PATH)} />
-
               {/* The value over time, with the period picker in its header row */}
               <PortfolioChart
                 data={chartData}
@@ -270,6 +267,9 @@ function App() {
                 }
               />
 
+              {/* What the person keeps, and what the portfolio could pay */}
+              <GoalsStrip goals={homeGoals} onOpenProfile={() => navigate(PROFILE_PATH)} />
+
               {/* Holdings Breakdown Table */}
               <HoldingsTable
                 positions={stats.positions}
@@ -279,26 +279,28 @@ function App() {
                 isRealInflationMode={isRealInflationMode}
               />
 
-              {/* Compact cash row */}
-              <CashBalancesTable
-                cashBalances={stats.cashBalances}
-                cashBalance={stats.cashBalance}
-                reportingCurrency={stats.baseCurrency || 'EUR'}
-                netWorth={stats.netWorth}
-                inflationRatePercent={stats.annualInflationRate}
-                country={stats.country}
-              />
-
-              {/* Portfolio Allocation Breakdown (Donut Chart & Interactive Legend) */}
-              <Reveal>
-                <AllocationBreakdown
-                  breakdowns={stats.breakdowns}
-                  positions={stats.positions}
+              <div className="home-split">
+                {/* Compact cash row */}
+                <CashBalancesTable
+                  cashBalances={stats.cashBalances}
                   cashBalance={stats.cashBalance}
+                  reportingCurrency={stats.baseCurrency || 'EUR'}
                   netWorth={stats.netWorth}
-                  currency={stats.baseCurrency || 'EUR'}
+                  inflationRatePercent={stats.annualInflationRate}
+                  country={stats.country}
                 />
-              </Reveal>
+
+                {/* Portfolio Allocation Breakdown (Donut Chart & Interactive Legend) */}
+                <Reveal>
+                  <AllocationBreakdown
+                    breakdowns={stats.breakdowns}
+                    positions={stats.positions}
+                    cashBalance={stats.cashBalance}
+                    netWorth={stats.netWorth}
+                    currency={stats.baseCurrency || 'EUR'}
+                  />
+                </Reveal>
+              </div>
 
               {/* Transaction History Log Table */}
               <TransactionHistoryTable key={tableKey} userId={user?.id} cashBalances={stats.cashBalances} onChanged={refresh} />

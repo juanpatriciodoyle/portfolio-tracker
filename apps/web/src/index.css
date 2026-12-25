@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-
 :root {
   /* =========================================================================
      CORE DESIGN SYSTEM COLOR TOKENS (Deep Pure Black Theme)
@@ -169,8 +167,20 @@
   --text-xs: 0.8125rem;
   /* The least a finger needs: every button, chip, tab and field reaches this on touch screens. */
   --touch-target: 44px;
+  /* The one typeface, a free geometric sans close to Futura PT. The chart's canvas reads this same token. */
+  --font-sans: 'Jost', system-ui, sans-serif;
 
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
+  /* How big the letters are drawn, without changing any box: Jost's small letters are 0.46 of the size as designed, against
+     about 0.55 for most sans faces. Text is drawn about 24% bigger than that, large type (see below) 10% bigger. */
+  --font-x-height: 0.572;
+  --font-x-height-large: 0.506;
+  font-size-adjust: var(--font-x-height);
+  /* `font-size-adjust` enlarges the letters and not the line they sit on, so lines are given that room here:
+     `--line-height` for labels and controls, `--line-height-text` for sentences. */
+  --line-height: var(--line-height-text);
+  --line-height-text: 1.65;
+  line-height: var(--line-height);
   color-scheme: dark;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
@@ -198,6 +208,30 @@ body {
 
 input, select, button, textarea {
   font-family: inherit;
+  /* The browser's own style for controls resets it. */
+  font-size-adjust: inherit;
+}
+
+/* Large type needs less help than text does. */
+.home__greeting,
+.dashboard-panel-title,
+.profile-section__title,
+.wizard__heading,
+.login__headline,
+.hero__amount,
+.goal-card__amount strong,
+.profile-summary dd,
+.phase-card__leftover strong,
+.second-salary-card__income,
+.costs-summary__amount,
+.usage-analytics__empty,
+.capital-horizon__badge,
+.capital-horizon__to-go,
+.home-error__title,
+.first-transaction__title,
+.first-transaction-empty__title {
+  font-size-adjust: var(--font-x-height-large);
+  line-height: 1.25;
 }
 
 /* Only movement is animated: a colour that fades is repainted on every frame, so colours switch at once. */
@@ -295,6 +329,17 @@ select:disabled {
   inset: 0;
   z-index: -1;
   pointer-events: none;
+}
+/* A phone: every window fits on one line, "Custom" included, sharing the width there is. */
+@media (max-width: 520px) {
+  .reporting-period-rail,
+  .segmented-control-rail { flex: 1 1 auto; min-width: 0; }
+  .segmented-control-rail { gap: 2px; }
+  .segmented-control-pill { flex: 1 0 auto; padding-inline: 3px; }
+}
+@media (max-width: 380px) {
+  .segmented-control-rail { gap: 0; padding-inline: 2px; }
+  .segmented-control-pill { padding-inline: 1px; }
 }
 .segmented-control-rail__indicator {
   background-color: var(--bg-segmented-active);
@@ -557,7 +602,7 @@ select:disabled {
 .portfolio-chart-pending__note {
   margin: 0;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: var(--line-height-text);
   color: var(--text-secondary);
 }
 
@@ -972,16 +1017,25 @@ select:disabled {
    view's list starts at the same height and never grows past the donut beside it. */
 .dashboard-allocation__content {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1fr);
   gap: 32px;
-  align-items: start;
+  align-items: center;
 }
 
-@media (max-width: 860px) {
+/* Sized by the room the explorer has, not by the screen: it sits in half a row beside cash. Side by side down to a phone's width. */
+.allocation-explorer { container-type: inline-size; }
+@container (max-width: 700px) {
   .dashboard-allocation__content {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 20px;
   }
+  .dashboard-allocation__content .dashboard-allocation__donut-wrap { width: 180px; height: 180px; }
+  /* The whole has to fit inside the smaller ring. */
+  .dashboard-allocation__content .dashboard-allocation__center-amount { font-size: 13px; }
+  .dashboard-allocation__content .dashboard-allocation__center-label { font-size: 13px; }
+}
+@container (max-width: 440px) {
+  .dashboard-allocation__content { grid-template-columns: minmax(0, 1fr); }
 }
 
 .dashboard-allocation__chart-col {
@@ -1069,7 +1123,7 @@ select:disabled {
 .dashboard-allocation__legend-list {
   display: flex;
   flex-direction: column;
-  max-height: 280px;
+  max-height: 360px;
   overflow-y: auto;
   padding-right: 6px;
 }
@@ -1092,9 +1146,11 @@ select:disabled {
 
 .dashboard-allocation__legend-top {
   display: flex;
+  /* A name is never cut to fit its figures: they drop under it where the list is narrow. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
 }
 
 .dashboard-allocation__legend-title-row {
@@ -1121,6 +1177,7 @@ select:disabled {
 }
 
 .dashboard-allocation__legend-values {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1224,6 +1281,13 @@ select:disabled {
   letter-spacing: -0.5px;
   color: var(--text-heading);
 }
+.capital-horizon__to-go { margin: 0; font-size: 20px; font-weight: 600; color: var(--text-heading); font-variant-numeric: tabular-nums; }
+.capital-horizon__reached { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.capital-horizon__reached li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid var(--border-divider-color); }
+.capital-horizon__reached svg { color: var(--color-profit); }
+.capital-horizon__done { flex: 1 1 200px; margin: 0; font-size: 14px; font-weight: 500; color: var(--text-heading); }
+.capital-horizon__done-amount { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.capital-horizon__next { flex: 1 0 100%; margin: 0; font-size: 14px; color: var(--text-secondary); }
 .capital-horizon__subtext {
   margin: 0;
   font-size: 13px;
@@ -1276,6 +1340,18 @@ select:disabled {
 }
 /* Cash is one line between two section lines: the same room under it as over it, so it sits in the middle. */
 .cash-row.home-section { margin-bottom: calc(var(--section-inset) - var(--space-section)); }
+/* With room for both, cash and allocation share a row instead of each taking an almost empty band. */
+.home-split { display: flex; flex-direction: column; gap: var(--space-section); }
+@media (min-width: 1000px) {
+  .home-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; align-items: start; }
+  .home-split > .cash-row { flex-direction: column; align-items: flex-start; }
+  .home-split > .cash-row.home-section { margin-bottom: 0; }
+  /* The summary stays in its column; what "Explore" opens runs across both, so it opens wide and not tall: the donut in
+     the room under Cash, its list under the summary. The two columns are equal, hence the arithmetic. */
+  .home-split .allocation-explorer { width: calc(200% + 48px); margin-left: calc(-100% - 48px); }
+  .home-split .allocation-explorer > .dashboard-allocation__header { padding-left: calc(50% + 24px); }
+  .home-split .allocation-explorer .dashboard-allocation__content { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; }
+}
 /* Beside a sentence, the title shares its first line instead of floating halfway down the block. */
 .cash-row:has(.cash-note) { align-items: baseline; }
 .cash-row__empty { font-size: 13px; color: var(--text-secondary); }
@@ -1419,7 +1495,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
 }
 .home {
   flex: 1;
-  padding: 48px 40px 96px;
+  padding: 20px 40px 96px;
 }
 .home__inner {
   max-width: var(--content-width);
@@ -1432,8 +1508,10 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .home__lead {
   display: flex;
   flex-direction: column;
-  gap: 40px;
+  gap: 14px;
 }
+/* The chart belongs with the two figures: it follows them closely, so both are on the first screen. */
+.home__inner > .home__lead + .portfolio-dashboard-chart-section { margin-top: calc(20px - var(--space-section)); }
 .home__greeting {
   margin: 0;
   font-size: clamp(1.75rem, 3.5vw, 2.25rem);
@@ -1624,13 +1702,13 @@ input, textarea { caret-color: var(--accent-blue-light); }
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 32px;
+  gap: 8px;
 }
 .hero__figures {
   display: grid;
   grid-template-columns: repeat(2, max-content);
   column-gap: clamp(40px, 8vw, 112px);
-  row-gap: 12px;
+  row-gap: 6px;
 }
 /* Both figures share four rows (label, amount, meta, parts) so their baselines line up whatever each says. */
 .hero__figure {
@@ -1680,8 +1758,11 @@ input, textarea { caret-color: var(--accent-blue-light); }
   transition: transform 0.45s var(--ease-out);
 }
 .roll__strip::before { content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9'; }
-.roll--enter .roll__strip { animation: roll-in 0.9s var(--ease-out); }
-@keyframes roll-in { from { transform: none; } }
+/* The entrance is the same transition, starting from zero: a figure that changes mid-way just turns towards the new one.
+   Where `@starting-style` is unknown the figure appears already in place. */
+@starting-style {
+  .roll--enter .roll__strip { transform: translateY(0) !important; }
+}
 /* High-contrast modes repaint the unseen digit, which would show on top of the strip: show the digit alone. */
 @media (forced-colors: active) {
   .roll__value { color: inherit; }
@@ -1774,7 +1855,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
   max-width: 44ch;
   font-size: 13px;
   font-weight: 400;
-  line-height: 1.45;
+  line-height: var(--line-height-text);
   color: var(--text-secondary);
 }
 .hero__part-amount {
@@ -1808,6 +1889,12 @@ input, textarea { caret-color: var(--accent-blue-light); }
 @keyframes hero-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes soft-pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
 @keyframes bar-grow { from { transform: scaleX(0); } }
+/* Something is being fetched: the icon turns, and with less motion only the words say so. */
+.animate-spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin { animation: none; }
+}
 
 /* Goal and ratio bars fill one way: slid in from the start of their track, then travelling to any new value (see `barSlide`). */
 .phase-bar__fill,
@@ -1868,7 +1955,6 @@ input, textarea { caret-color: var(--accent-blue-light); }
   .dashboard-allocation__progress-fill { animation: none; transform: none; }
   .hero__breakdown-inner { transform: none; }
   .hero__breakdown[data-open='true'] .hero__breakdown-inner { transition: opacity 0.2s linear; }
-  .roll--enter .roll__strip { animation: none; }
   .roll__strip,
   .dashboard-allocation__legend-item,
   .dashboard-allocation__progress-fill { transition: none; }
@@ -1952,7 +2038,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
   color: var(--text-popover);
   font-size: 13px;
   font-weight: 400;
-  line-height: 1.45;
+  line-height: var(--line-height-text);
   text-align: left;
 }
 .help-tip__text { margin: 0; }
@@ -1993,7 +2079,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
 }
 .holding-card__summary > .security-logo { grid-area: logo; }
 .holding-card__who { grid-area: who; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.holding-card__name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-primary); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.holding-card__name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-primary); font-size: 15px; font-weight: 600; overflow-wrap: break-word; }
 .holding-card__symbol { color: var(--text-muted); font-size: 13px; }
 .holding-card__money { grid-area: money; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums; }
 .holding-card__value { color: var(--text-primary); font-size: 15px; font-weight: 600; }
@@ -2007,6 +2093,15 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .holding-card__share { grid-area: share; display: flex; align-items: center; gap: 10px; }
 .holding-card__bar { flex: 1; height: 4px; border-radius: 2px; background-color: var(--border-subtle-color); overflow: hidden; }
 .holding-card__bar-fill { display: block; height: 100%; border-radius: 2px; background-color: var(--accent-primary); transform-origin: left center; animation: bar-grow var(--motion-enter) var(--ease-out) calc(var(--i, 0) * var(--motion-stagger) + 0.1s) backwards; }
+/* A narrow phone: the name has the line to itself and the money goes under it, instead of breaking the name apart. */
+@media (max-width: 480px) {
+  .holding-card__summary {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'logo who chevron' 'logo money chevron' 'share share share';
+    row-gap: 6px;
+  }
+  .holding-card__money { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0 10px; }
+}
 /* A card is a large surface: it gives less than a button does. */
 .holding-card__summary:active { transform: scale(0.99); }
 .holding-card__share-text { min-width: 4ch; color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
@@ -2016,7 +2111,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
 
 /* Allocation: one plain sentence and one bar; the four views sit behind "Explore" */
 .allocation-summary { display: flex; flex-direction: column; gap: 14px; }
-.allocation-findings { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--text-heading); font-size: 16px; line-height: 1.4; }
+.allocation-findings { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--text-heading); font-size: 16px; line-height: var(--line-height-text); }
 .allocation-note { margin: 0; color: var(--text-muted); font-size: 13px; }
 .allocation-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
 .allocation-bar__segment { display: block; height: 100%; min-width: 2px; transform-origin: left center; animation: bar-grow var(--motion-enter) var(--ease-out) calc(var(--i, 0) * var(--motion-stagger) + 0.1s) backwards; }
@@ -2045,7 +2140,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
 
 /* Cash: a plain sentence when the cash sits idle, the currencies one tap away */
 .cash-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; }
-.cash-note__text { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.45; }
+.cash-note__text { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: var(--line-height-text); }
 .cash-note__toggle {
   min-height: 36px;
   padding: 4px 8px;
@@ -2129,7 +2224,17 @@ input, textarea { caret-color: var(--accent-blue-light); }
 
 /* On narrower screens the switch keeps a short word instead of losing its label. */
 .inflation-switch__label--short { display: none; }
-@media (max-width: 960px) {
+/* The header is one line: words are never broken in two, and the long label gives way to the short one first. */
+.app-header__brand,
+.header-chip,
+.inflation-switch,
+.header-primary,
+.profile-entry { white-space: nowrap; }
+/* Where even so it does not fit (a tablet in Spanish), the tools go to a second line instead of off the screen. */
+@media (min-width: 721px) and (max-width: 800px) {
+  .app-header__actions { flex-wrap: wrap; row-gap: 8px; justify-content: flex-end; min-width: 0; }
+}
+@media (max-width: 1180px) {
   .inflation-switch__label:not(.inflation-switch__label--short) { display: none; }
   .inflation-switch__label--short { display: inline; }
 }
@@ -2203,8 +2308,8 @@ input, textarea { caret-color: var(--accent-blue-light); }
    ========================================================================= */
 .hero__meta-group { display: flex; flex-direction: column; gap: 4px; }
 .hero__meta--quiet { font-size: 14px; color: var(--text-muted); cursor: help; }
-/* The column of the profit grows with its widest line: the story is held to a readable measure so it never widens the figure. */
-.hero__story { margin: 0; max-width: 34ch; font-size: 15px; line-height: 1.5; color: var(--text-secondary); }
+/* What drove the profit, under both figures and held to a readable measure. */
+.hero__story { margin: 0; max-width: 92ch; font-size: 15px; line-height: var(--line-height-text); color: var(--text-secondary); }
 
 .goals-strip {
   display: flex;
@@ -2216,16 +2321,31 @@ input, textarea { caret-color: var(--accent-blue-light); }
   border-top: 1px solid var(--border-divider-color);
   border-bottom: 1px solid var(--border-divider-color);
 }
-.goals-strip__lines {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 20px 40px;
-  flex: 1 1 560px;
+/* The two cards are surfaces of their own: no rules around them. */
+.goals-strip--cards { flex-direction: column; flex-wrap: nowrap; align-items: stretch; padding: 0; border: 0; }
+.goals-strip--cards .goals-strip__link { align-self: flex-end; }
+.goals-strip__cards { display: flex; flex-wrap: wrap; gap: 16px; }
+.goal-card { flex: 1 1 280px; display: flex; flex-direction: column; gap: 8px; padding: 20px 24px; border-radius: 16px; }
+.goal-card__label { margin: 0; font-size: 13px; color: var(--text-muted); }
+.goal-card__amount { margin: 0; font-size: 15px; color: var(--text-secondary); }
+.goal-card__amount strong {
+  margin-right: 4px;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--text-heading);
+  font-variant-numeric: tabular-nums;
 }
-.goals-strip__label { margin: 0 0 4px; font-size: 13px; color: var(--text-muted); }
-.goals-strip__text { margin: 0; font-size: 16px; line-height: 1.5; color: var(--text-heading); }
+.goal-card__track { display: block; height: 6px; border-radius: 3px; overflow: hidden; background-color: var(--border-divider-color); }
+.goal-card__fill { display: block; height: 100%; background-color: var(--accent-primary); animation: bar-fill var(--motion-enter) var(--ease-out) backwards; animation-delay: 0.3s; }
+.goal-card__fill--keep { background-color: var(--color-profit); }
+.goal-card__caption { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.goals-strip__text { margin: 0; font-size: 16px; line-height: var(--line-height-text); color: var(--text-heading); }
 .goals-strip--prompt { align-items: center; }
 .goals-strip--prompt .goals-strip__text { color: var(--text-secondary); }
+@media (prefers-reduced-motion: reduce) {
+  .goal-card__fill { animation: none; }
+}
 .goals-strip__link,
 .first-transaction__link {
   padding: 0;
@@ -2251,7 +2371,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .first-transaction__intro { margin: 0; font-size: 16px; color: var(--text-secondary); }
 /* The form brings its own "Log Transaction" heading, written with inline styles: the dialog's title already says what this is for. */
 .first-transaction__form > div > h2 { display: none !important; }
-.first-transaction__next { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+.first-transaction__next { margin: 0; font-size: 14px; line-height: var(--line-height-text); color: var(--text-secondary); }
 .first-transaction-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 560px; }
 .first-transaction-empty__title { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-heading); }
 .first-transaction-empty__note { margin: 0; font-size: 16px; color: var(--text-secondary); }
@@ -2395,7 +2515,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.08);
   color: var(--text-popover);
   font-size: 13px;
-  line-height: 1.45;
+  line-height: var(--line-height-text);
 }
 .confirm-popover__title { margin: 0; color: var(--text-primary); font-size: 14px; font-weight: 700; }
 .confirm-popover__text { margin: 0; }
@@ -2425,7 +2545,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
 
 /* The human check on the sign-in card is invisible; this only styles the calm "could not load" step that replaces it. */
 .human-check--failed { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 14px; text-align: center; }
-.human-check--failed p { margin: 0; color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.45; }
+.human-check--failed p { margin: 0; color: var(--text-secondary); font-size: var(--text-xs); line-height: var(--line-height-text); }
 .human-check__retry {
   min-height: 36px;
   padding: 8px 14px;
@@ -2440,4 +2560,10 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .human-check__retry:focus-visible { outline: none; border-color: var(--border-focus); box-shadow: inset 0 0 0 1px var(--border-focus); }
 @media (pointer: coarse) {
   .human-check__retry { min-height: var(--touch-target); }
+}
+
+/* Log Transaction: the four kinds in a row, two by two where a phone has no room for the words. */
+.tx-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 480px) {
+  .tx-types { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

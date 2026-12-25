@@ -519,3 +519,29 @@ describe('LivingPhaseCard bills & costs', () => {
     expect(screen.queryByRole('button', { name: 'Bills & costs' })).not.toBeInTheDocument();
   });
 });
+
+describe('a home already left', () => {
+  const billing = { asOf: '2026-10-31', recordsFor: () => [], history: [], onAdd: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn() } as unknown as NonNullable<
+    React.ComponentProps<typeof LivingPhaseCard>['billing']
+  >;
+  const past = { phase: makePhase({ startDate: '2021-02-01', endDate: '2023-02-28' }), entry: makeEntry({ status: 'past', endDate: '2023-02-28' }) };
+
+  it('is one line until it is opened: its dates, what was left, and its bills', () => {
+    renderCard({ ...past, billing, expanded: false });
+
+    expect(document.querySelector('.phase-card')).toHaveClass('is-folded');
+    expect(document.querySelector('.phase-card__folded-line')).toHaveTextContent(/Feb 2021.*Feb 2023.*left each month/);
+    expect(screen.getByRole('button', { name: 'Bills & costs' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add job/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Costs €/)).not.toBeInTheDocument();
+  });
+
+  it('shows everything once opened', () => {
+    renderCard({ ...past, billing, expanded: true });
+
+    expect(document.querySelector('.phase-card')).not.toHaveClass('is-folded');
+    expect(screen.getByRole('button', { name: /Add job/ })).toBeInTheDocument();
+    expect(screen.getByText(/Costs €/)).toBeInTheDocument();
+  });
+});
+

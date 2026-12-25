@@ -1,16 +1,16 @@
-import { AdminIdentities, parseAdminEmails } from '../application/adminIdentities';
+import { AdminIdentities, parseEmailList } from '../application/adminIdentities';
 
 const hash = (raw: string) => `hash:${raw}`;
 
-describe('parseAdminEmails', () => {
+describe('parseEmailList', () => {
   it('is empty when nothing is set', () => {
-    expect(parseAdminEmails(undefined)).toEqual([]);
-    expect(parseAdminEmails('')).toEqual([]);
-    expect(parseAdminEmails('  , ,')).toEqual([]);
+    expect(parseEmailList(undefined)).toEqual([]);
+    expect(parseEmailList('')).toEqual([]);
+    expect(parseEmailList('  , ,')).toEqual([]);
   });
 
   it('reads a comma separated list, trimming spaces and skipping blanks', () => {
-    expect(parseAdminEmails(' boss@example.test , ,second@example.test ')).toEqual(['boss@example.test', 'second@example.test']);
+    expect(parseEmailList(' boss@example.test , ,second@example.test ')).toEqual(['boss@example.test', 'second@example.test']);
   });
 });
 

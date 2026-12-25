@@ -16,8 +16,11 @@ export const CHART_THEME_TOKENS = {
   profitArea: '--chart-area-profit',
 } as const;
 
-/** The text on the chart's axes: the smallest text size of the interface (`--text-xs`, 13px), which a canvas cannot read from the stylesheet. */
-export const CHART_FONT = '13px Inter, system-ui, sans-serif';
+/** The typeface token, and what stands in where the stylesheet is not there to give it. */
+export const FONT_TOKEN = '--font-sans';
+const FALLBACK_FAMILY = 'system-ui, sans-serif';
+/** The smallest text of the interface (`--text-xs`, 13px) as it is drawn: a canvas takes no `font-size-adjust`, so the enlargement is here. */
+const CHART_TEXT_SIZE = '16px';
 
 export type ChartTheme = Record<keyof typeof CHART_THEME_TOKENS, string>;
 
@@ -32,6 +35,15 @@ const MISSING = 'currentColor';
 export function readChartTheme(style: StyleReader): ChartTheme {
   const entries = Object.entries(CHART_THEME_TOKENS).map(([key, token]) => [key, style.getPropertyValue(token).trim() || MISSING]);
   return Object.fromEntries(entries) as ChartTheme;
+}
+
+/** Pure: the font of the text on the chart's axes, as a canvas takes it (it cannot read `var(--token)`). */
+export function readChartFont(style: StyleReader): string {
+  return `${CHART_TEXT_SIZE} ${style.getPropertyValue(FONT_TOKEN).trim() || FALLBACK_FAMILY}`;
+}
+
+export function chartFontFromDocument(): string {
+  return readChartFont(getComputedStyle(document.documentElement));
 }
 
 /** Shell: the theme of the page as it is now. */

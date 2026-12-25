@@ -10,6 +10,11 @@ dist
 # Encrypted database backups and anything that holds a key
 /backups/
 *.key
+*.age
+
+# Local assistant settings and MCP servers (the repository is public)
+.claude/
+.mcp.json
 
 # Local working notes, screenshots and tool caches
 /UX-REVIEW.md

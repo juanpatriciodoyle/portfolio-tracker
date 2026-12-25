@@ -1,4 +1,4 @@
-import { leaveEndedGuestSession } from './guestSession';
+import { leaveEndedSession } from './guestSession';
 
 const TOKEN_KEY = 'auth_token';
 
@@ -20,8 +20,8 @@ export async function authorizedFetch(path: string, init: RequestInit = {}): Pro
   const token = readAuthToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const response = await fetch(path, { ...init, headers });
-  // A demo guest whose hour is over is taken back to the sign-in screen, wherever in the app they were.
-  if (response.status === 401) leaveEndedGuestSession(response.status, await response.clone().json().catch(() => null));
+  // A session that is over (a guest's hour, an account taken off the list) goes back to the sign-in screen, wherever in the app.
+  if (response.status === 401) leaveEndedSession(response.status, await response.clone().json().catch(() => null));
   return response;
 }
 

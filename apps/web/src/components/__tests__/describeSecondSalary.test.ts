@@ -31,7 +31,8 @@ describe('describeSecondSalary', () => {
       fill: 0.4,
       summary: '€1,000 / month of your €2,500 / month target',
       reached: false,
-      note: 'Needs €500,000 in your portfolio to get there.',
+      // What is missing, each month and as capital (rounded up to the nearest hundred), not the whole sum
+      note: expect.stringMatching(/^€1,500 a month to go: about €[\d,]+00 more in your portfolio\.$/),
     });
   });
 

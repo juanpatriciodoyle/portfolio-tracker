@@ -2,7 +2,8 @@ import { intlLocale } from '../../i18n/locale';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useId } from 'react';
 import type { BenchmarksView } from './billingView';
-import { describePhaseBenchmark, describeRefreshedAt, type Kpi } from './describeBenchmarks';
+import { barSlide, barWidthPercent } from '../../lib/scale';
+import { describePhaseBenchmark, describeRefreshedAt, type Kpi, type RentView } from './describeBenchmarks';
 
 interface BenchmarksCardProps {
   phaseId: string;
@@ -17,6 +18,31 @@ function Figure({ metric, kpi, verdict }: { metric: string; kpi: Kpi; verdict?: 
       {kpi.sub && <span className="benchmarks__figure-sub"> · {kpi.sub}</span>}
       <p className="phase-details__hint">{kpi.note}</p>
     </li>
+  );
+}
+
+/** The person's rent share and the typical ones, one bar each against the largest. */
+function RentBars({ rent }: { rent: RentView }) {
+  const { t } = useTranslation();
+  const largest = Math.max(...rent.rows.map((row) => row.percent));
+
+  return (
+    <div className="benchmarks__rent">
+      <p className="benchmarks__rent-title">
+        {t('benchmark.rent.title')} <span>{t('benchmark.rent.note')}</span>
+      </p>
+      <ul>
+        {rent.rows.map((row) => (
+          <li key={row.key} className="benchmarks__rent-row" data-rent={row.key}>
+            <span>{row.label}</span>
+            <span className="benchmarks__rent-track" aria-hidden="true">
+              <span className="benchmarks__rent-fill" style={{ transform: barSlide(barWidthPercent(row.percent, largest)) }} />
+            </span>
+            <span className="benchmarks__rent-value">{row.value}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -78,6 +104,7 @@ export default function BenchmarksCard({ phaseId, view }: BenchmarksCardProps) {
               </li>
             ))}
           </ul>
+          {described.positioning.rent && <RentBars rent={described.positioning.rent} />}
           {described.positioning.insights.length > 0 && (
             <ul className="benchmarks__insights" aria-label={t('benchmarks.howYouCompare')}>
               {described.positioning.insights.map((insight) => (

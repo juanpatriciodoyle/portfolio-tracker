@@ -3,7 +3,7 @@ import { ConfigError, loadConfig } from '../lib/config';
 const KEY = Buffer.alloc(32, 7).toString('base64');
 const LONG = 'x'.repeat(40);
 
-const development = { NODE_ENV: 'development', JWT_SECRET: 'dev-secret', USER_HASH_SALT: 'dev-salt' };
+const development = { NODE_ENV: 'development', JWT_SECRET: 'dev-secret', USER_HASH_SALT: 'dev-salt', PROFILE_ENCRYPTION_KEY: KEY };
 const production = {
   NODE_ENV: 'production',
   DATABASE_URL: 'postgresql://app:pw@db:5432/portfolio',
@@ -25,17 +25,18 @@ const problemsOf = (env: Record<string, string | undefined>): readonly string[] 
 };
 
 describe('loadConfig: development', () => {
-  it('needs only a session secret and a salt, and fills in the local defaults', () => {
+  it('needs only a session secret, a salt and the encryption key, and fills in the local defaults', () => {
     expect(loadConfig(development)).toEqual({
       nodeEnv: 'development',
       port: 3000,
       jwtSecret: 'dev-secret',
       userHashSalt: 'dev-salt',
-      profileEncryptionKey: undefined,
+      profileEncryptionKey: KEY,
       rpId: 'localhost',
       origin: 'http://localhost:5173',
       googleClientId: undefined,
       adminEmails: [],
+      allowedEmails: [],
       trustProxy: 0,
       allowRegistration: true,
       enableDemo: true,
@@ -44,14 +45,18 @@ describe('loadConfig: development', () => {
   });
 
   it('treats a missing NODE_ENV as development', () => {
-    expect(loadConfig({ JWT_SECRET: 'a', USER_HASH_SALT: 'b' }).nodeEnv).toBe('development');
+    expect(loadConfig({ JWT_SECRET: 'a', USER_HASH_SALT: 'b', PROFILE_ENCRYPTION_KEY: KEY }).nodeEnv).toBe('development');
   });
 
   it('has no built-in salt or secret: without them it will not start', () => {
     expect(problemsOf({ NODE_ENV: 'development' })).toEqual(expect.arrayContaining([expect.stringContaining('JWT_SECRET'), expect.stringContaining('USER_HASH_SALT')]));
   });
 
-  it('still checks a profile key that is given', () => {
+  it('will not start without the encryption key either: there is nowhere to write a portfolio in the clear', () => {
+    expect(problemsOf({ ...development, PROFILE_ENCRYPTION_KEY: undefined })).toEqual([expect.stringContaining('PROFILE_ENCRYPTION_KEY')]);
+  });
+
+  it('checks the shape of the key that is given', () => {
     expect(problemsOf({ ...development, PROFILE_ENCRYPTION_KEY: 'short' })).toEqual([expect.stringContaining('PROFILE_ENCRYPTION_KEY')]);
   });
 });
@@ -181,5 +186,19 @@ describe('loadConfig: human check (hCaptcha)', () => {
       expect(problems).toEqual([expect.stringContaining(missing)]);
       expect(problems.join(' ')).not.toContain(TEST_SECRET);
     }
+  });
+});
+
+describe('loadConfig: ALLOWED_EMAILS', () => {
+  const people = (count: number) => Array.from({ length: count }, (_, i) => `person${i}@example.test`).join(',');
+
+  it('accepts ten people, counting an administrator who is on both lists once', () => {
+    const config = loadConfig({ ...production, ADMIN_EMAILS: 'PERSON0@example.test', ALLOWED_EMAILS: people(10) });
+    expect(config.allowedEmails).toHaveLength(10);
+  });
+
+  it('refuses to start with an eleventh person, the administrator included', () => {
+    expect(problemsOf({ ...production, ALLOWED_EMAILS: people(11) })).toEqual([expect.stringContaining('ALLOWED_EMAILS')]);
+    expect(problemsOf({ ...production, ADMIN_EMAILS: 'boss@example.test', ALLOWED_EMAILS: people(10) })).toEqual([expect.stringContaining('ALLOWED_EMAILS')]);
   });
 });

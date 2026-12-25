@@ -544,14 +544,14 @@ describe('ProfilePage bills', () => {
 });
 
 describe('ProfilePage tabs', () => {
-  const openMilestones = () => fireEvent.click(screen.getByRole('tab', { name: 'Milestones & Positioning' }));
+  const openMilestones = () => fireEvent.click(screen.getByRole('tab', { name: 'Goals' }));
 
   it('opens on living costs & career: the phases, with Add expense as the one solid button, and the demographics at the bottom', async () => {
     serve();
     renderPage();
 
     const phases = await screen.findByRole('heading', { name: 'Living phases' });
-    expect(screen.getByRole('tab', { name: 'Living Costs & Career' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Money in and out' })).toHaveAttribute('aria-selected', 'true');
     // One footprint for both actions: the same base class, and only the first is solid.
     expect(screen.getByRole('button', { name: 'Add expense' })).toHaveClass('profile-action-button', 'profile-action-button--primary');
     expect(screen.getByRole('button', { name: 'Add living phase' })).toHaveClass('profile-action-button', 'profile-action-button--outline');
@@ -759,7 +759,7 @@ describe('ProfilePage analytics tab (admin only)', () => {
     renderPage(false);
 
     expect(await screen.findByRole('heading', { name: 'Living phases' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Living Costs & Career' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Money in and out' })).toHaveAttribute('aria-selected', 'true');
     expect(analyticsRequests()).toHaveLength(0);
   });
 
@@ -772,7 +772,7 @@ describe('ProfilePage analytics tab (admin only)', () => {
       renderPage(true);
 
       expect(await screen.findByRole('tablist', { name: 'Profile sections' })).toBeInTheDocument();
-      expect(screen.getByRole('tab', { name: 'Living Costs & Career' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'Money in and out' })).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByRole('tab', { name: 'Analytics' })).toBeInTheDocument();
       // The regular tab keeps its own empty state: the single first-time button.
       expect(screen.getByRole('button', { name: 'Tell us about yourself' })).toBeInTheDocument();

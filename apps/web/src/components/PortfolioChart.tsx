@@ -4,7 +4,7 @@ import { useTranslation } from '../i18n/useTranslation';
 import { axisLabels } from '../lib/chartAxis';
 import type { LineSpan } from '../lib/tooltipPlacement';
 import { chartSummary } from '../lib/chartSummary';
-import { CHART_FONT, chartThemeFromDocument } from '../lib/chartTheme';
+import { chartFontFromDocument, chartThemeFromDocument } from '../lib/chartTheme';
 import { scaleX, scaleY, valueDomain } from '../lib/chartScale';
 import ChartTooltip from './ChartTooltip';
 import HelpTip from './HelpTip';
@@ -45,6 +45,8 @@ const worldIndexAt = (mode: ChartMode) => (point: ChartDataPoint) => {
 
 const PADDING = { top: 20, right: 16, bottom: 34, left: 72 };
 const CHART_HEIGHT = 300;
+/** A resize is redrawn once, this long after the last change; until then the stylesheet stretches what is drawn. */
+const RESIZE_SETTLE_MS = 120;
 /** A phone has room for about three dates under the line; wider screens for six. */
 const NARROW_CHART_WIDTH = 480;
 /** How long the lines take to be uncovered: unhurried on arrival, quick when the person is flicking between views. */
@@ -63,8 +65,6 @@ function prepareCanvas(canvas: HTMLCanvasElement | null, container: HTMLElement 
   const pixelHeight = Math.floor(CHART_HEIGHT * dpr);
   if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
   if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${CHART_HEIGHT}px`;
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
@@ -76,11 +76,31 @@ function prepareCanvas(canvas: HTMLCanvasElement | null, container: HTMLElement 
   return chartW > 0 ? { ctx, width, chartW, chartH } : null;
 }
 
-/** Draws now and whenever the window changes size; returns how to stop. */
-function redrawOnResize(draw: () => void) {
+/** The size in screen pixels a drawing is made for: it changes with the container and with the screen's density. */
+const drawnSize = (container: HTMLElement) => Math.floor(container.getBoundingClientRect().width * (window.devicePixelRatio || 1));
+
+/** Draws now, and again when the container or the window has changed size and stopped changing; returns how to stop. */
+function redrawOnResize(container: HTMLElement | null, draw: () => void) {
   draw();
-  window.addEventListener('resize', draw);
-  return () => window.removeEventListener('resize', draw);
+  let size = container ? drawnSize(container) : 0;
+  let timer: number | undefined;
+  const settle = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      // An observer also reports the size it starts with: nothing to draw again for that.
+      if (!container || drawnSize(container) === size) return;
+      size = drawnSize(container);
+      draw();
+    }, RESIZE_SETTLE_MS);
+  };
+  const observer = container && typeof ResizeObserver === 'function' ? new ResizeObserver(settle) : null;
+  observer?.observe(container as HTMLElement);
+  window.addEventListener('resize', settle);
+  return () => {
+    window.clearTimeout(timer);
+    observer?.disconnect();
+    window.removeEventListener('resize', settle);
+  };
 }
 
 /**
@@ -93,6 +113,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
   const [chartMode, setChartMode] = useState<ChartMode>('value');
   // The canvas cannot read CSS variables itself: the colours come from the same tokens as everything else.
   const [theme] = useState(chartThemeFromDocument);
+  const [font] = useState(chartFontFromDocument);
 
   const { filteredData } = useMemo(() => filterDataByPeriod(data, period, customRange), [data, period, customRange]);
   const hasWorldIndex = useMemo(() => filteredData.some((point) => point.benchmark_value_in_reporting_currency !== null), [filteredData]);
@@ -100,7 +121,23 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
   const axesRef = useRef<HTMLCanvasElement | null>(null);
   const seriesRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [hoverPoint, setHoverPoint] = useState<{ point: ChartDataPoint; index: number; containerRect: DOMRect } | null>(null);
+  /** The period and the lines on screen: a reading picked in another view is not this one's. */
+  const view = `${period} ${customRange?.fromDate} ${customRange?.toDate} ${chartMode}`;
+  const [hovered, setHoverPoint] = useState<{ point: ChartDataPoint; index: number; containerRect: DOMRect; view: string } | null>(null);
+  const hoverPoint = hovered && hovered.view === view && filteredData[hovered.index] === hovered.point ? hovered : null;
+
+  // The tooltip is fixed to the screen: once the page scrolls or changes size it would point at the wrong place.
+  const hasHover = hovered !== null;
+  useEffect(() => {
+    if (!hasHover) return;
+    const hide = () => setHoverPoint(null);
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    return () => {
+      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('resize', hide);
+    };
+  }, [hasHover]);
 
   /** The vertical axis for what is on screen: shared by the drawing and by the tooltip, which clears the lines. */
   const domain = useMemo(() => {
@@ -127,7 +164,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     ctx.lineWidth = 1;
     ctx.strokeStyle = theme.grid;
     ctx.fillStyle = theme.axisText;
-    ctx.font = CHART_FONT;
+    ctx.font = font;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     const gridSteps = 4;
@@ -154,14 +191,14 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
 
     // The time axis: none when everything happened on one day
     ctx.fillStyle = theme.axisText;
-    ctx.font = CHART_FONT;
+    ctx.font = font;
     ctx.textBaseline = 'top';
     const labels = axisLabels(filteredData, dateLocale, width < NARROW_CHART_WIDTH ? 3 : 6);
     labels.forEach(({ index, label }, position) => {
       ctx.textAlign = position === 0 ? 'left' : position === labels.length - 1 ? 'right' : 'center';
       ctx.fillText(label, getX(index), PADDING.top + chartH + 10);
     });
-  }, [filteredData, currency, theme, dateLocale, domain]);
+  }, [filteredData, currency, theme, font, dateLocale, domain]);
 
   /** The lines. */
   const drawSeries = useCallback(() => {
@@ -234,12 +271,15 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     else drawLineSeries(portfolio, theme.profitLine, theme.profitArea, false);
   }, [filteredData, chartMode, hasWorldIndex, theme, domain]);
 
-  useEffect(() => redrawOnResize(drawAxes), [drawAxes]);
-  useEffect(() => redrawOnResize(drawSeries), [drawSeries]);
+  useEffect(() => redrawOnResize(containerRef.current, drawAxes), [drawAxes]);
+  // A canvas does not repaint when a web font arrives: if the axes were written while it was still loading, write them again.
+  useEffect(() => {
+    if (document.fonts?.status === 'loading') void document.fonts.ready.then(drawAxes);
+  }, [drawAxes]);
+  useEffect(() => redrawOnResize(containerRef.current, drawSeries), [drawSeries]);
 
   // The lines are uncovered from the left when their data arrives and when the period or the view changes.
   const hasSeries = filteredData.length > 1;
-  const view = `${period} ${customRange?.fromDate} ${customRange?.toDate} ${chartMode}`;
   /** The view the chart opened on, until another one is chosen: only that first uncovering is the slow one. */
   const arrivalView = useRef<string | null>(view);
   useLayoutEffect(() => {
@@ -266,9 +306,9 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     const point = filteredData[index];
     // Most moves stay on the same reading: handing back the same state draws nothing again.
     setHoverPoint((current) =>
-      current && current.point === point && current.containerRect.left === rect.left && current.containerRect.top === rect.top && current.containerRect.width === rect.width
+      current && current.point === point && current.view === view && current.containerRect.left === rect.left && current.containerRect.top === rect.top && current.containerRect.width === rect.width
         ? current
-        : { point, index, containerRect: rect }
+        : { point, index, containerRect: rect, view }
     );
   };
 

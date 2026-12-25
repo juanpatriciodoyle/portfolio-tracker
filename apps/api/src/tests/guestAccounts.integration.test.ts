@@ -7,6 +7,7 @@ import { AesGcmFieldCipher } from '../infrastructure/aesGcmFieldCipher';
 import { HmacBillFingerprinter } from '../infrastructure/hmacBillFingerprinter';
 import { PrismaBillingRecordRepository } from '../infrastructure/prismaBillingRecordRepository';
 import { REFERENCE_EUR_RATES } from '../infrastructure/fx/referenceFxRates';
+import { PortfolioSeal } from '../infrastructure/portfolioSeal';
 import { PrismaDemoPortfolio } from '../infrastructure/prismaDemoPortfolio';
 import { PrismaPortfolioRepository } from '../infrastructure/prismaPortfolioRepository';
 import { PrismaSnapshotRepository } from '../infrastructure/prismaSnapshotRepository';
@@ -22,6 +23,9 @@ import { generateToken } from '../lib/auth';
  * Runs against a real, disposable Postgres database (see prismaRepository.integration.test.ts).
  *   TEST_DATABASE_URL=postgresql://... npm run test:integration
  */
+/** A demo visit is written sealed, as on the real server. */
+const seal = PortfolioSeal.fromKey(Buffer.alloc(32, 3).toString('base64'));
+
 const url = process.env.TEST_DATABASE_URL;
 
 if (!url) {
@@ -69,7 +73,7 @@ if (!url) {
 
     it('erase the account and everything it owns, in every table', async () => {
       const guest = await accounts.create(inAnHour, NEW_USER_DEFAULTS);
-      await new PrismaDemoPortfolio(prisma).write(guest.id);
+      await new PrismaDemoPortfolio(prisma, seal).write(guest.id);
       expect(await prisma.transaction.count({ where: { userId: guest.id } })).toBeGreaterThan(10);
 
       expect(await accounts.erase(guest.id)).toBe(true);
@@ -84,8 +88,8 @@ if (!url) {
       const guest = await accounts.create(inAnHour, NEW_USER_DEFAULTS);
       created.push(guest.id);
       const seeder = new DemoGuestSeeder({
-        portfolio: new PrismaDemoPortfolio(prisma),
-        history: { snapshots: new PrismaSnapshotRepository(prisma), prices: { pricesFor: async () => new Map() }, eurValue: REFERENCE_EUR_RATES, priceTimeoutMs: 100 },
+        portfolio: new PrismaDemoPortfolio(prisma, seal),
+        history: { snapshots: new PrismaSnapshotRepository(prisma, seal), prices: { pricesFor: async () => new Map() }, eurValue: REFERENCE_EUR_RATES, priceTimeoutMs: 100 },
         profile: null,
         today: () => '2026-11-23',
       });
@@ -95,11 +99,11 @@ if (!url) {
       const took = Date.now() - started;
       console.info(`demo portfolio + history seeded in ${took} ms`);
 
-      const stored = await new PrismaSnapshotRepository(prisma).list(guest.id);
+      const stored = await new PrismaSnapshotRepository(prisma, seal).list(guest.id);
       expect(stored.length).toBeGreaterThan(300);
       expect(stored[0].day).toBe('2020-01-05');
       expect(stored[stored.length - 1].day).toBe('2026-11-22');
-      expect(await new PrismaPortfolioRepository(prisma).usersWithTransactions()).not.toContain(guest.id);
+      expect(await new PrismaPortfolioRepository(prisma, seal).usersWithTransactions()).not.toContain(guest.id);
 
       expect(await accounts.erase(guest.id)).toBe(true);
       expect(await prisma.portfolioSnapshot.count({ where: { userId: guest.id } })).toBe(0);
@@ -144,7 +148,7 @@ if (!url) {
       });
       const guests = new GuestService({
         accounts,
-        seeder: new DemoGuestSeeder({ portfolio: new PrismaDemoPortfolio(prisma), profile, today: () => '2026-11-23' }),
+        seeder: new DemoGuestSeeder({ portfolio: new PrismaDemoPortfolio(prisma, seal), profile, today: () => '2026-11-23' }),
         issueToken: generateToken,
         now: () => NOW,
       });

@@ -35,6 +35,11 @@ const REACHED_TEXT: Record<MilestoneDto['id'], MessageKey> = {
   3: 'secondSalary.reached.3',
 };
 
+/** "About" this much more capital: to the nearest hundred, upwards, so the target is never promised a little early. */
+const ABOUT_MINOR = 10_000;
+/** What is missing each month is said in whole units. */
+const UNIT_MINOR = 100;
+
 const GAP_TEXT: Record<SecondSalaryGap, MessageKey> = {
   NO_CURRENT_PHASE: 'secondSalary.gap.NO_CURRENT_PHASE',
   NO_COSTS: 'secondSalary.gap.NO_COSTS',
@@ -71,7 +76,12 @@ export function describeSecondSalary(result: SecondSalaryResponse, locale: strin
       fill: target.progress,
       summary: t('secondSalary.summary', { income, target: money(target.monthlyMinor) }),
       reached: target.reached,
-      note: target.reached ? t('secondSalary.reached') : t('secondSalary.needs', { amount: money(target.capitalNeededMinor) }),
+      note: target.reached
+        ? t('secondSalary.reached')
+        : t('secondSalary.toGo', {
+            monthly: money(Math.ceil(Math.max(0, target.monthlyMinor - result.secondSalaryMinor) / UNIT_MINOR) * UNIT_MINOR),
+            capital: money(Math.ceil(Math.max(0, target.capitalNeededMinor - result.capitalMinor) / ABOUT_MINOR) * ABOUT_MINOR),
+          }),
     },
   };
 }

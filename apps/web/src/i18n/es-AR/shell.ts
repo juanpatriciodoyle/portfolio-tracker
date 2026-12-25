@@ -109,6 +109,7 @@ export const shell: Translated<typeof english> = {
   'error.demoUnavailable': 'No se pudo preparar la demo en este momento. Probá de nuevo en un rato o ingresá con Google.',
   'error.demoBusy': 'La demo está llena en este momento. Probá de nuevo en unos minutos.',
   'error.notAGuest': 'Solo se puede terminar así una sesión de demo. Tus datos no se tocaron.',
+  'error.sessionRevoked': 'Ya no tenés acceso a esta app. Pedile acceso a quien la administra.',
   'error.guestEnded': 'Tu sesión de demo terminó. Empezá una nueva para seguir explorando.',
   'error.captchaFailed': 'No se completó la verificación de seguridad. Probá de nuevo.',
   'error.captchaUnavailable': 'No se pudo confirmar la verificación de seguridad en este momento. Probá de nuevo en un momento.',

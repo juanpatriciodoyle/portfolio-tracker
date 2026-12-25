@@ -34,6 +34,7 @@ import type { PhasePayload } from './phaseForm';
 import { isProfileEmpty } from './profileDraft';
 import PhaseTimeline from './PhaseTimeline';
 import ProfileForm from './ProfileForm';
+import ProfileSummary from './ProfileSummary';
 import ProfileTabs from './ProfileTabs';
 import { panelId, profileTabsFor, readProfileTab, storeProfileTab, tabId, type ProfileTabId } from '../../lib/profileTab';
 import { useUsageAnalytics } from '../../hooks/useUsageAnalytics';
@@ -313,6 +314,7 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
 
           {showTabs ? (
             <>
+              <ProfileSummary entry={entries.find((entry) => entry.status === 'current')} secondSalary={secondSalary} />
               <ProfileTabs active={tab} onChange={openTab} isAdmin={isAdmin} />
 
               {tab === 'living' && (

@@ -22,6 +22,8 @@ export interface AuthServiceDeps {
   readonly admins: AdminDirectory;
   /** False closes sign-up: only people who already have an account (and the administrator) can sign in. */
   readonly allowRegistration: boolean;
+  /** Hashes of the only emails that may sign in, besides the administrator's. Absent: no list. */
+  readonly allowlist?: ReadonlySet<string>;
   readonly now: () => Date;
 }
 
@@ -60,9 +62,10 @@ export class AuthService {
   private readonly issueToken: SessionTokenIssuer;
   private readonly admins: AdminDirectory;
   private readonly allowRegistration: boolean;
+  private readonly allowlist?: ReadonlySet<string>;
   private readonly now: () => Date;
 
-  constructor({ users, googleIdentities, passkeys, hashIdentity, issueToken, admins, allowRegistration, now }: AuthServiceDeps) {
+  constructor({ users, googleIdentities, passkeys, hashIdentity, issueToken, admins, allowRegistration, allowlist, now }: AuthServiceDeps) {
     this.users = users;
     this.googleIdentities = googleIdentities;
     this.passkeys = passkeys;
@@ -70,6 +73,7 @@ export class AuthService {
     this.issueToken = issueToken;
     this.admins = admins;
     this.allowRegistration = allowRegistration;
+    this.allowlist = allowlist;
     this.now = now;
   }
 
@@ -90,6 +94,7 @@ export class AuthService {
   async signInWithPasskey(challengeId: string, credential: PasskeyCredential): Promise<SignIn> {
     const account = await this.passkeys.verifySignIn(challengeId, credential);
     await this.refuseAdministrator(account.id);
+    this.requireOnAllowlist(await this.users.identityHashOf(account.id));
     return this.signedIn(account, { name: PASSKEY_USER_NAME });
   }
 
@@ -104,8 +109,17 @@ export class AuthService {
     await this.passkeys.register(userId, credential);
   }
 
+  /**
+   * Whether an open session of a real account is still good. A session lasts weeks; being taken off the list ends it at
+   * the next request. With no list there is nothing to ask, and nothing is read.
+   */
+  async mayKeepSession(userId: string): Promise<boolean> {
+    return this.allowlist === undefined || this.isOnAllowlist(await this.users.identityHashOf(userId));
+  }
+
   private async accountFor(email: string): Promise<AuthUser> {
     const userHash = this.hashIdentity(email);
+    this.requireOnAllowlist(userHash);
     const existing = await this.users.findByIdentityHash(userHash);
     if (existing) return existing;
     this.requireOpenRegistration(userHash);
@@ -124,6 +138,16 @@ export class AuthService {
     if (account.isGuest) throw new SignInRejectedError('PASSKEY_NOT_FOR_GUEST');
     await this.refuseAdministrator(userId);
     if (account.hasPasskey) throw new SignInRejectedError('PASSKEY_ALREADY_ADDED');
+  }
+
+  private isOnAllowlist(userHash: string | null): boolean {
+    if (this.allowlist === undefined) return true;
+    return userHash !== null && (this.allowlist.has(userHash) || this.admins.isAdmin(userHash));
+  }
+
+  /** Checked on every sign-in, so taking someone off the list also shuts out the account they already have. */
+  private requireOnAllowlist(userHash: string | null): void {
+    if (!this.isOnAllowlist(userHash)) throw new SignInRejectedError('REGISTRATION_CLOSED');
   }
 
   /** With sign-up closed a new account is refused, except the administrator's own: without it nobody could ever get in. */

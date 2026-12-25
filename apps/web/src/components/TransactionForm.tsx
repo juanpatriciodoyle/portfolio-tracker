@@ -80,8 +80,17 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
   /** Paying with cash is offered while there is cash to pay with; a purchase already paid that way can always be switched back. */
   const offersCash = type === 'BOUGHT' && (cashAvailable > 0.005 || paidWithCash);
 
+  const clearSearch = () => {
+    setSearchResults([]);
+    setShowDropdown(false);
+    setHighlightedIndex(-1);
+  };
+  /** A list found for earlier text is not shown once there is too little typed to search, or an instrument is chosen. */
+  const listOpen = showDropdown && !isCompleted && symbol.trim().length >= 3;
+
   const chooseTransactionType = (next: typeof type) => {
     setType(next);
+    clearSearch();
     // A sale starts from what is owned; a purchase from a search. Nothing carries over between them.
     setSymbol('');
     setName('');
@@ -103,12 +112,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
 
   // Trigger market autocomplete search when user types 3+ characters
   useEffect(() => {
-    if (isCompleted || symbol.trim().length < 3) {
-      setSearchResults([]);
-      setShowDropdown(false);
-      setHighlightedIndex(-1);
-      return;
-    }
+    if (isCompleted || symbol.trim().length < 3) return;
 
     const timer = setTimeout(async () => {
       setIsSearching(true);
@@ -117,7 +121,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
         if (res.ok) {
           const data = await res.json();
           setSearchResults(data);
-          setShowDropdown(data.length > 0 && !isCompleted);
+          setShowDropdown(data.length > 0);
           setHighlightedIndex(data.length > 0 ? 0 : -1);
         }
       } catch (err) {
@@ -143,7 +147,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!showDropdown || searchResults.length === 0) return;
+    if (!listOpen || searchResults.length === 0) return;
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -235,6 +239,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
             message: t('tx.recorded'),
           });
           setSymbol('');
+          clearSearch();
           setName('');
           setQuantity(isSale ? '' : '1');
           setSellingHolding(null);
@@ -309,9 +314,8 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
         {/* Transaction Type Selector */}
         {!isEditing && (
         <div
+          className="tx-types"
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
             borderRadius: '8px',
             backgroundColor: 'var(--bg-canvas)',
             border: '1px solid var(--border-card-color)',
@@ -429,6 +433,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
                 onChange={(e) => {
                   setSymbol(e.target.value);
                   setIsCompleted(false);
+                  if (e.target.value.trim().length < 3) clearSearch();
                 }}
                 onKeyDown={handleKeyDown}
                 required
@@ -436,7 +441,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
               />
 
               {/* Autocomplete Dropdown List */}
-              {showDropdown && (
+              {listOpen && (
                 <div
                   style={{
                     position: 'absolute',

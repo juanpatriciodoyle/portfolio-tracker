@@ -33,6 +33,8 @@ export const holdings = {
   'holdings.emptyBefore': 'No holdings in portfolio yet. Click ',
   'holdings.emptyAfter': ' above to record your first purchase.',
   'holdings.showOpenOnly': 'Show only what you still hold',
+  'holdings.showEvery': 'See all {count}',
+  'holdings.showFewer': 'Show fewer',
   'holdings.showAll': 'Show what you hold and what you sold',
   'holdings.actions': 'Holdings table actions',
   'holdings.cards': 'Your holdings',

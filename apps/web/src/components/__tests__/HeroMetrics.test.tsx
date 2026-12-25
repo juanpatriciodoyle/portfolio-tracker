@@ -73,12 +73,14 @@ describe('HeroMetrics: one answer to "how am I doing?"', () => {
     expect(figuresBlock().queryByText('Already sold')).not.toBeInTheDocument();
   });
 
-  it('writes the story of the profit under the profit, in the fourth row of its figure', () => {
+  it('writes the story of the profit across the page, under both figures, not inside a column', () => {
     render(<HeroMetrics {...props} story="Apple and Vanguard made €94,000. Nvidia is down €44,000." />);
-    const profit = document.querySelector('.hero__figure--profit')!;
-    const story = within(profit as HTMLElement).getByText('Apple and Vanguard made €94,000. Nvidia is down €44,000.');
+    const story = screen.getByText('Apple and Vanguard made €94,000. Nvidia is down €44,000.');
     expect(story).toHaveClass('hero__story');
-    expect(profit.children).toHaveLength(4);
+    const figures = document.querySelector('.hero__figures')!;
+    expect(figures).not.toContainElement(story);
+    expect(figures.compareDocumentPosition(story) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('.hero__figure--profit')!.children).toHaveLength(4);
   });
 
   it('keeps four rows when there is no story, so the baselines of both figures still line up', () => {

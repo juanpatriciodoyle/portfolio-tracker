@@ -81,7 +81,6 @@ export const costs = {
   'pdf.couldNotRead': 'We could not read that PDF.',
   'pdf.preview': 'Preview of your PDF',
   'pdf.noPreview': 'Your browser cannot show this PDF here, but the details can still be read.',
-  'pdf.preparing': 'Preparing the preview…',
   'pdf.noText': 'This PDF has no readable text (probably a scan). Fill the details in yourself.',
   'pdf.whichHome': 'Which home is this bill for?',
   'pdf.currencyDiffers': 'The bill says {billCurrency}, but {phase} uses {phaseCurrency}. Nothing is converted: check the amount, or pick the home that matches.',

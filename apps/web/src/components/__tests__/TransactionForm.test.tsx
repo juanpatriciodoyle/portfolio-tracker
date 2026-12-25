@@ -168,3 +168,22 @@ describe('TransactionForm: the Sold tab only sells what is owned', () => {
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled();
   });
 });
+
+describe('TransactionForm search list after the text changes', () => {
+  it('puts the list away when the text is too short, and does not bring the old one back', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [{ symbol: 'SAN.MC', name: 'Banco Santander, S.A.', assetClass: 'Stock', sector: 'Financials' }],
+    });
+    render(<TransactionForm />);
+    const symbolInput = screen.getByPlaceholderText(/SAN.MC, AAPL, NVDA/i);
+    fireEvent.change(symbolInput, { target: { value: 'SAN' } });
+    await screen.findByText('SAN.MC');
+
+    fireEvent.change(symbolInput, { target: { value: 'SA' } });
+    expect(screen.queryByText('SAN.MC')).not.toBeInTheDocument();
+
+    fireEvent.change(symbolInput, { target: { value: 'XYZ' } });
+    expect(screen.queryByText('SAN.MC')).not.toBeInTheDocument();
+  });
+});

@@ -6,14 +6,21 @@ import { formatMinor, formatUpTo } from './money';
 /** Under this portfolio value (in minor units: 1,000 in the portfolio's currency) "could pay about €1.51 a month" is true but noise. */
 export const MIN_PORTFOLIO_FOR_PAYOUT_MINOR = 100_000;
 
-export interface GoalLine {
+export interface GoalCard {
   key: 'keep' | 'pays';
   label: string;
-  text: string;
+  /** The amount that leads the card, already written for its currency and language. */
+  figure: string;
+  /** What the amount is: "a month", "short each month". */
+  unit: string;
+  /** How full the card's bar is, from 0 to 1; null when there is nothing to fill it against. */
+  progress: number | null;
+  /** What the bar measures, or why there is none. */
+  caption: string | null;
 }
 
-/** What the strip says: its lines, or one quiet prompt when there is no home and income to speak from. */
-export type GoalsStripView = { kind: 'prompt' } | { kind: 'goals'; lines: GoalLine[] };
+/** What the strip says: its cards, or one quiet prompt when there is no home and income to speak from. */
+export type GoalsStripView = { kind: 'prompt' } | { kind: 'goals'; cards: GoalCard[] };
 
 export interface GoalsStripInput {
   /** The home lived in today (null when there is none). */
@@ -21,20 +28,38 @@ export interface GoalsStripInput {
   secondSalary: SecondSalaryResponse | null;
 }
 
-/** How much of the monthly cost of living the portfolio could pay, as a whole percent rounded down; null when it is unknown or under 1%. */
-function livingCostsCovered(secondSalary: SecondSalaryResponse): number | null {
-  const livingCosts = secondSalary.milestones.find(({ kind }) => kind === 'LIVING_COST');
-  if (!livingCosts) return null;
-  const percent = Math.floor(livingCosts.progress * 100);
-  return percent >= 1 ? percent : null;
+function keepCard({ savingsCapacityMinor: kept, monthlyIncomeMinor: income, currency }: TimelineEntryDto, t: Translate, locale: string): GoalCard {
+  const short = kept < 0;
+  const share = short ? null : Math.min(1, kept / income);
+  return {
+    key: 'keep',
+    label: t('goals.label.keep'),
+    figure: formatMinor(Math.abs(kept), currency, locale),
+    unit: t(short ? 'goals.unit.short' : 'goals.unit.month'),
+    progress: share,
+    caption: share === null ? t('goals.shortfall.note') : t('goals.keep.share', { percent: Math.round(share * 100) }),
+  };
 }
 
-/** What the portfolio could pay, in one or two short sentences: the yield said aloud, then what share of the living costs that is. */
-function paysText(secondSalary: SecondSalaryResponse, t: Translate, locale: string): string {
-  const pays = t('goals.pays', { yield: formatUpTo(secondSalary.annualYield * 100, 1, locale), amount: formatMinor(secondSalary.secondSalaryMinor, secondSalary.currency, locale) });
-  if (secondSalary.gap) return `${pays} ${describeSecondSalary(secondSalary, locale, t).covers}`;
-  const covered = livingCostsCovered(secondSalary);
-  return covered === null ? pays : `${pays} ${t('goals.pays.covers', { percent: covered })}`;
+/** What the bar of the second card is measured against: the person's own target first, else their living costs. */
+function against(secondSalary: SecondSalaryResponse, t: Translate, locale: string): Pick<GoalCard, 'progress' | 'caption'> {
+  const { target, currency, gap, milestones } = secondSalary;
+  if (target) return { progress: target.progress, caption: t('goals.pays.target', { amount: formatMinor(target.monthlyMinor, currency, locale) }) };
+  if (gap) return { progress: null, caption: describeSecondSalary(secondSalary, locale, t).covers };
+  const livingCosts = milestones.find(({ kind }) => kind === 'LIVING_COST');
+  // Rounded down, and left unsaid under 1%: "0% of your living costs" says nothing.
+  const percent = livingCosts ? Math.floor(livingCosts.progress * 100) : 0;
+  return percent >= 1 ? { progress: Math.min(1, percent / 100), caption: t('goals.pays.covers', { percent }) } : { progress: null, caption: null };
+}
+
+function paysCard(secondSalary: SecondSalaryResponse, t: Translate, locale: string): GoalCard {
+  return {
+    key: 'pays',
+    label: t('goals.label.pays'),
+    figure: formatMinor(secondSalary.secondSalaryMinor, secondSalary.currency, locale),
+    unit: t('goals.pays.unit', { yield: formatUpTo(secondSalary.annualYield * 100, 1, locale) }),
+    ...against(secondSalary, t, locale),
+  };
 }
 
 /**
@@ -44,18 +69,11 @@ function paysText(secondSalary: SecondSalaryResponse, t: Translate, locale: stri
  */
 export function goalsStrip({ phase, secondSalary }: GoalsStripInput, t: Translate, locale: string): GoalsStripView {
   if (!phase || phase.monthlyIncomeMinor <= 0) return { kind: 'prompt' };
-  const lines: GoalLine[] = [];
-
-  const kept = phase.savingsCapacityMinor;
-  lines.push({
-    key: 'keep',
-    label: t('goals.label.keep'),
-    text: kept > 0 ? t('goals.keep', { amount: formatMinor(kept, phase.currency, locale) }) : t('goals.shortfall', { amount: formatMinor(-kept, phase.currency, locale) }),
-  });
+  const cards = [keepCard(phase, t, locale)];
 
   if (secondSalary && secondSalary.secondSalaryMinor > 0 && secondSalary.capitalMinor >= MIN_PORTFOLIO_FOR_PAYOUT_MINOR) {
-    lines.push({ key: 'pays', label: t('goals.label.pays'), text: paysText(secondSalary, t, locale) });
+    cards.push(paysCard(secondSalary, t, locale));
   }
 
-  return { kind: 'goals', lines };
+  return { kind: 'goals', cards };
 }

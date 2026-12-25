@@ -145,7 +145,7 @@ export default function ProfileForm({ profile, onSave, announce }: ProfileFormPr
 
   if (!editing) {
     return (
-      <section className="profile-card" aria-label={t('demographics.title')}>
+      <section className="profile-card profile-settings" aria-label={t('demographics.title')}>
         <Summary profile={profile} onEdit={startEditing} />
       </section>
     );

@@ -4,5 +4,7 @@ const base = require('./jest.config');
 module.exports = {
     ...base,
     testMatch: ['**/*.integration.test.ts'],
-    testPathIgnorePatterns: ['/node_modules/']
+    testPathIgnorePatterns: ['/node_modules/'],
+    // They share one database, and the usage figures count every account in it: one file at a time.
+    maxWorkers: 1
 };

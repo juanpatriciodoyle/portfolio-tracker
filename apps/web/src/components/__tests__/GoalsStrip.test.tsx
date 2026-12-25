@@ -8,6 +8,7 @@ import GoalsStrip from '../GoalsStrip';
 vi.mock('../../lib/prefersReducedMotion', () => ({ prefersReducedMotion: () => true }));
 
 const phase = { currency: 'EUR', monthlyIncomeMinor: 320000, savingsCapacityMinor: 221500 } as TimelineEntryDto;
+const fills = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('.goal-card__fill')].map((fill) => fill.style.transform);
 const secondSalary = {
   currency: 'EUR',
   capitalMinor: 46_000_000,
@@ -22,12 +23,15 @@ const secondSalary = {
 const goals = (overrides: Partial<HomeGoals> = {}): HomeGoals => ({ ready: true, phase, secondSalary, ...overrides });
 
 describe('GoalsStrip', () => {
-  it('says what you keep and what the portfolio could pay, briefly, and nothing about goals', () => {
-    render(<GoalsStrip goals={goals()} onOpenProfile={() => undefined} />);
+  it('shows what you keep and what the portfolio could pay, each a figure with its bar, and nothing about goals', () => {
+    const { container } = render(<GoalsStrip goals={goals()} onOpenProfile={() => undefined} />);
     const section = screen.getByRole('region', { name: 'Your month' });
-    expect(section).toHaveTextContent('You keep about €2,215 a month after fixed costs.');
-    expect(section).toHaveTextContent("At 6% a year, your portfolio could pay about €2,300 a month. That's 100% of your monthly living costs.");
+    expect(section).toHaveTextContent('€2,215 a month');
+    expect(section).toHaveTextContent('69% of your income, after fixed costs');
+    expect(section).toHaveTextContent('€2,300 a month at 6% a year');
+    expect(section).toHaveTextContent('100% of your monthly living costs');
     expect(section).not.toHaveTextContent(/goal/i);
+    expect(fills(container)).toEqual([`translateX(${(221500 / 320000) * 100 - 100}%)`, 'translateX(0%)']);
   });
 
   it('draws nothing until it is ready', () => {

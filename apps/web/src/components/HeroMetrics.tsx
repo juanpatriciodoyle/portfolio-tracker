@@ -182,9 +182,12 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
                 </p>
               )}
             </div>
-            {story ? <p className="hero__story">{story}</p> : <span />}
+            <span />
           </div>
         </div>
+
+        {/* Across the page, not inside the profit's column: a line or two instead of five */}
+        {story && <p className="hero__story hero__enter" style={staggerStyle(2)}>{story}</p>}
 
         {!summary.pricesAvailable && (
           <div className="hero__context hero__enter" style={staggerStyle(2)}>

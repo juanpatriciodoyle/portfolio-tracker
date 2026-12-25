@@ -83,7 +83,6 @@ export const costs: Translated<typeof english> = {
   'pdf.couldNotRead': 'No pudimos leer ese PDF.',
   'pdf.preview': 'Vista previa de tu PDF',
   'pdf.noPreview': 'Tu navegador no puede mostrar este PDF acá, pero igual se pueden leer los datos.',
-  'pdf.preparing': 'Preparando la vista previa…',
   'pdf.noText': 'Este PDF no tiene texto legible (probablemente sea un escaneo). Completá los datos vos.',
   'pdf.whichHome': '¿Para qué hogar es esta factura?',
   'pdf.currencyDiffers': 'La factura dice {billCurrency}, pero {phase} usa {phaseCurrency}. No se convierte nada: revisá el monto o elegí el hogar que coincida.',

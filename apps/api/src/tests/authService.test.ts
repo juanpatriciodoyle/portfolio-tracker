@@ -325,3 +325,45 @@ describe('AuthService: closed registration', () => {
     expect(users.lastLoginOf('user-1')).toBeNull();
   });
 });
+
+describe('AuthService: allowlist', () => {
+  const someoneElse = new Set(['hash:friend@example.com']);
+
+  it('lets a listed person create their account', async () => {
+    const { service, users } = build({ allowlist: new Set(['hash:verified@example.com']) });
+    await service.signInWithGoogle('access-token');
+    expect(users.size).toBe(1);
+  });
+
+  it('refuses anyone else and creates nothing', async () => {
+    const { service, users } = build({ allowlist: someoneElse });
+    await expect(service.signInWithGoogle('access-token')).rejects.toMatchObject({ code: 'REGISTRATION_CLOSED' });
+    expect(users.size).toBe(0);
+  });
+
+  it('shuts out an existing account that is no longer listed, with Google and with its passkey', async () => {
+    const { service, users } = build({ allowlist: someoneElse });
+    await users.create('hash:verified@example.com', NEW_USER_DEFAULTS);
+    await expect(service.signInWithGoogle('access-token')).rejects.toMatchObject({ code: 'REGISTRATION_CLOSED' });
+    await expect(service.signInWithPasskey('challenge-1', {} as never)).rejects.toMatchObject({ code: 'REGISTRATION_CLOSED' });
+  });
+
+  it('always lets the administrator in', async () => {
+    const { service } = build({ allowlist: someoneElse, admins: new AdminIdentities(['verified@example.com'], hash) });
+    expect((await service.signInWithGoogle('access-token')).user.isAdmin).toBe(true);
+  });
+
+  it('ends the open session of someone taken off the list, and of an account that is gone', async () => {
+    const { service, users } = build({ allowlist: someoneElse });
+    const stranger = await users.create('hash:stranger@example.com', NEW_USER_DEFAULTS);
+    const friend = await users.create('hash:friend@example.com', NEW_USER_DEFAULTS);
+
+    await expect(service.mayKeepSession(friend.id)).resolves.toBe(true);
+    await expect(service.mayKeepSession(stranger.id)).resolves.toBe(false);
+    await expect(service.mayKeepSession('nobody')).resolves.toBe(false);
+  });
+
+  it('keeps every session when there is no list', async () => {
+    await expect(build().service.mayKeepSession('nobody')).resolves.toBe(true);
+  });
+});

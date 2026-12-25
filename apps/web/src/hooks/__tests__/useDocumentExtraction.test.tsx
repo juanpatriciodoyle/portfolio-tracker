@@ -81,6 +81,20 @@ describe('useDocumentExtraction', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('says it is reading the next file at once, never showing the answer of the one before', async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, extraction)).mockImplementation(() => new Promise(() => undefined));
+    const first = pdf();
+    const second = pdf(200);
+
+    const { result, rerender } = renderHook(({ file }) => useDocumentExtraction(file, undefined), { initialProps: { file: first } });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    rerender({ file: second });
+
+    expect(result.current.status).toBe('reading');
+    expect(result.current.result).toBeNull();
+  });
+
   it('abandons the request when the hook goes away', async () => {
     const file = pdf();
     let signal: AbortSignal | undefined;

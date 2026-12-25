@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { extractionResponse, type ExtractionResponse } from '../contracts';
 import { apiUpload } from '../lib/apiClient';
 import { attempt, type ApiFailure } from '../lib/apiErrors';
@@ -19,28 +19,35 @@ const READING: ExtractionState = { status: 'reading', result: null, failure: nul
  * obviously wrong file never leaves the browser; the request is dropped if the review is closed meanwhile.
  */
 export function useDocumentExtraction(file: File, phaseId: string | undefined) {
-  const [state, setState] = useState<ExtractionState>(READING);
   const [attemptNumber, setAttemptNumber] = useState(0);
+  /** What is being asked for: a new one for another file, another home or another try. */
+  const request = useMemo(() => ({ file, phaseId, attemptNumber }), [file, phaseId, attemptNumber]);
+  const [answer, setAnswer] = useState<{ request: typeof request; state: ExtractionState } | null>(null);
+  const refused = checkDocument(file);
 
   useEffect(() => {
-    const refused = checkDocument(file);
-    if (refused) {
-      setState({ status: 'failed', result: null, failure: { kind: 'document', code: refused, message: refused } });
-      return;
-    }
+    if (checkDocument(request.file)) return;
 
     const controller = new AbortController();
-    setState(READING);
-    const query = phaseId ? `?phaseId=${encodeURIComponent(phaseId)}` : '';
+    const query = request.phaseId ? `?phaseId=${encodeURIComponent(request.phaseId)}` : '';
     void (async () => {
       const outcome = await attempt(() =>
-        apiUpload(`/api/documents/extract${query}`, file, 'application/pdf', extractionResponse, { signal: controller.signal })
+        apiUpload(`/api/documents/extract${query}`, request.file, 'application/pdf', extractionResponse, { signal: controller.signal })
       );
       if (controller.signal.aborted) return;
-      setState(outcome.ok ? { status: 'ready', result: outcome.value, failure: null } : { status: 'failed', result: null, failure: outcome.failure });
+      setAnswer({
+        request,
+        state: outcome.ok ? { status: 'ready', result: outcome.value, failure: null } : { status: 'failed', result: null, failure: outcome.failure },
+      });
     })();
     return () => controller.abort();
-  }, [file, phaseId, attemptNumber]);
+  }, [request]);
+
+  const state: ExtractionState = refused
+    ? { status: 'failed', result: null, failure: { kind: 'document', code: refused, message: refused } }
+    : answer?.request === request
+      ? answer.state
+      : READING;
 
   const retry = useCallback(() => setAttemptNumber((count) => count + 1), []);
   return { ...state, retry };

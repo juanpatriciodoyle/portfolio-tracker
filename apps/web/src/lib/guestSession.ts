@@ -1,3 +1,5 @@
+import { clearAllDrafts } from './stepDraft';
+
 /** The demo guest's display address. Display only: keep in step with GUEST_DISPLAY_EMAIL in the API. */
 const GUEST_EMAIL = 'demo@portfolio.local';
 
@@ -26,16 +28,21 @@ export async function endGuestSession(user: GuestCandidate | null, token: string
   }
 }
 
+/** The refusals that mean this session is over: a demo guest's hour, or an account taken off the guest list. */
+const ENDED_CODES: readonly unknown[] = ['GUEST_SESSION_ENDED', 'SESSION_REVOKED'];
+
 /**
- * The server says this guest's hour is over (their account is gone). The session is dropped and the page starts again at
- * the sign-in screen, which tells them. Anything else a server says is left to the caller.
+ * The server says the session is over. It is dropped, with any half-filled form, and the page starts again at the
+ * sign-in screen; a guest is told why there. Anything else a server says is left to the caller.
  */
-export function leaveEndedGuestSession(status: number, body: unknown): boolean {
-  if (status !== 401 || (body as { code?: unknown } | null)?.code !== 'GUEST_SESSION_ENDED') return false;
+export function leaveEndedSession(status: number, body: unknown): boolean {
+  const code = (body as { code?: unknown } | null)?.code;
+  if (status !== 401 || !ENDED_CODES.includes(code)) return false;
   try {
     localStorage.removeItem('auth_token');
     localStorage.removeItem('auth_user');
-    sessionStorage.setItem(GUEST_ENDED_KEY, '1');
+    clearAllDrafts(sessionStorage);
+    if (code === 'GUEST_SESSION_ENDED') sessionStorage.setItem(GUEST_ENDED_KEY, '1');
   } catch {
     // Storage can be unavailable: the reload still shows the sign-in screen, because the next request is refused too.
   }

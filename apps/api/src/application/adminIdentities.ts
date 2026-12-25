@@ -1,7 +1,7 @@
 import type { AdminDirectory, IdentityHasher } from './ports';
 
-/** The administrator emails from the setting `ADMIN_EMAILS`: a comma separated list, spaces and blanks ignored. */
-export function parseAdminEmails(setting: string | undefined): string[] {
+/** The emails of a setting such as `ADMIN_EMAILS` or `ALLOWED_EMAILS`: a comma separated list, spaces and blanks ignored. */
+export function parseEmailList(setting: string | undefined): string[] {
   return (setting ?? '')
     .split(',')
     .map((email) => email.trim())
@@ -19,4 +19,9 @@ export class AdminIdentities implements AdminDirectory {
   isAdmin(userHash: string): boolean {
     return this.hashes.has(userHash);
   }
+}
+
+/** The guest list, by email hash. Undefined when there is no list: then nobody is turned away by it. */
+export function allowlistOf(emails: readonly string[], hashIdentity: IdentityHasher): ReadonlySet<string> | undefined {
+  return emails.length > 0 ? new Set(emails.map(hashIdentity)) : undefined;
 }

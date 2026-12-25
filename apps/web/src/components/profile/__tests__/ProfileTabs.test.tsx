@@ -9,20 +9,20 @@ describe('ProfileTabs', () => {
   it('shows both tabs, marking the open one', () => {
     render(<ProfileTabs active="living" onChange={vi.fn()} />);
     expect(screen.getByRole('tablist', { name: 'Profile sections' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Living Costs & Career' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Milestones & Positioning' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: 'Money in and out' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Goals' })).toHaveAttribute('aria-selected', 'false');
   });
 
   it('keeps only the open tab in the Tab order', () => {
     render(<ProfileTabs active="living" onChange={vi.fn()} />);
-    expect(screen.getByRole('tab', { name: 'Living Costs & Career' })).toHaveAttribute('tabindex', '0');
-    expect(screen.getByRole('tab', { name: 'Milestones & Positioning' })).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('tab', { name: 'Money in and out' })).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('tab', { name: 'Goals' })).toHaveAttribute('tabindex', '-1');
   });
 
   it('opens a tab on click', () => {
     const onChange = vi.fn();
     render(<ProfileTabs active="living" onChange={onChange} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Milestones & Positioning' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Goals' }));
     expect(onChange).toHaveBeenCalledWith('milestones');
   });
 
@@ -95,7 +95,7 @@ describe('the admin tab', () => {
     expect(divider).not.toBeNull();
     expect(divider).toHaveAttribute('aria-hidden', 'true');
     expect(divider?.nextElementSibling).toBe(analytics);
-    expect(screen.getByRole('tab', { name: 'Milestones & Positioning' })).not.toHaveClass('profile-tabs__tab--admin');
+    expect(screen.getByRole('tab', { name: 'Goals' })).not.toHaveClass('profile-tabs__tab--admin');
   });
 
   it('shows no divider and no badge to anyone else', () => {

@@ -2,8 +2,9 @@ import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import type { SnapshotRepository } from '../application/ports';
 import type { PortfolioSnapshot } from '../domain/portfolioSnapshots';
+import { PortfolioSeal } from './portfolioSeal';
 
-/** The numbers of one reading, kept together in one column so they can be sealed as one payload later. */
+/** The numbers of one reading, kept together in one column and sealed as one payload. */
 const storedValues = z.object({
   totalValue: z.number(),
   holdingsValue: z.number(),
@@ -15,19 +16,21 @@ const storedValues = z.object({
 const toDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
 
 export class PrismaSnapshotRepository implements SnapshotRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: PrismaClient, private readonly seal: PortfolioSeal) {}
 
   async list(userId: string): Promise<PortfolioSnapshot[]> {
     const rows = await this.prisma.portfolioSnapshot.findMany({ where: { userId }, orderBy: { day: 'asc' } });
     return rows.flatMap((row) => {
       // A reading that cannot be read back is left out: a gap is honest, a guess is not.
-      const values = storedValues.safeParse(row.values);
-      return values.success ? [{ day: row.day.toISOString().slice(0, 10), currency: row.currency, ...values.data }] : [];
+      const day = row.day.toISOString().slice(0, 10);
+      const values = this.seal.openReading(storedValues, row.values, day, userId);
+      return values ? [{ day, currency: row.currency, ...values }] : [];
     });
   }
 
   async save(userId: string, snapshot: PortfolioSnapshot): Promise<void> {
-    const { day, currency, ...values } = snapshot;
+    const { day, currency, ...plain } = snapshot;
+    const values = this.seal.sealReading(plain, day, userId);
     await this.prisma.portfolioSnapshot.upsert({
       where: { userId_day: { userId, day: toDate(day) } },
       create: { userId, day: toDate(day), currency, values },
@@ -42,7 +45,7 @@ export class PrismaSnapshotRepository implements SnapshotRepository {
   async saveMany(userId: string, snapshots: readonly PortfolioSnapshot[]): Promise<void> {
     if (snapshots.length === 0) return;
     await this.prisma.portfolioSnapshot.createMany({
-      data: snapshots.map(({ day, currency, ...values }) => ({ userId, day: toDate(day), currency, values })),
+      data: snapshots.map(({ day, currency, ...values }) => ({ userId, day: toDate(day), currency, values: this.seal.sealReading(values, day, userId) })),
       skipDuplicates: true,
     });
   }

@@ -232,7 +232,8 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
             ))}
           </ul>
         ) : (
-        <div style={{ overflowX: 'auto' }}>
+        // Positioned, so the screen-reader-only heading inside scrolls with the table instead of widening the page
+        <div style={{ overflowX: 'auto', position: 'relative' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border-card-color)', color: 'var(--text-secondary)', fontSize: 'var(--text-xs)' }}>

@@ -11,7 +11,7 @@ import { db } from './lib/db';
 import { syncCountryInflationHistory } from './lib/inflationService';
 import { generateToken } from './lib/auth';
 import { tickerSearch } from './lib/financialFetcher';
-import { AdminIdentities } from './application/adminIdentities';
+import { AdminIdentities, allowlistOf } from './application/adminIdentities';
 import { AuthService } from './application/authService';
 import { DemoGuestSeeder } from './application/guestSeeder';
 import { GuestService } from './application/guestService';
@@ -25,7 +25,9 @@ import { PrismaUserRepository } from './infrastructure/prismaUserRepository';
 import { createPasskeyAuthenticator } from './infrastructure/simpleWebAuthnPasskeys';
 import { REFERENCE_EUR_RATES } from './infrastructure/fx/referenceFxRates';
 import { marketPrices } from './infrastructure/market/marketPrices';
+import { PortfolioSeal } from './infrastructure/portfolioSeal';
 import { PrismaDemoPortfolio } from './infrastructure/prismaDemoPortfolio';
+import { sealExistingReadings } from './infrastructure/sealExistingReadings';
 import { PrismaSnapshotRepository } from './infrastructure/prismaSnapshotRepository';
 import { PrismaGuestAccounts } from './infrastructure/prismaGuestAccounts';
 import { PrismaJobLock } from './infrastructure/prismaJobLock';
@@ -41,6 +43,7 @@ import { createAppConfigRouter } from './routes/appConfig';
 import { createAuthRouter } from './routes/auth';
 import { createDemoRouter, createDisabledDemoRouter } from './routes/demo';
 import { apiErrorHandler, apiNotFound, JSON_BODY_LIMIT } from './routes/fallbacks';
+import { allowlistGate } from './routes/allowlistGate';
 import { guestGate } from './routes/guestGate';
 import { createHealthRouter } from './routes/health';
 import { createMarketRouter } from './routes/market';
@@ -80,16 +83,6 @@ app.use('/api', createAppConfigRouter({ demoEnabled: config.enableDemo, captchaS
 const guestAccounts = new PrismaGuestAccounts(db);
 app.use('/api', guestGate((userId) => guestAccounts.isLive(userId, new Date())));
 
-// Profile, living phases and fixed costs (field-level encrypted; see routes/profileFeature.ts).
-const { benchmarkRefresher, profileServices } = mountProfileFeature(app, {
-  env: { NODE_ENV: config.nodeEnv, PROFILE_ENCRYPTION_KEY: config.profileEncryptionKey },
-  prisma: db,
-});
-
-// The original portfolio endpoints; every one acts for the bearer-token holder only.
-const portfolio = createPortfolioService(db);
-app.use('/api', createPortfolioRouter(createPrismaPortfolioDeps(db, portfolio)));
-
 // The administrator is whoever Google confirms to own an email listed in ADMIN_EMAILS; nobody else, and never through a passkey.
 const admins = new AdminIdentities(config.adminEmails, hashUserIdentity);
 const users = new PrismaUserRepository(db);
@@ -104,8 +97,24 @@ const auth = new AuthService({
   issueToken: generateToken,
   admins,
   allowRegistration: config.allowRegistration,
+  allowlist: allowlistOf(config.allowedEmails, hashUserIdentity),
   now: () => new Date(),
 });
+// With a guest list, being taken off it ends the sessions already open, not only the next sign-in.
+app.use('/api', allowlistGate((userId) => auth.mayKeepSession(userId)));
+
+// Profile, living phases and fixed costs (field-level encrypted; see routes/profileFeature.ts).
+const { benchmarkRefresher, profileServices } = mountProfileFeature(app, {
+  env: { NODE_ENV: config.nodeEnv, PROFILE_ENCRYPTION_KEY: config.profileEncryptionKey },
+  prisma: db,
+});
+
+// The original portfolio endpoints; every one acts for the bearer-token holder only.
+// Amounts, instruments and daily readings are sealed with the profile's key, which only the environment holds.
+const portfolioSeal = PortfolioSeal.fromKey(config.profileEncryptionKey);
+const portfolio = createPortfolioService(db, portfolioSeal);
+app.use('/api', createPortfolioRouter(createPrismaPortfolioDeps(db, portfolio, portfolioSeal)));
+
 // The human check before a Google sign-in (the way accounts are created): only where hCaptcha is configured. The demo is not guarded.
 const captcha = config.hcaptcha ? new HCaptchaVerifier(config.hcaptcha.secret, config.hcaptcha.siteKey) : undefined;
 const signInAttempts = new SlidingWindowRateLimiter({ limit: 20, windowMs: 10 * 60 * 1000, now: Date.now });
@@ -121,9 +130,9 @@ app.use('/api', createMarketRouter(new MarketSearchService({ tickers: tickerSear
 const guests = new GuestService({
   accounts: guestAccounts,
   seeder: new DemoGuestSeeder({
-    portfolio: new PrismaDemoPortfolio(db),
+    portfolio: new PrismaDemoPortfolio(db, portfolioSeal),
     // The demo's value history is illustrative and ends at today's prices; a guest never waits more than this for them.
-    history: { snapshots: new PrismaSnapshotRepository(db), prices: marketPrices, eurValue: REFERENCE_EUR_RATES, priceTimeoutMs: 2500 },
+    history: { snapshots: new PrismaSnapshotRepository(db, portfolioSeal), prices: marketPrices, eurValue: REFERENCE_EUR_RATES, priceTimeoutMs: 2500 },
     profile: profileServices,
     today: () => calendarDateOf(new Date()),
   }),
@@ -147,6 +156,15 @@ async function prepare(): Promise<void> {
   // Runs even with the demo switched off: it also erases the shared guest account that earlier versions left behind.
   const guestSweep = { sweep: () => new PrismaJobLock(db).runExclusive('guest-sweep', async () => void (await guests.sweep())) };
   stoppers.push(scheduleGuestSweep(guestSweep));
+  // Seals the daily readings stored before they were sealed; with none left it only looks.
+  try {
+    await new PrismaJobLock(db).runExclusive('seal-readings', async () => {
+      const readings = await sealExistingReadings(db, portfolioSeal);
+      if (readings > 0) log.info('readings_sealed', { readings });
+    });
+  } catch (error) {
+    log.error('readings_seal_failed', { error: errorName(error) });
+  }
   try {
     await syncCountryInflationHistory('Spain');
   } catch (error) {
@@ -157,7 +175,7 @@ async function prepare(): Promise<void> {
   stoppers.push(
     scheduleSnapshots(
       new SnapshotJob({
-        repository: new PrismaPortfolioRepository(db),
+        repository: new PrismaPortfolioRepository(db, portfolioSeal),
         capture: (userId) => portfolio.captureSnapshot(userId),
         lock: new PrismaJobLock(db),
         onFailure: (error) => log.error('snapshot_failed', { error: errorName(error) }),

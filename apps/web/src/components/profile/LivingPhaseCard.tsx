@@ -91,6 +91,15 @@ export default function LivingPhaseCard({
   const kept = savingsTrend(savingsRate, previousSavingsRate);
   const trend: PhaseTrend | null = costs ?? (kept && previousName !== null ? { ...kept, previousName } : null);
 
+  // A home already left is one line until it is opened: the one lived in now is what matters.
+  const folded = status === 'past' && !expanded;
+  const range = formatPhaseRange(phase.startDate, phase.endDate, undefined, status === 'upcoming' ? t('phase.open') : t('phase.now'));
+  const billsButton = billing && (
+    <button type="button" className="profile-action-button profile-action-button--outline phase-card__bills-button" onClick={() => setBillsOpen(true)}>
+      <FileText size={14} aria-hidden="true" /> {t('card.billsAndCosts')}
+    </button>
+  );
+
   const confirmDelete = () =>
     runDelete(async () => {
       const result = await onDelete();
@@ -99,7 +108,7 @@ export default function LivingPhaseCard({
 
   return (
     <article
-      className={`phase-card${status ? ` is-${status}` : ''}${expanded ? ' is-expanded' : ''}${compareSelected ? ' is-compared' : ''}`}
+      className={`phase-card${status ? ` is-${status}` : ''}${expanded ? ' is-expanded' : ''}${folded ? ' is-folded' : ''}${compareSelected ? ' is-compared' : ''}`}
       aria-labelledby={`${id}-title`}
     >
       <header className="phase-card__header">
@@ -115,6 +124,13 @@ export default function LivingPhaseCard({
             <ChevronDown className="phase-card__chevron" size={16} aria-hidden="true" />
           </button>
         </h3>
+        {folded && (
+          <p className="phase-card__folded-line">
+            {range}
+            {figures && ` · ${formatMinor(Math.abs(figures.savingsCapacityMinor), entry!.currency)} ${figures.savingsCapacityMinor >= 0 ? t('card.left') : t('card.short')}`}
+          </p>
+        )}
+        {folded && billsButton}
         {status && <span className={`phase-status phase-status--${status}`}>{t(STATUS_LABELS[status])}</span>}
         {onToggleCompare && (
           <button
@@ -128,12 +144,10 @@ export default function LivingPhaseCard({
         )}
       </header>
 
-      {address && <p className="phase-card__address">{address}</p>}
-      <p className="phase-card__meta">
-        {formatPhaseRange(phase.startDate, phase.endDate, undefined, status === 'upcoming' ? t('phase.open') : t('phase.now'))}
-      </p>
+      {!folded && address && <p className="phase-card__address">{address}</p>}
+      {!folded && <p className="phase-card__meta">{range}</p>}
 
-      {entry && figures && (
+      {!folded && entry && figures && (
         <div className="phase-card__metrics">
           {viewsDiffer ? (
             <IncomeViewToggle phaseId={phase.id} value={incomeView} onChange={setIncomeView} />
@@ -190,6 +204,7 @@ export default function LivingPhaseCard({
         </div>
       )}
 
+      {!folded && (
       <div className="phase-card__career">
         <p className="phase-card__career-summary" data-summary="income">
           {incomeSummary}
@@ -216,19 +231,14 @@ export default function LivingPhaseCard({
           </button>
         </div>
       </div>
-      {billing && (
+      )}
+      {!folded && billing && (
         <div className="phase-card__bills">
           {entry && <p className="phase-card__bills-summary">{t('card.costsLine', { amount: formatMinor(entry.monthlyFixedCostsMinor, entry.currency) })}</p>}
-          <button
-            type="button"
-            className="profile-action-button profile-action-button--outline phase-card__bills-button"
-            onClick={() => setBillsOpen(true)}
-          >
-            <FileText size={14} aria-hidden="true" /> {t('card.billsAndCosts')}
-          </button>
+          {billsButton}
         </div>
       )}
-      {incomeOpen && (
+      {!folded && incomeOpen && (
         <div id={`${id}-income`} className="phase-card__income">
           <IncomeSection phase={phase} asOf={billing?.asOf ?? undefined} addRequests={addJobPresses} onUpdatePhase={onUpdatePhase} announce={announce} />
         </div>

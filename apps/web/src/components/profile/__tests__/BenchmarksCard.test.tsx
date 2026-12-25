@@ -31,7 +31,8 @@ describe('BenchmarksCard', () => {
     expect(screen.getByText('Top 15% of people in the EU')).toBeVisible();
     expect(screen.getByText('Top 2% of people in the world')).toBeVisible();
     expect(screen.getByRole('list', { name: 'How you compare' })).toBeVisible();
-    expect(screen.getByText('Your rent is 42.8% of your income. People who pay rent in the EU typically spend 25%.')).toBeVisible();
+    // The rent is three bars to compare at a glance, not three sentences to read
+    expect([...document.querySelectorAll('.benchmarks__rent-row')].map((row) => row.textContent)).toEqual(['You42.8%', 'Typical in Spain26.7%', 'Typical in the EU25%']);
     // The raw figures stay out of sight until the sources are opened.
     expect(screen.getByText('42.8% of your income')).not.toBeVisible();
     expect(screen.getByText('Holds the purchasing power of €5,800 a month in Italy')).toBeVisible();

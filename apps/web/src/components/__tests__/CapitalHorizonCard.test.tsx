@@ -93,10 +93,25 @@ describe('CapitalHorizonCard: active milestone', () => {
 });
 
 describe('CapitalHorizonCard: achieved', () => {
-  it('says the goal is achieved with a full bar', () => {
+  it('keeps a reached goal to one line, with no bar, and suggests what comes next', () => {
     setup(achieved());
     expect(screen.getByRole('heading', { name: 'Property Down Payment: Goal achieved!' })).toBeInTheDocument();
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit milestone' })).toBeInTheDocument();
+    expect(screen.getByText('Every goal is reached. What comes next?')).toBeInTheDocument();
+    // The kinds already reached are not offered again
+    expect(screen.queryByRole('button', { name: 'Property' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sabbatical' })).toBeInTheDocument();
+  });
+
+  it('puts what is still ahead first, with what is missing', () => {
+    const reached = makePacedMilestone({ id: 'done', title: 'Emergency fund', achieved: true, monthsRemaining: 0, capitalGapMinor: 0, progress: 1 });
+    setup(makeCapitalHorizon({ milestones: [reached, makePacedMilestone()] }));
+
+    const headings = screen.getAllByRole('heading').map((heading) => heading.textContent);
+    expect(headings).toEqual(['Property Down Payment: 13 months away', 'Emergency fund: Goal achieved!']);
+    expect(screen.getByText('€25,000 to go')).toBeInTheDocument();
+    expect(screen.queryByText(/What comes next/)).not.toBeInTheDocument();
   });
 });
 
