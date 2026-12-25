@@ -1,5 +1,7 @@
 import { useCallback, useState, useEffect, useRef } from 'react';
-import { History, ArrowUpRight, ArrowDownLeft, PlusCircle, MinusCircle, Search, Filter } from 'lucide-react';
+import { ArrowUpRight, ArrowDownLeft, PlusCircle, MinusCircle, Search, Filter } from 'lucide-react';
+import * as m from 'motion/react-m';
+import { MOVE } from '../lib/motionTokens';
 import { authorizedFetch } from '../lib/authorizedFetch';
 import { formatCurrency } from '../data/sampleChartData';
 import { dataLabel } from '../i18n/dataLabels';
@@ -104,6 +106,8 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
     return matchesSearch && matchesType;
   });
   const page = paginate(filtered, pageIndex, PAGE_SIZE);
+  /** Which rows are shown, and in what order: rows are measured (and travel) only when this changes. */
+  const order = page.items.map((tx) => tx.id).join(' ');
   /** Every amount in the currency it was recorded in. */
   const money = (amount: number, tx: TransactionLog) => formatCurrency(amount, tx.currency || 'EUR');
   const dayOf = (tx: TransactionLog) => new Date(tx.date).toLocaleDateString(displayLocale(), { month: 'short', day: 'numeric', year: 'numeric' });
@@ -140,41 +144,15 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
   };
 
   return (
-    <div
-      style={{
-        backgroundColor: 'var(--bg-card)',
-        border: 'var(--border-card)',
-        borderRadius: '14px',
-        padding: '20px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '18px',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div
-            style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '8px',
-              backgroundColor: 'rgba(255, 255, 255, 0.04)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <History size={20} />
-          </div>
-          <div>
-            <h3 ref={heading} tabIndex={-1} style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)', outline: 'none' }}>
-              {t('history.title')}
-            </h3>
-            <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
-              {t('history.subtitle')}
-            </p>
-          </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
+        <div>
+          <h3 ref={heading} tabIndex={-1} style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)', outline: 'none' }}>
+            {t('history.title')}
+          </h3>
+          <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
+            {t('history.subtitle')}
+          </p>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
@@ -232,7 +210,7 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
         isNarrow ? (
           <ul className="tx-cards">
             {page.items.map((tx) => (
-              <li key={tx.id} className="tx-card">
+              <m.li key={tx.id} layout="position" layoutDependency={order} transition={MOVE} className="tx-card">
                 <div className="tx-card__top">
                   <span className="tx-card__symbol">{tx.symbol}</span>
                   {getTypeBadge(tx.type)}
@@ -249,14 +227,14 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
                 <div className="tx-card__actions">
                   <TransactionRowActions tx={tx} onEdit={setEditing} onDeleted={deleted} onStale={stale} />
                 </div>
-              </li>
+              </m.li>
             ))}
           </ul>
         ) : (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-card-color)', color: 'var(--text-secondary)', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              <tr style={{ borderBottom: '1px solid var(--border-card-color)', color: 'var(--text-secondary)', fontSize: 'var(--text-xs)' }}>
                 <th style={{ padding: '10px 14px' }}>{t('history.col.date')}</th>
                 <th style={{ padding: '10px 14px' }}>{t('history.col.action')}</th>
                 <th style={{ padding: '10px 14px' }}>{t('history.col.symbol')}</th>
@@ -271,7 +249,7 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
             </thead>
             <tbody>
               {page.items.map((tx) => (
-                <tr key={tx.id} className="tx-row" style={{ borderBottom: '1px solid var(--border-divider-color)' }}>
+                <m.tr key={tx.id} layout="position" layoutDependency={order} transition={MOVE} className="tx-row" style={{ borderBottom: '1px solid var(--border-divider-color)' }}>
                   <td style={{ padding: '12px 14px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                     {dayOf(tx)}
                   </td>
@@ -290,7 +268,7 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
                   <td style={{ padding: '6px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <TransactionRowActions tx={tx} onEdit={setEditing} onDeleted={deleted} onStale={stale} />
                   </td>
-                </tr>
+                </m.tr>
               ))}
             </tbody>
           </table>

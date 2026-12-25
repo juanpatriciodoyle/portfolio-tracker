@@ -1,5 +1,8 @@
 import { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import * as m from 'motion/react-m';
+import { MOVE } from '../../lib/motionTokens';
+import { staggerStyle } from '../../lib/stagger';
 import { useTranslation } from '../../i18n/useTranslation';
 import type { ColumnKey } from '../../lib/holdingsColumns';
 import type { HoldingRow } from '../../lib/holdingsRows';
@@ -13,7 +16,7 @@ const DETAILS: readonly ColumnKey[] = ['units', 'held', 'paid', 'paidPerShare', 
 
 const toneClass = (tone?: 'profit' | 'loss') => (tone === 'profit' ? 'is-profit' : tone === 'loss' ? 'is-loss' : '');
 
-function HoldingCard({ row, currency }: { row: HoldingRow; currency: string }) {
+function HoldingCard({ row, currency, order, step }: { row: HoldingRow; currency: string; order: string; step: number }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const detailsId = useId();
@@ -22,7 +25,7 @@ function HoldingCard({ row, currency }: { row: HoldingRow; currency: string }) {
   const details = DETAILS.map((key) => ({ key, figure: holdingFigure(key, row, currency, t) })).filter(({ figure }) => figure.text !== '');
 
   return (
-    <li className={`holding-card ${row.isOpen ? '' : 'holding-card--sold'}`}>
+    <m.li layout="position" layoutDependency={order} transition={MOVE} className={`holding-card ${row.isOpen ? '' : 'holding-card--sold'}`}>
       <button type="button" className="holding-card__summary" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)}>
         <SecurityLogo name={row.name} symbol={row.symbol} assetClass={row.assetClass} />
         <span className="holding-card__who">
@@ -46,7 +49,7 @@ function HoldingCard({ row, currency }: { row: HoldingRow; currency: string }) {
               role="img"
               aria-label={`${t('holdings.col.share')}: ${formatFixed(row.share, 1)}%`}
             >
-              <span className="holding-card__bar-fill" style={{ width: `${Math.min(100, Math.max(0, row.share))}%` }} />
+              <span className="holding-card__bar-fill" style={{ ...staggerStyle(step), width: `${Math.min(100, Math.max(0, row.share))}%` }} />
             </span>
             <span className="holding-card__share-text" aria-hidden="true">
               {formatFixed(row.share, 1)}%
@@ -64,17 +67,17 @@ function HoldingCard({ row, currency }: { row: HoldingRow; currency: string }) {
           ))}
         </dl>
       )}
-    </li>
+    </m.li>
   );
 }
 
 /** The holdings on a narrow screen: one card each, with value and profit showing and the rest one tap away. */
-export function HoldingsCards({ rows, currency }: { rows: readonly HoldingRow[]; currency: string }) {
+export function HoldingsCards({ rows, currency, order }: { rows: readonly HoldingRow[]; currency: string; order: string }) {
   const { t } = useTranslation();
   return (
     <ul className="holding-cards" aria-label={t('holdings.cards')}>
-      {rows.map((row) => (
-        <HoldingCard key={row.id} row={row} currency={currency} />
+      {rows.map((row, index) => (
+        <HoldingCard key={row.id} row={row} currency={currency} order={order} step={index} />
       ))}
     </ul>
   );

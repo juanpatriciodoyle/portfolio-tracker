@@ -47,8 +47,11 @@ const PADDING = { top: 20, right: 16, bottom: 34, left: 72 };
 const CHART_HEIGHT = 300;
 /** A phone has room for about three dates under the line; wider screens for six. */
 const NARROW_CHART_WIDTH = 480;
-/** How the lines are uncovered. The curve is `--ease-out`: script animations cannot read CSS variables. */
-const REVEAL = { duration: 1100, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' };
+/** How long the lines take to be uncovered: unhurried on arrival, quick when the person is flicking between views. */
+const REVEAL_ARRIVAL_MS = 900;
+const REVEAL_CHANGE_MS = 500;
+/** The curve is `--ease-out`: script animations cannot read CSS variables. */
+const REVEAL_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 /** A cleared canvas as wide as its container, sharp on dense screens, and the room inside the padding. Null when there is none. */
 function prepareCanvas(canvas: HTMLCanvasElement | null, container: HTMLElement | null) {
@@ -236,12 +239,19 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
 
   // The lines are uncovered from the left when their data arrives and when the period or the view changes.
   const hasSeries = filteredData.length > 1;
+  const view = `${period} ${customRange?.fromDate} ${customRange?.toDate} ${chartMode}`;
+  /** The view the chart opened on, until another one is chosen: only that first uncovering is the slow one. */
+  const arrivalView = useRef<string | null>(view);
   useLayoutEffect(() => {
     const series = seriesRef.current;
+    if (arrivalView.current !== view) arrivalView.current = null;
     if (!hasSeries || !series || typeof series.animate !== 'function' || prefersReducedMotion()) return;
-    const reveal = series.animate([{ clipPath: `inset(0 calc(100% - ${PADDING.left}px) 0 0)` }, { clipPath: 'inset(0 0 0 0)' }], REVEAL);
+    const reveal = series.animate([{ clipPath: `inset(0 calc(100% - ${PADDING.left}px) 0 0)` }, { clipPath: 'inset(0 0 0 0)' }], {
+      duration: arrivalView.current === view ? REVEAL_ARRIVAL_MS : REVEAL_CHANGE_MS,
+      easing: REVEAL_EASING,
+    });
     return () => reveal.cancel();
-  }, [hasSeries, period, customRange, chartMode]);
+  }, [hasSeries, view]);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const container = containerRef.current;
@@ -253,7 +263,13 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     const ratio = Math.max(0, Math.min(e.clientX - rect.left - PADDING.left, chartW)) / chartW;
     const index = Math.min(Math.round(ratio * (filteredData.length - 1)), filteredData.length - 1);
 
-    setHoverPoint({ point: filteredData[index], index, containerRect: rect });
+    const point = filteredData[index];
+    // Most moves stay on the same reading: handing back the same state draws nothing again.
+    setHoverPoint((current) =>
+      current && current.point === point && current.containerRect.left === rect.left && current.containerRect.top === rect.top && current.containerRect.width === rect.width
+        ? current
+        : { point, index, containerRect: rect }
+    );
   };
 
   /** Where the lines run between two screen x positions: the tooltip stays clear of all of them. */
@@ -283,7 +299,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
   if (data.length < 2) {
     return (
       <section className="portfolio-dashboard-chart-section" id="value" data-dashboard-section="">
-        <div className="dashboard-panel-spacious value-overview">
+        <div className="dashboard-panel-spacious surface-lit value-overview">
           <h2 className="dashboard-panel-title">{t('chart.title')}</h2>
           <div className="portfolio-chart-pending" role="status">
             <p className="portfolio-chart-pending__title">{t('chart.startsToday.title')}</p>
@@ -317,7 +333,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
 
   return (
     <section className="portfolio-dashboard-chart-section" id="value" data-dashboard-section="">
-      <div className="dashboard-panel-spacious value-overview">
+      <div className="dashboard-panel-spacious surface-lit value-overview">
         <div className="value-overview__top">
           <h2 className="dashboard-panel-title">{chartMode === 'value' ? t('chart.title') : t('chart.title.profit')}</h2>
           {periodBar && <div className="value-overview__periods">{periodBar}</div>}

@@ -1,4 +1,5 @@
 import React, { useId, useState } from 'react';
+import { staggerStyle } from '../lib/stagger';
 import { ChevronDown } from 'lucide-react';
 import { formatPercent, type ReportingPeriod } from '../data/sampleChartData';
 import { HelpTip } from './HelpTip';
@@ -30,9 +31,6 @@ interface HeroMetricsProps {
   inflationRate?: number;
 }
 
-/** Which step of the arrival an element takes: the stylesheet turns the step into a delay. */
-const stagger = (step: number) => ({ '--i': step }) as React.CSSProperties;
-
 const toneClass = (amount: number) => (amount >= 0 ? 'is-positive' : 'is-negative');
 const withSign = (amount: number, text: string) => (amount > 0 ? `+${text}` : text);
 
@@ -57,7 +55,7 @@ function GainBreakdown({ parts, total, currency }: { parts: GainPart[]; total: n
   const money = (amount: number) => formatMoney(amount, currency, { signed: true });
 
   return (
-    <div className="hero__explain hero__enter" style={stagger(3)}>
+    <div className="hero__explain hero__enter" style={staggerStyle(3)}>
       <button type="button" className="hero__toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
         {t('hero.howItAddsUp')}
         <ChevronDown size={14} aria-hidden="true" />
@@ -127,7 +125,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
     return (
       <>
         <div className="hero__figures">
-          <div className="hero__figure hero__enter" style={stagger(0)}>
+          <div className="hero__figure hero__enter" style={staggerStyle(0)}>
             <p className="hero__label">{totalValue.title}</p>
             <p className="hero__amount">
               <Money amount={totalValue.amount} currency={currency} quietCents settled={settled} />
@@ -154,7 +152,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
             )}
           </div>
 
-          <div className={`hero__figure hero__figure--profit hero__enter ${toneClass(gain.amount)}`} style={stagger(1)}>
+          <div className={`hero__figure hero__figure--profit hero__enter ${toneClass(gain.amount)}`} style={staggerStyle(1)}>
             <p className="hero__label">{gain.label}</p>
             <p className="hero__amount">
               <Money amount={gain.amount} currency={currency} signed quietCents settled={settled} />
@@ -189,7 +187,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
         </div>
 
         {!summary.pricesAvailable && (
-          <div className="hero__context hero__enter" style={stagger(2)}>
+          <div className="hero__context hero__enter" style={staggerStyle(2)}>
             <p className="hero__note hero__note--warning">{t('hero.pricesUnavailable')}</p>
           </div>
         )}

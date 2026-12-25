@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
+import * as m from 'motion/react-m';
+import { MOVE } from '../lib/motionTokens';
 import { useHoldingsColumns } from '../hooks/useHoldingsColumns';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useTranslation } from '../i18n/useTranslation';
@@ -65,6 +67,8 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
   );
 
   const shownColumns = COLUMN_KEYS.filter((key) => choice[key]);
+  /** Which rows are shown, and in what order: rows are measured (and travel) only when this changes. */
+  const order = rows.map((row) => row.id).join(' ');
 
   const heading = (key: SortKey, label: string, help?: string, align: 'left' | 'right' = 'right') => (
     <th
@@ -130,7 +134,7 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
           rows.length === 0 ? (
             <p className="holdings-empty">{empty}</p>
           ) : (
-            <HoldingsCards rows={rows} currency={currency} />
+            <HoldingsCards rows={rows} currency={currency} order={order} />
           )
         ) : (
           <div className="dashboard-table-scroll dashboard-table-scroll--holdings">
@@ -152,7 +156,13 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
                     </tr>
                   ) : (
                     rows.map((row) => (
-                      <tr key={row.id} className={row.isOpen ? 'table-row--active' : 'table-row--closed'}>
+                      <m.tr
+                        key={row.id}
+                        layout="position"
+                        layoutDependency={order}
+                        transition={MOVE}
+                        className={row.isOpen ? 'table-row--active' : 'table-row--closed'}
+                      >
                         <td className="dashboard-table__cell dashboard-table__cell--asset">
                           <div className="dashboard-table__inline-start">
                             <SecurityLogo name={row.name} symbol={row.symbol} assetClass={row.assetClass} />
@@ -175,7 +185,7 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
                             </td>
                           );
                         })}
-                      </tr>
+                      </m.tr>
                     ))
                   )}
                 </tbody>

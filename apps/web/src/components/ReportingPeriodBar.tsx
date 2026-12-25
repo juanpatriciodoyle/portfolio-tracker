@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import * as m from 'motion/react-m';
+import SlidingIndicator from './SlidingIndicator';
 import type { ReportingPeriod, DateRange } from '../data/sampleChartData';
 import { Calendar, X } from 'lucide-react';
 import type { MessageKey } from '../i18n/catalogs';
@@ -35,6 +37,8 @@ export const ReportingPeriodBar: React.FC<ReportingPeriodBarProps> = ({
   const [fromDate, setFromDate] = useState(customRange?.fromDate || realFrom || today);
   const [toDate, setToDate] = useState(customRange?.toDate || today);
   const [errorMessage, setErrorMessage] = useState('');
+  const indicatorId = useId();
+  const indicator = <SlidingIndicator id={indicatorId} choice={activePeriod} className="segmented-control-rail__indicator" radius={7} />;
 
   const handleApplyCustom = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +63,8 @@ export const ReportingPeriodBar: React.FC<ReportingPeriodBarProps> = ({
 
   return (
     <div className="reporting-period-container">
-      <div className="reporting-period-rail">
+      {/* The rail can scroll sideways on a phone: Motion has to know, or the mark lands off by the scroll. */}
+      <m.div layoutScroll className="reporting-period-rail">
         <nav className="segmented-control-rail" aria-label={t('period.label')}>
           {offered.map((p) => {
             const isActive = activePeriod === p.key;
@@ -72,6 +77,7 @@ export const ReportingPeriodBar: React.FC<ReportingPeriodBarProps> = ({
                 className={`segmented-control-pill ${isActive ? 'segmented-control-pill--active' : ''}`}
                 aria-pressed={isActive}
               >
+                {isActive && indicator}
                 {t(p.label)}
               </button>
             );
@@ -86,13 +92,14 @@ export const ReportingPeriodBar: React.FC<ReportingPeriodBarProps> = ({
             className={`segmented-control-pill ${activePeriod === 'Custom' ? 'segmented-control-pill--active' : ''}`}
             aria-pressed={activePeriod === 'Custom'}
           >
+            {activePeriod === 'Custom' && indicator}
             <Calendar size={13} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
             {t('period.custom')}
             {activePeriod === 'Custom' && customRange ? ` (${customRange.fromDate} → ${customRange.toDate})` : ''}
           </button>
           )}
         </nav>
-      </div>
+      </m.div>
 
       {/* Custom Reporting Period Modal */}
       {isModalOpen && (

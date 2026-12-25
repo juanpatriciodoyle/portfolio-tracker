@@ -1,4 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useId, useState, useMemo } from 'react';
+import { staggerStyle } from '../../lib/stagger';
+import SlidingIndicator from '../SlidingIndicator';
 import { formatCurrency } from '../../data/sampleChartData';
 import { dataLabel, type DataKind } from '../../i18n/dataLabels';
 import { useTranslation } from '../../i18n/useTranslation';
@@ -41,6 +43,7 @@ export const AllocationExplorer: React.FC<AllocationExplorerProps> = ({
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabType>('sectors');
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const indicatorId = useId();
 
   // Compute active items based on activeTab
   const activeItems: (BreakdownItem & { color: string })[] = useMemo(() => {
@@ -151,6 +154,7 @@ export const AllocationExplorer: React.FC<AllocationExplorerProps> = ({
                 setHoveredIndex(null);
               }}
             >
+              {activeTab === tab && <SlidingIndicator id={indicatorId} choice={tab} className="segmented-control__indicator" radius={6} />}
               {tabLabels[tab]}
             </button>
           ))}
@@ -244,6 +248,7 @@ export const AllocationExplorer: React.FC<AllocationExplorerProps> = ({
                       <div
                         className="dashboard-allocation__progress-fill"
                         style={{
+                          ...staggerStyle(idx),
                           transform: barScale(item.percentage),
                           backgroundColor: item.color,
                         }}

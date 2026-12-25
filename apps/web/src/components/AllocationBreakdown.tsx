@@ -5,6 +5,7 @@ import { useTranslation } from '../i18n/useTranslation';
 import type { Translate } from '../i18n/translate';
 import { concentrationFindings, sectorShares, type ConcentrationFinding, type ConcentrationHolding, type SectorShare } from '../lib/concentration';
 import { formatFixed } from '../lib/money';
+import { staggerStyle } from '../lib/stagger';
 import AllocationExplorer, { type BreakdownItem } from './allocation/AllocationExplorer';
 import { COLOR_PALETTE } from './allocation/palette';
 import { type PositionItem } from './HoldingsTable';
@@ -98,7 +99,7 @@ export const AllocationBreakdown: React.FC<AllocationBreakdownProps> = ({ breakd
                     <span
                       key={share.kind === 'sector' ? share.sector : share.kind}
                       className="allocation-bar__segment"
-                      style={{ flexGrow: share.percent, flexBasis: 0, backgroundColor: COLOR_PALETTE[index % COLOR_PALETTE.length] }}
+                      style={{ ...staggerStyle(index), flexGrow: share.percent, flexBasis: 0, backgroundColor: COLOR_PALETTE[index % COLOR_PALETTE.length] }}
                     />
                   ))}
                 </div>

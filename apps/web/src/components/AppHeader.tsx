@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Globe, Plus } from 'lucide-react';
 import { dataLabel } from '../i18n/dataLabels';
 import LanguageSelector from '../i18n/LanguageSelector';
@@ -33,9 +33,23 @@ export default function AppHeader({
   isGuest = false,
 }: AppHeaderProps) {
   const { t } = useTranslation();
+  const top = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLElement>(null);
+
+  // The line under the bar shows only once the page has moved under it. An observer, so scrolling runs no script.
+  useEffect(() => {
+    if (!top.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      bar.current?.toggleAttribute('data-scrolled', !entry.isIntersecting);
+    });
+    observer.observe(top.current);
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <header className="app-header">
+    <>
+    <div ref={top} className="app-header__top" aria-hidden="true" />
+    <header ref={bar} className="app-header">
       {/* Who this is: the name of the app, and for the demo guest the reminder that the figures are samples. */}
       <div className="app-header__lead">
         <span className="app-header__brand">Portfolio Tracker</span>
@@ -91,5 +105,6 @@ export default function AppHeader({
         </div>
       </div>
     </header>
+    </>
   );
 }

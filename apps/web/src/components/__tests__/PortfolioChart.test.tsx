@@ -331,6 +331,19 @@ describe('PortfolioChart reveal', () => {
     stub.restore();
   });
 
+  it('takes its time only on arrival: every view chosen after that is uncovered quickly, the first one included', () => {
+    const stub = stubAnimate();
+    render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
+    const profit = screen.getByRole('switch', { name: 'Show profit' });
+
+    fireEvent.click(profit);
+    fireEvent.click(profit);
+
+    const durations = (stub.animate.mock.calls as unknown as [unknown, KeyframeAnimationOptions][]).map(([, options]) => options.duration);
+    expect(durations).toEqual([900, 500, 500]);
+    stub.restore();
+  });
+
   it('shows the lines at once to whoever asked for less motion', () => {
     const stub = stubAnimate();
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
