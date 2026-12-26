@@ -73,6 +73,7 @@ export const home: Translated<typeof english> = {
   'tx.amountWithdrawn': 'Monto retirado',
   'tx.cashPlaceholder': 'p. ej. 5000,00',
   'tx.date': 'Fecha de la transacción',
+  'tx.today': 'Hoy',
   'tx.aboutHolding': 'Sobre lo que vendés',
   'tx.fee': 'Comisión del broker',
   'tx.feePlaceholder': '0,00',

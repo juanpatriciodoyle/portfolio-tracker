@@ -1,5 +1,5 @@
 import { useId, useState, useEffect, useRef } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, MouseEvent } from 'react';
 import { ArrowUpRight, ArrowDownLeft, PlusCircle, MinusCircle, Calendar, Search, ChevronDown } from 'lucide-react';
 import { authorizedFetch } from '../lib/authorizedFetch';
 import { intlLocale } from '../i18n/locale';
@@ -16,6 +16,7 @@ import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
 import { knownServerMessage, serverMessage } from '../lib/serverMessages';
 import { checkSaleQuantity, formatUnits, type SellablePosition } from '../lib/saleRules';
+import { localDay } from '../lib/localDay';
 
 /** What a saved transaction was, for whoever wants to name it. */
 export interface RecordedTransaction {
@@ -63,7 +64,9 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
   const [fee, setFee] = useState(editing ? String(editing.fee) : '0');
   /** A purchase can use the cash already held instead of bringing new money. Off unless asked for. */
   const [paidWithCash, setPaidWithCash] = useState(editing?.paidWithCash ?? false);
-  const [date, setDate] = useState(() => (editing ? editing.date.slice(0, 10) : new Date().toISOString().split('T')[0]));
+  const [date, setDate] = useState(() => (editing ? editing.date.slice(0, 10) : localDay(new Date())));
+  /** Today's date reads as the word, over a field that still opens the calendar and takes typing. */
+  const isToday = date === localDay(new Date());
   const [assetClass, setAssetClass] = useState('Stock');
   const [sector, setSector] = useState('Technology');
   /** The region the person chose, or a sale's holding carries; until then it is read from the symbol. */
@@ -630,14 +633,24 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
             <label htmlFor={`${fieldId}-date`} style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Calendar size={14} aria-hidden="true" /> {t('tx.date')}
             </label>
-            <input
-              id={`${fieldId}-date`}
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              required
-              style={inputStyle}
-            />
+            <span className="date-field">
+              <input
+                id={`${fieldId}-date`}
+                type="date"
+                className={isToday ? 'date-field__input is-today' : 'date-field__input'}
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                onClick={isToday ? openCalendar : undefined}
+                aria-describedby={isToday ? `${fieldId}-today` : undefined}
+                required
+                style={dateInputStyle}
+              />
+              {isToday && (
+                <span className="date-field__today" id={`${fieldId}-today`}>
+                  {t('tx.today')}
+                </span>
+              )}
+            </span>
           </div>
 
           {/* A purchase brings new money unless it is paid with cash already held */}
@@ -739,3 +752,15 @@ const inputStyle = {
   outline: 'none',
   minHeight: 'var(--touch-target)',
 };
+
+/** The date's colour is left to the stylesheet, which hides its figures while the field reads "Today". */
+const dateInputStyle = { ...inputStyle, color: undefined };
+
+/** A click on "Today" means another day: the calendar opens, as it does from the field's own icon. */
+function openCalendar(event: MouseEvent<HTMLInputElement>) {
+  try {
+    event.currentTarget.showPicker?.();
+  } catch {
+    // A browser that refuses still edits the field in place.
+  }
+}

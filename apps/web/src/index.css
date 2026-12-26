@@ -2433,6 +2433,13 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .tx-details__summary { color: var(--text-muted); }
 .tx-details__body { display: flex; flex-direction: column; gap: 16px; }
 .tx-footer { display: flex; flex-direction: column; gap: 12px; }
+/* Today's date reads as the word: the native field stays underneath, with its calendar and typing. */
+.date-field { position: relative; display: block; }
+.date-field__input { color: var(--text-primary); }
+.date-field__input.is-today:not(:focus) { color: transparent; }
+.date-field__input.is-today:not(:focus)::-webkit-datetime-edit { color: transparent; }
+.date-field__today { position: absolute; top: 50%; left: 13px; transform: translateY(-50%); font-size: 14px; color: var(--text-primary); pointer-events: none; }
+.date-field__input:focus + .date-field__today { visibility: hidden; }
 /* A change of kind brings its fields in softly; the window itself does not move. */
 .tx-fields { display: flex; flex-direction: column; gap: 16px; animation: tx-fields-in var(--motion-base) var(--ease-out); }
 @keyframes tx-fields-in { from { opacity: 0; transform: translateY(4px); } }

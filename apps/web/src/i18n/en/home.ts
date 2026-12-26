@@ -71,6 +71,7 @@ export const home = {
   'tx.amountWithdrawn': 'Amount withdrawn',
   'tx.cashPlaceholder': 'e.g. 5000.00',
   'tx.date': 'Transaction date',
+  'tx.today': 'Today',
   'tx.aboutHolding': 'About what you are selling',
   'tx.fee': 'Broker fee',
   'tx.feePlaceholder': '0.00',
