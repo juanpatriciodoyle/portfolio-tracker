@@ -1020,9 +1020,10 @@ select:disabled {
    ========================================================================== */
 
 .dashboard-allocation-panel {
+  --unfold-gap: 20px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--unfold-gap);
 }
 
 .dashboard-allocation__header {
@@ -1033,11 +1034,12 @@ select:disabled {
   flex-wrap: wrap;
 }
 
-/* Nothing in the legend may move the donut: a long name is cut short instead of widening its column, and every
-   view's list starts at the same height and never grows past the donut beside it. */
+/* Nothing in the legend may move the donut: a long name is cut short instead of widening its column, and the four
+   views share one box, so their lists start at the same height and take the same room. */
 .dashboard-allocation__content {
+  --donut-size: 280px;
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: var(--donut-size) minmax(0, 1fr);
   gap: 32px;
   align-items: center;
 }
@@ -1046,10 +1048,9 @@ select:disabled {
 .allocation-explorer { container-type: inline-size; }
 @container (max-width: 700px) {
   .dashboard-allocation__content {
-    grid-template-columns: 180px minmax(0, 1fr);
+    --donut-size: 180px;
     gap: 20px;
   }
-  .dashboard-allocation__content .dashboard-allocation__donut-wrap { width: 180px; height: 180px; }
   /* The whole has to fit inside the smaller ring. */
   .dashboard-allocation__content .dashboard-allocation__center-amount { font-size: 13px; }
   .dashboard-allocation__content .dashboard-allocation__center-label { font-size: 13px; }
@@ -1066,8 +1067,8 @@ select:disabled {
 
 .dashboard-allocation__donut-wrap {
   position: relative;
-  width: 280px;
-  height: 280px;
+  width: var(--donut-size);
+  height: var(--donut-size);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1079,6 +1080,19 @@ select:disabled {
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+/* One ring per view, one over another. The chosen one turns into place from the side of its tab and fades in; the one
+   left turns away to the other side, quicker. */
+.dashboard-allocation__donut-turn {
+  pointer-events: none;
+  transition: opacity var(--motion-step) var(--ease-out), transform var(--spring-move);
+}
+.dashboard-allocation__donut-turn[aria-hidden='true'] {
+  visibility: hidden;
+  opacity: 0;
+  transform: rotate(calc(var(--side) * 12deg));
+  transition: opacity var(--motion-quick) var(--ease-out), transform var(--motion-quick) var(--ease-out), visibility 0s var(--motion-quick);
 }
 
 /* One layer per slice, so lifting and dimming are a transform and an opacity on a whole element. The 1.05 is `DONUT_LIFT`. */
@@ -1140,12 +1154,47 @@ select:disabled {
   width: 100%;
 }
 
+/* The four lists, one over another: the box is as tall as the longest of them, never shorter than the donut beside it
+   and never past 360px, where a longer list scrolls inside. Changing view moves nothing. */
+.dashboard-allocation__legend-stack {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: var(--donut-size);
+}
+/* The focused list's border is drawn around the box: on the list itself the fade at its foot would take part of it. */
+.dashboard-allocation__legend-stack:has(:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 1px solid var(--border-focus);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border-focus);
+  pointer-events: none;
+}
 .dashboard-allocation__legend-list {
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   max-height: 360px;
-  overflow-y: auto;
+  overflow: hidden auto;
   padding-right: 6px;
+  outline: none;
+  transition: opacity var(--motion-step) var(--ease-out), transform var(--motion-step) var(--ease-out);
+}
+/* A view not shown waits to the side of its tab: the chosen one slides in from there, and the one left slides out the
+   other way, quicker. */
+.dashboard-allocation__legend-list[aria-hidden='true'] {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(calc(var(--side) * 12px));
+  pointer-events: none;
+  transition: opacity var(--motion-quick) var(--ease-out), transform var(--motion-quick) var(--ease-out), visibility 0s var(--motion-quick);
+}
+/* There is more below: the foot fades until the list is scrolled to its end. */
+.dashboard-allocation__legend-list[data-more] {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 48px), transparent);
 }
 
 .dashboard-allocation__legend-item {
@@ -1906,15 +1955,24 @@ input, textarea { caret-color: var(--accent-blue-light); }
 
 .hero__breakdown {
   display: grid;
-  grid-template-rows: 0fr;
+  position: relative;
 }
-/* The room opens at once and what is in it settles in: animating the height would lay out the whole page on every frame. */
-.hero__breakdown[data-open='true'] { grid-template-rows: 1fr; }
-.hero__breakdown-inner { min-height: 0; overflow: hidden; opacity: 0; transform: translateY(-8px); }
+/* The room opens and closes at once (animating its height would lay out the whole page on every frame): what is below
+   glides to its new place, and what is in it is uncovered from the top, or fades over the place it is leaving. */
+.hero__breakdown-inner {
+  position: absolute;
+  inset: 0 0 auto;
+  visibility: hidden;
+  opacity: 0;
+  clip-path: inset(0 0 100%);
+  transition: opacity var(--motion-quick) var(--ease-out), clip-path var(--motion-quick) var(--ease-out), visibility 0s var(--motion-quick);
+}
 .hero__breakdown[data-open='true'] .hero__breakdown-inner {
+  position: static;
+  visibility: visible;
   opacity: 1;
-  transform: none;
-  transition: opacity 0.3s ease, transform 0.45s var(--ease-out);
+  clip-path: inset(0 0 -8px);
+  transition: opacity var(--motion-step) var(--ease-out), clip-path var(--spring-move);
 }
 .hero__parts {
   display: flex;
@@ -2014,6 +2072,8 @@ input, textarea { caret-color: var(--accent-blue-light); }
   animation-delay: calc(var(--i, 0) * var(--motion-stagger) + 0.1s);
 }
 .reveal[data-reveal='pending'] .dashboard-allocation__progress-fill { animation: none; transform: scaleX(0); }
+/* Taking the animation away from a view out of sight is what lets its bars grow again when it comes back. */
+.dashboard-allocation__legend-list[aria-hidden='true'] .dashboard-allocation__progress-fill { animation: none; }
 
 
 @media (max-width: 1000px) {
@@ -2043,12 +2103,16 @@ input, textarea { caret-color: var(--accent-blue-light); }
   .reveal[data-reveal='shown'] { opacity: 1; transform: none; transition: none; }
   .reveal[data-reveal='shown'] .dashboard-allocation__donut-ring,
   .dashboard-allocation__progress-fill { animation: none; transform: none; }
-  .hero__breakdown-inner { transform: none; }
+  .hero__breakdown-inner,
+  .hero__breakdown[data-open='true'] .hero__breakdown-inner { clip-path: none; }
   .hero__breakdown[data-open='true'] .hero__breakdown-inner { transition: opacity 0.2s linear; }
   .roll__strip,
   .dashboard-allocation__legend-item,
   .dashboard-allocation__progress-fill { transition: none; }
   .dashboard-allocation__donut-slice { transition: none; }
+  /* The views only fade: nothing slides or turns. */
+  .dashboard-allocation__legend-list[aria-hidden='true'],
+  .dashboard-allocation__donut-turn[aria-hidden='true'] { transform: none; }
   .phase-bar__fill,
   .capital-horizon__fill,
   .second-salary-card__fill { animation: none; transition: none; }
@@ -2184,6 +2248,18 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .holding-card__details dt { color: var(--text-muted); font-size: 13px; }
 .holding-card__details dd { margin: 2px 0 0; color: var(--text-primary); font-size: 14px; font-variant-numeric: tabular-nums; }
 
+/* What a button opens (`components/Unfold.tsx`). The box is always there and takes back its parent's gap, which what is
+   opened brings with it. While that leaves it is absolute with no offsets, so it stays exactly where it stood and takes
+   no room. */
+.unfold { position: relative; align-self: stretch; margin-top: calc(-1 * var(--unfold-gap, 0px)); }
+.unfold__content { padding-top: var(--unfold-gap, 0px); }
+.unfold__content--leaving { position: absolute; width: 100%; }
+
+/* Holdings brought in by "See all" or "what you sold". Each fades in once the foot of the list, gliding away on
+   `--spring-move`, has passed it: the further down it ends (--along, 0 to 1), the later. */
+.is-arriving { animation: row-arrive var(--motion-base) ease calc(0.06s + var(--along, 0) * 0.26s) backwards; }
+@keyframes row-arrive { from { opacity: 0; } }
+
 /* Allocation: one plain sentence and one bar; the four views sit behind "Explore" */
 .allocation-summary { display: flex; flex-direction: column; gap: 14px; }
 .allocation-findings { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--text-heading); font-size: 16px; line-height: var(--line-height-text); }
@@ -2214,7 +2290,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .allocation-explorer { display: flex; flex-direction: column; gap: 20px; }
 
 /* Cash: a plain sentence when the cash sits idle, the currencies one tap away */
-.cash-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; }
+.cash-note { --unfold-gap: 6px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--unfold-gap); width: 100%; }
 .cash-note__text { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: var(--line-height-text); }
 .cash-note__toggle {
   min-height: 36px;

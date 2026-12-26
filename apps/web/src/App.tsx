@@ -6,6 +6,7 @@ import Modal from './components/Modal';
 import LoginModal from './components/LoginModal';
 import AppHeader from './components/AppHeader';
 import Reveal from './components/Reveal';
+import { Glides } from './components/Glide';
 import InflationSettingsModal from './components/InflationSettingsModal';
 import TransactionHistoryTable from './components/TransactionHistoryTable';
 import ReportingPeriodBar from './components/ReportingPeriodBar';
@@ -289,16 +290,19 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
             country={stats.country}
           />
 
-          {/* Portfolio Allocation Breakdown (Donut Chart & Interactive Legend) */}
-          <Reveal>
-            <AllocationBreakdown
-              breakdowns={stats.breakdowns}
-              positions={stats.positions}
-              cashBalance={stats.cashBalance}
-              netWorth={stats.netWorth}
-              currency={stats.baseCurrency || 'EUR'}
-            />
-          </Reveal>
+          {/* Portfolio Allocation Breakdown (Donut Chart & Interactive Legend). One column wide, it is under Cash and
+              travels when Cash opens its currencies. */}
+          <Glides>
+            <Reveal>
+              <AllocationBreakdown
+                breakdowns={stats.breakdowns}
+                positions={stats.positions}
+                cashBalance={stats.cashBalance}
+                netWorth={stats.netWorth}
+                currency={stats.baseCurrency || 'EUR'}
+              />
+            </Reveal>
+          </Glides>
         </div>
       ),
     },
@@ -380,19 +384,21 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
           )}
 
           {firstRun.started && (
-            <FirstSteps
-              view={steps}
-              currency={stats.baseCurrency || 'EUR'}
-              monthlyCosts={monthlyCosts}
-              accountName={getGreetingName()}
-              isAdmin={user.isAdmin === true}
-              onFiguresChanged={handleTransactionSuccess}
-              onHomeSaved={() => setHomeSaved(true)}
-              onSkipMonth={firstRun.skipMonth}
-              onRestoreMonth={firstRun.restoreMonth}
-              onOpenProfile={() => navigate(PROFILE_PATH)}
-              onSignOut={handleLogout}
-            />
+            <Glides>
+              <FirstSteps
+                view={steps}
+                currency={stats.baseCurrency || 'EUR'}
+                monthlyCosts={monthlyCosts}
+                accountName={getGreetingName()}
+                isAdmin={user.isAdmin === true}
+                onFiguresChanged={handleTransactionSuccess}
+                onHomeSaved={() => setHomeSaved(true)}
+                onSkipMonth={firstRun.skipMonth}
+                onRestoreMonth={firstRun.restoreMonth}
+                onOpenProfile={() => navigate(PROFILE_PATH)}
+                onSignOut={handleLogout}
+              />
+            </Glides>
           )}
           </div>
 

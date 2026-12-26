@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import AllocationBreakdown from '../AllocationBreakdown';
 import { LocaleProvider } from '../../i18n/LocaleProvider';
 import { setActiveLocale } from '../../i18n/activeLocale';
+import { GlideContext } from '../../hooks/useGlide';
 import { type PositionItem } from '../HoldingsTable';
 
 describe('AllocationBreakdown Component', () => {
@@ -166,6 +167,54 @@ describe('AllocationBreakdown Component', () => {
     expect(screen.getByText('Apple Inc.')).toBeInTheDocument();
     expect(screen.getByText('Vanguard S&P 500 UCITS ETF')).toBeInTheDocument();
     expect(screen.getByText('Cash')).toBeInTheDocument();
+  });
+
+  it('shows one view at a time, named by its tab and reachable with the keyboard', () => {
+    renderPanel();
+    explore();
+    expect(screen.getByRole('tabpanel', { name: 'Sectors' })).toHaveAttribute('tabindex', '0');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Regions' }));
+
+    expect(screen.getByRole('tabpanel', { name: 'Regions' })).toHaveAttribute('tabindex', '0');
+    expect(screen.queryByRole('tabpanel', { name: 'Sectors' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Regions' })).toHaveAttribute('aria-controls', screen.getByRole('tabpanel').id);
+  });
+
+  it('counts a holding at what it is worth today, so the Holdings shares add up to the whole', () => {
+    renderPanel();
+    explore();
+    fireEvent.click(screen.getByRole('tab', { name: 'Holdings' }));
+
+    const shares = within(screen.getByRole('tabpanel', { name: 'Holdings' }));
+    // Apple was bought for 75000 and is worth 100000 of the 200000 owned today.
+    expect(shares.getByText('50.0%')).toBeInTheDocument();
+    expect(shares.getByText('45.0%')).toBeInTheDocument();
+    expect(shares.getByText('5.0%')).toBeInTheDocument();
+  });
+
+  it('calls the cash "Cash" among the sectors, in the language of the screen', () => {
+    const sectors = [...mockBreakdowns.sectors, { name: 'Cash', amount: 10000, percentage: 5 }];
+    render(
+      <LocaleProvider initial="es-AR">
+        <AllocationBreakdown breakdowns={{ ...mockBreakdowns, sectors }} positions={mockPositions} cashBalance={10000} netWorth={200000} currency="EUR" />
+      </LocaleProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Explorar' }));
+    expect(within(screen.getByRole('tabpanel', { name: 'Sectores' })).getByText('Efectivo')).toBeInTheDocument();
+  });
+
+  it('asks what is below to glide, both as the details open and as they close', () => {
+    const glide = vi.fn();
+    render(
+      <GlideContext.Provider value={{ glide, gliding: false, asked: 0 }}>
+        <AllocationBreakdown breakdowns={mockBreakdowns} positions={mockPositions} cashBalance={10000} netWorth={200000} currency="EUR" />
+      </GlideContext.Provider>
+    );
+    explore();
+    expect(glide).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
+    expect(glide).toHaveBeenCalledTimes(2);
   });
 
   it('should update center overlay on hovering over a legend item', () => {

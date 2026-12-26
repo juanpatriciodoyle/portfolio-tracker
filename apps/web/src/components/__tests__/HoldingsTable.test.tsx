@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { LocaleProvider } from '../../i18n/LocaleProvider';
 import { setActiveLocale } from '../../i18n/activeLocale';
 import { createMemoryStorage } from '../../test/memoryStorage';
+import { GlideContext } from '../../hooks/useGlide';
 import HoldingsTable, { type PositionItem, type SoldAssetItem } from '../HoldingsTable';
 
 /** Makes the browser report a narrow (or wide) screen to every media query. */
@@ -522,6 +523,30 @@ describe('a long list of holdings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
     expect(shown()).toBe(5);
+  });
+
+  it('asks what is below to glide, and marks only the new rows as arriving', () => {
+    const glide = vi.fn();
+    render(
+      <GlideContext.Provider value={{ glide, gliding: false, asked: 0 }}>
+        <HoldingsTable positions={many} soldAssets={mockSoldAssets} netWorth={55000} />
+      </GlideContext.Provider>
+    );
+    const arriving = () => screen.getAllByRole('row').slice(1).map((row) => row.classList.contains('is-arriving'));
+    // Nothing on screen at first is new to anyone.
+    expect(arriving()).not.toContain(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'See all 10' }));
+    expect(glide).toHaveBeenCalledTimes(1);
+    expect(arriving()).toEqual([false, false, false, false, false, true, true, true, true, true]);
+
+    // A new order moves rows about: none of them arrives again.
+    fireEvent.click(within(screen.getByRole('columnheader', { name: /Value/ })).getByRole('button'));
+    expect(arriving()).not.toContain(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    fireEvent.click(screen.getByText('Show what you hold and what you sold'));
+    expect(glide).toHaveBeenCalledTimes(3);
   });
 
   it('finds any of them when searching, and offers nothing to unfold meanwhile', () => {

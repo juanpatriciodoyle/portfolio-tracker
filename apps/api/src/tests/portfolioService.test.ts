@@ -165,6 +165,17 @@ describe('the figures always agree with each other', () => {
     expect(overview.cashBalances.every((line) => line.balance >= 0)).toBe(true);
   });
 
+  it('counts cash as cash among the sectors, never as a financial company', async () => {
+    const { service } = build({ AAPL: 100 });
+    await service.recordTransaction(deposit(1000));
+    await service.recordTransaction(buy('AAPL', 10, 1000));
+
+    const { breakdowns } = await service.overview(ALICE);
+
+    expect(breakdowns.sectors).toContainEqual({ name: 'Cash', amount: 1000, percentage: 50 });
+    expect(breakdowns.sectors.map((line) => line.name)).not.toContain('Financials');
+  });
+
   it('shares of the portfolio never pass one hundred percent', async () => {
     const { service } = await mixedPortfolio();
 

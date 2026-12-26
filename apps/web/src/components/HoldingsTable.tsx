@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 import * as m from 'motion/react-m';
 import { MOVE } from '../lib/motionTokens';
+import { useGlide } from '../hooks/useGlide';
 import { useHoldingsColumns } from '../hooks/useHoldingsColumns';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useTranslation } from '../i18n/useTranslation';
@@ -10,6 +11,8 @@ import { COLUMN_KEYS, type ColumnKey } from '../lib/holdingsColumns';
 import { EMPTY_FILTERS, matchesHoldingsFilters, type HoldingsFilters } from '../lib/holdingsFilter';
 import { buildHoldingRows, sortHoldingRows, type PositionItem, type SoldAssetItem, type SortDirection, type SortKey } from '../lib/holdingsRows';
 import { matchesHoldingsQuery } from '../lib/holdingsSearch';
+import { alongStyle } from '../lib/stagger';
+import { Glides } from './Glide';
 import HelpTip from './HelpTip';
 import HoldingsFilterMenu from './HoldingsFilterMenu';
 import { COLUMN_BASE_WIDTH, COLUMN_HELP, COLUMN_LABEL } from './holdings/columns';
@@ -44,8 +47,12 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<HoldingsFilters>(EMPTY_FILTERS);
   const [showEvery, setShowEvery] = useState(false);
+  /** The rows there were when more was asked for: any other one is new, and fades in. */
+  const [shownBefore, setShownBefore] = useState<ReadonlySet<string> | null>(null);
+  const { glide } = useGlide();
 
   const sortBy = (key: SortKey) => {
+    setShownBefore(null);
     if (sortKey === key) {
       setSortDirection((direction) => (direction === 'asc' ? 'desc' : 'asc'));
     } else {
@@ -80,6 +87,19 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
   const tableBaseWidth = tableColumns.reduce((sum, key) => sum + COLUMN_BASE_WIDTH[key], 0);
   /** Which rows are shown, and in what order: rows are measured (and travel) only when this changes. */
   const order = rows.map((row) => row.id).join(' ');
+  const arriving = shownBefore ? rows.filter((row) => !shownBefore.has(row.id)).map((row) => row.id) : [];
+  /** What a row that was just brought in carries, so that it fades in at its turn; nothing for the others. */
+  const arrivalOf = (id: string) => {
+    const index = arriving.indexOf(id);
+    return index < 0 ? undefined : alongStyle(index, arriving.length);
+  };
+
+  /** "See all" and "what you sold": what they push glides, and the rows they bring fade in. */
+  const unfold = (change: () => void) => {
+    setShownBefore(new Set(rows.map((row) => row.id)));
+    glide();
+    change();
+  };
 
   const heading = (key: SortKey, label: string, help?: string, align: 'left' | 'right' = 'right') => (
     <th
@@ -131,12 +151,22 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
               placeholder={t('holdings.searchPlaceholder')}
               aria-label={t('holdings.search')}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setShownBefore(null);
+                setQuery(e.target.value);
+              }}
             />
           </label>
 
           <div className="holdings-toolbar__actions">
-            <HoldingsFilterMenu rows={allRows} filters={filters} onChange={setFilters} />
+            <HoldingsFilterMenu
+              rows={allRows}
+              filters={filters}
+              onChange={(next) => {
+                setShownBefore(null);
+                setFilters(next);
+              }}
+            />
             {!isNarrow && <HoldingsColumnMenu choice={choice} onToggle={toggle} />}
           </div>
         </div>
@@ -145,7 +175,7 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
           rows.length === 0 ? (
             <p className="holdings-empty">{empty}</p>
           ) : (
-            <HoldingsCards rows={rows} currency={currency} order={order} />
+            <HoldingsCards rows={rows} currency={currency} order={order} arrivalOf={arrivalOf} />
           )
         ) : (
           <div className="dashboard-table-scroll dashboard-table-scroll--holdings">
@@ -177,7 +207,8 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
                         layout="position"
                         layoutDependency={order}
                         transition={MOVE}
-                        className={row.isOpen ? 'table-row--active' : 'table-row--closed'}
+                        className={`${row.isOpen ? 'table-row--active' : 'table-row--closed'}${arrivalOf(row.id) ? ' is-arriving' : ''}`}
+                        style={arrivalOf(row.id)}
                       >
                         <td className="dashboard-table__cell dashboard-table__cell--asset">
                           <div className="dashboard-table__inline-start">
@@ -210,20 +241,22 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
           </div>
         )}
 
-        <nav className="dashboard-section-footer" aria-label={t('holdings.actions')}>
-          <div className="dashboard-section-footer__meta">
-            {canShorten && (
-              <button type="button" className="dashboard-flat-button" aria-expanded={showEvery} onClick={() => setShowEvery(!showEvery)}>
-                {showEvery ? t('holdings.showFewer') : t('holdings.showEvery', { count: matching.length })}
+        <Glides>
+          <nav className="dashboard-section-footer" aria-label={t('holdings.actions')}>
+            <div className="dashboard-section-footer__meta">
+              {canShorten && (
+                <button type="button" className="dashboard-flat-button" aria-expanded={showEvery} onClick={() => unfold(() => setShowEvery(!showEvery))}>
+                  {showEvery ? t('holdings.showFewer') : t('holdings.showEvery', { count: matching.length })}
+                </button>
+              )}
+            </div>
+            <div className="dashboard-section-footer__actions">
+              <button type="button" className="dashboard-flat-button" onClick={() => unfold(() => setShowClosed(!showClosed))}>
+                {showClosed ? t('holdings.showOpenOnly') : t('holdings.showAll')}
               </button>
-            )}
-          </div>
-          <div className="dashboard-section-footer__actions">
-            <button type="button" className="dashboard-flat-button" onClick={() => setShowClosed(!showClosed)}>
-              {showClosed ? t('holdings.showOpenOnly') : t('holdings.showAll')}
-            </button>
-          </div>
-        </nav>
+            </div>
+          </nav>
+        </Glides>
       </div>
     </section>
   );

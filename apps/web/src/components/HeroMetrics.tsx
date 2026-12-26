@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import type { ReportingPeriod } from '../data/sampleChartData';
 import { HelpTip } from './HelpTip';
 import RollingFigure from './RollingFigure';
+import { useGlide } from '../hooks/useGlide';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
 import { heroSummary, type HeroFigures, type HeroSummary } from '../lib/heroSummary';
@@ -60,12 +61,22 @@ function Money({ amount, currency, signed = false, quietCents = false, settled =
 function GainBreakdown({ parts, total, since, currency, story }: HeroSummary['ledger'] & { currency: string; story: string | null }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const { glide } = useGlide();
   const panelId = useId();
   const money = (amount: number) => formatMoney(amount, currency, { signed: true });
 
   return (
     <div className="hero__explain hero__enter" style={staggerStyle(3)}>
-      <button type="button" className="hero__toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+      <button
+        type="button"
+        className="hero__toggle"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => {
+          glide();
+          setOpen((value) => !value);
+        }}
+      >
         {t('hero.howItAddsUp')}
         <ChevronDown size={14} aria-hidden="true" />
       </button>

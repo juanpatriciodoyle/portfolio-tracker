@@ -153,6 +153,7 @@ export const home = {
   'data.assetClass.Bond': 'Bond',
   'data.assetClass.Real Estate': 'Real Estate',
   'data.assetClass.Cash': 'Cash',
+  'data.sector.Cash': 'Cash',
   'data.sector.Other': 'Other',
   'data.sector.Technology': 'Technology',
   'data.sector.Financials': 'Financials',

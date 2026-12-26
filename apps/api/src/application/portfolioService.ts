@@ -436,7 +436,7 @@ function breakdownsOf(state: PortfolioState): PortfolioOverview['breakdowns'] {
   if (state.cash > 0) {
     add(assetClasses, 'Cash', state.cash);
     add(regions, 'Global', state.cash);
-    add(sectors, 'Financials', state.cash);
+    add(sectors, 'Cash', state.cash);
   }
   for (const { position, value } of state.valued) {
     add(regions, position.region, value.marketValue);

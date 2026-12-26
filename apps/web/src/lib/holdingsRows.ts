@@ -75,11 +75,14 @@ interface RowsInput {
 
 const percentOf = (part: number, whole: number): number => (whole > 0 ? (part / whole) * 100 : 0);
 
+/** What a holding is worth today; what was paid for it while there is no price. */
+export const holdingValue = (position: PositionItem): number => position.currentValue ?? position.investedAmount ?? 0;
+
 function openRow(position: PositionItem, netWorth: number): HoldingRow {
   const units = position.quantity || 0;
   const paid = position.investedAmount || 0;
   const paidPerShare = position.costPerShare || (units > 0 ? paid / units : 0);
-  const value = position.currentValue ?? paid;
+  const value = holdingValue(position);
   const profit = value - paid;
   const heldDays = Math.max(MIN_HELD_DAYS, position.holdingDays ?? MIN_HELD_DAYS);
   const profitPercent = percentOf(profit, paid);

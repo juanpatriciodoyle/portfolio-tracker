@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { LocaleProvider } from '../../i18n/LocaleProvider';
 import { setActiveLocale } from '../../i18n/activeLocale';
+import { GlideContext } from '../../hooks/useGlide';
 import CashBalancesTable, { type CashBalanceItem } from '../CashBalancesTable';
 
 describe('CashBalancesTable Component', () => {
@@ -109,6 +110,20 @@ describe('CashBalancesTable Component', () => {
       expect(screen.getByRole('button', { name: 'Hide currencies' })).toHaveAttribute('aria-expanded', 'true');
       expect(screen.getByText('EUR')).toBeInTheDocument();
       expect(screen.getByText('€24,500.00')).toBeInTheDocument();
+    });
+
+    it('asks what is below to glide as the currencies open and close, and takes them away', () => {
+      const glide = vi.fn();
+      render(
+        <GlideContext.Provider value={{ glide, gliding: false, asked: 0 }}>
+          <CashBalancesTable cashBalances={eurOnly} cashBalance={24500} reportingCurrency="EUR" netWorth={200000} inflationRatePercent={2.9} country="Spain" />
+        </GlideContext.Provider>
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'By currency' }));
+      expect(glide).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Hide currencies' }));
+      expect(glide).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText('€24,500.00')).not.toBeInTheDocument();
     });
 
     it('adds "plus currency moves" when some of the cash is in another currency', () => {

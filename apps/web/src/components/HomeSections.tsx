@@ -3,6 +3,7 @@ import { useDragControls } from 'motion/react';
 import { Reorder } from 'motion/react-m';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { HomeSection } from '../contracts';
+import { useGlide } from '../hooks/useGlide';
 import { useTranslation } from '../i18n/useTranslation';
 import { MOVE } from '../lib/motionTokens';
 import { moveSection, type Move } from '../lib/sectionOrder';
@@ -33,14 +34,14 @@ const SETTLE = { bounceStiffness: 600, bounceDamping: 49 };
 
 /**
  * Home under the two main figures: whole sections, each with a handle at its top edge. Dragging the handle moves the
- * section and the others make room; the arrow keys do the same. Only a move the person makes glides: anything else that
- * shifts a section, such as a table growing above it, happens at once.
+ * section and the others make room; the arrow keys do the same. Only what the person asks for glides: a move, or opening
+ * or closing something above a section (see `useGlide`). Anything else that shifts one happens at once.
  */
 export default function HomeSections({ order, section, movable, onReorder, onDrop, onMove }: HomeSectionsProps) {
   const { t } = useTranslation();
   const hint = useId();
   const [dragging, setDragging] = useState<HomeSection | null>(null);
-  const [gliding, setGliding] = useState(false);
+  const { glide, gliding } = useGlide();
   const [announcement, setAnnouncement] = useState('');
   const list = useRef<HTMLDivElement>(null);
   /** The handle a section was just moved with by key: it is brought into view once the section is in its new place. */
@@ -69,7 +70,7 @@ export default function HomeSections({ order, section, movable, onReorder, onDro
     const next = moveSection(order, key, step);
     if (next.join() === arranged) return;
     followed.current = event.currentTarget;
-    setGliding(true);
+    glide();
     onMove(next);
     announce(key, next);
   };
@@ -85,15 +86,10 @@ export default function HomeSections({ order, section, movable, onReorder, onDro
             movable={movable}
             dragging={dragging === key}
             hint={hint}
-            transition={{ layout: gliding ? MOVE : AT_ONCE }}
-            onGlided={() => dragging === null && setGliding(false)}
-            onDragStart={() => {
-              setDragging(key);
-              setGliding(true);
-            }}
+            transition={{ layout: gliding || dragging !== null ? MOVE : AT_ONCE }}
+            onDragStart={() => setDragging(key)}
             onDragEnd={() => {
               setDragging(null);
-              setGliding(false);
               announce(key, order);
               onDrop();
             }}
@@ -119,14 +115,13 @@ interface SectionProps {
   /** The element that says how a handle is used. */
   hint: string;
   transition: { layout: typeof MOVE | typeof AT_ONCE };
-  onGlided: () => void;
   onDragStart: () => void;
   onDragEnd: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
 /** One section and its handle. Only the handle starts a drag: everything in the section keeps working as it did. */
-function Section({ id, view, movable, dragging, hint, transition, onGlided, onDragStart, onDragEnd, onKeyDown }: SectionProps) {
+function Section({ id, view, movable, dragging, hint, transition, onDragStart, onDragEnd, onKeyDown }: SectionProps) {
   const { t } = useTranslation();
   const controls = useDragControls();
 
@@ -143,7 +138,6 @@ function Section({ id, view, movable, dragging, hint, transition, onGlided, onDr
       dragTransition={SETTLE}
       layout="position"
       transition={transition}
-      onLayoutAnimationComplete={onGlided}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
     >

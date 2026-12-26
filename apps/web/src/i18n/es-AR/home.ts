@@ -155,6 +155,7 @@ export const home: Translated<typeof english> = {
   'data.assetClass.Bond': 'Bono',
   'data.assetClass.Real Estate': 'Inmueble',
   'data.assetClass.Cash': 'Efectivo',
+  'data.sector.Cash': 'Efectivo',
   'data.sector.Other': 'Otro',
   'data.sector.Technology': 'Tecnología',
   'data.sector.Financials': 'Finanzas',

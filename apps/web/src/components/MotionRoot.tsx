@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { LazyMotion, MotionConfig } from 'motion/react';
+import { GlideProvider } from './Glide';
 
 const loadFeatures = () => import('../lib/motionFeatures').then((module) => module.default);
 
@@ -11,7 +12,7 @@ export default function MotionRoot({ children }: { children: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
       <LazyMotion features={loadFeatures} strict>
-        {children}
+        <GlideProvider>{children}</GlideProvider>
       </LazyMotion>
     </MotionConfig>
   );

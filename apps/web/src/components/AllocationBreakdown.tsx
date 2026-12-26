@@ -1,14 +1,17 @@
 import React, { useId, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { useGlide } from '../hooks/useGlide';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
 import type { Translate } from '../i18n/translate';
 import { concentrationFindings, sectorShares, type ConcentrationFinding, type ConcentrationHolding, type SectorShare } from '../lib/concentration';
+import { holdingValue } from '../lib/holdingsRows';
 import { formatFixed } from '../lib/money';
 import { staggerStyle } from '../lib/stagger';
 import AllocationExplorer, { type BreakdownItem } from './allocation/AllocationExplorer';
 import { COLOR_PALETTE } from './allocation/palette';
 import { type PositionItem } from './HoldingsTable';
+import Unfold from './Unfold';
 
 export type { BreakdownItem };
 
@@ -34,7 +37,7 @@ const toHolding = (position: PositionItem): ConcentrationHolding => ({
   name: position.name || position.symbol,
   assetClass: position.assetClass,
   sector: position.sector,
-  value: position.currentValue ?? position.investedAmount ?? 0,
+  value: holdingValue(position),
 });
 
 function sentenceFor(finding: ConcentrationFinding, t: Translate): string {
@@ -57,6 +60,7 @@ function sentenceFor(finding: ConcentrationFinding, t: Translate): string {
 export const AllocationBreakdown: React.FC<AllocationBreakdownProps> = ({ breakdowns, positions, cashBalance = 0, netWorth, currency = 'EUR' }) => {
   const { t } = useTranslation();
   const [exploring, setExploring] = useState(false);
+  const { glide } = useGlide();
   const exploreId = useId();
 
   const holdings = useMemo(() => positions.map(toHolding), [positions]);
@@ -114,18 +118,26 @@ export const AllocationBreakdown: React.FC<AllocationBreakdownProps> = ({ breakd
               </>
             )}
 
-            <button type="button" className="allocation-explore" aria-expanded={exploring} aria-controls={exploring ? exploreId : undefined} onClick={() => setExploring(!exploring)}>
+            <button
+              type="button"
+              className="allocation-explore"
+              aria-expanded={exploring}
+              aria-controls={exploring ? exploreId : undefined}
+              onClick={() => {
+                // What is below the panel glides to make room, or to take it back.
+                glide();
+                setExploring(!exploring);
+              }}
+            >
               {exploring ? t('allocation.hideExplore') : t('allocation.explore')}
               <ChevronDown size={14} aria-hidden="true" />
             </button>
           </div>
         )}
 
-        {exploring && hasAnything && (
-          <div id={exploreId}>
-            <AllocationExplorer breakdowns={breakdowns} positions={positions} cashBalance={cashBalance} netWorth={netWorth} currency={currency} />
-          </div>
-        )}
+        <Unfold open={exploring && hasAnything} id={exploreId}>
+          <AllocationExplorer breakdowns={breakdowns} positions={positions} cashBalance={cashBalance} netWorth={netWorth} currency={currency} />
+        </Unfold>
       </div>
     </section>
   );

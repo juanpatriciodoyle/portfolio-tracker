@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
 import { ChevronDown } from 'lucide-react';
 import * as m from 'motion/react-m';
 import { MOVE } from '../../lib/motionTokens';
@@ -16,7 +16,7 @@ const DETAILS: readonly ColumnKey[] = ['units', 'held', 'paid', 'paidPerShare', 
 
 const toneClass = (tone?: 'profit' | 'loss') => (tone === 'profit' ? 'is-profit' : tone === 'loss' ? 'is-loss' : '');
 
-function HoldingCard({ row, currency, order, step }: { row: HoldingRow; currency: string; order: string; step: number }) {
+function HoldingCard({ row, currency, order, step, arrival }: { row: HoldingRow; currency: string; order: string; step: number; arrival?: CSSProperties }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const detailsId = useId();
@@ -25,7 +25,13 @@ function HoldingCard({ row, currency, order, step }: { row: HoldingRow; currency
   const details = DETAILS.map((key) => ({ key, figure: holdingFigure(key, row, currency, t) })).filter(({ figure }) => figure.text !== '');
 
   return (
-    <m.li layout="position" layoutDependency={order} transition={MOVE} className={`holding-card ${row.isOpen ? '' : 'holding-card--sold'}`}>
+    <m.li
+      layout="position"
+      layoutDependency={order}
+      transition={MOVE}
+      className={`holding-card ${row.isOpen ? '' : 'holding-card--sold'}${arrival ? ' is-arriving' : ''}`}
+      style={arrival}
+    >
       <button type="button" className="holding-card__summary" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)}>
         <SecurityLogo name={row.name} symbol={row.symbol} assetClass={row.assetClass} />
         <span className="holding-card__who">
@@ -71,13 +77,21 @@ function HoldingCard({ row, currency, order, step }: { row: HoldingRow; currency
   );
 }
 
+interface HoldingsCardsProps {
+  rows: readonly HoldingRow[];
+  currency: string;
+  order: string;
+  /** What the card of a holding just brought in carries, so that it fades in; nothing for the others. */
+  arrivalOf: (id: string) => CSSProperties | undefined;
+}
+
 /** The holdings on a narrow screen: one card each, with value and profit showing and the rest one tap away. */
-export function HoldingsCards({ rows, currency, order }: { rows: readonly HoldingRow[]; currency: string; order: string }) {
+export function HoldingsCards({ rows, currency, order, arrivalOf }: HoldingsCardsProps) {
   const { t } = useTranslation();
   return (
     <ul className="holding-cards" aria-label={t('holdings.cards')}>
       {rows.map((row, index) => (
-        <HoldingCard key={row.id} row={row} currency={currency} order={order} step={index} />
+        <HoldingCard key={row.id} row={row} currency={currency} order={order} step={index} arrival={arrivalOf(row.id)} />
       ))}
     </ul>
   );

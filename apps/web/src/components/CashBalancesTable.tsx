@@ -1,11 +1,13 @@
 import { intlLocale } from '../i18n/locale';
 import React from 'react';
 import { formatCurrency } from '../data/sampleChartData';
+import { useGlide } from '../hooks/useGlide';
 import { useTranslation } from '../i18n/useTranslation';
 import { dataLabel } from '../i18n/dataLabels';
 import { currencyName } from '../lib/currencies';
 import { idleCashNote } from '../lib/idleCash';
 import { displayLocale, formatUpTo } from '../lib/money';
+import Unfold from './Unfold';
 
 export interface CashBalanceItem {
   currency: string;
@@ -39,6 +41,7 @@ export const CashBalancesTable: React.FC<CashBalancesTableProps> = ({
 }) => {
   const { t, locale } = useTranslation();
   const [showCurrencies, setShowCurrencies] = React.useState(false);
+  const { glide } = useGlide();
   // If cashBalances is provided and has items, use them; otherwise fallback to single cashBalance
   const items: CashBalanceItem[] = React.useMemo(() => {
     if (cashBalances && cashBalances.length > 0) {
@@ -116,10 +119,18 @@ export const CashBalancesTable: React.FC<CashBalancesTableProps> = ({
               loss: formatCurrency(note.annualLoss, reportingCurrency, 0),
             })}
           </p>
-          <button type="button" className="cash-note__toggle" aria-expanded={showCurrencies} onClick={() => setShowCurrencies(!showCurrencies)}>
+          <button
+            type="button"
+            className="cash-note__toggle"
+            aria-expanded={showCurrencies}
+            onClick={() => {
+              glide();
+              setShowCurrencies(!showCurrencies);
+            }}
+          >
             {showCurrencies ? t('cash.hideCurrencies') : t('cash.byCurrency')}
           </button>
-          {showCurrencies && pills}
+          <Unfold open={showCurrencies}>{pills}</Unfold>
         </div>
       ) : (
         pills

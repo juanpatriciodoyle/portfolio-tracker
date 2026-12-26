@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import HeroMetrics, { type HeroFigures } from '../HeroMetrics';
+import { GlideContext } from '../../hooks/useGlide';
 
 // The figures count up in the browser; here they are simply their final value.
 vi.mock('../../lib/prefersReducedMotion', () => ({ prefersReducedMotion: () => true }));
@@ -151,6 +152,19 @@ describe('HeroMetrics: how this adds up', () => {
     fireEvent.click(toggle);
 
     expect(panel).not.toHaveAttribute('inert');
+  });
+
+  it('asks what is below to glide as it opens and as it folds', () => {
+    const glide = vi.fn();
+    render(
+      <GlideContext.Provider value={{ glide, gliding: false, asked: 0 }}>
+        <HeroMetrics {...props} />
+      </GlideContext.Provider>
+    );
+    const toggle = screen.getByRole('button', { name: /how this adds up/i });
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(glide).toHaveBeenCalledTimes(2);
   });
 
   it('shows only the list when there is no story', () => {
