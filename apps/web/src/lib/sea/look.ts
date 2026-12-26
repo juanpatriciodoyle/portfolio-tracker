@@ -5,14 +5,19 @@
 import { cameraGoal, type View } from './camera';
 import { boatToWorld, type BoatFrame } from './hull';
 import { LIGHT } from './light';
+import { piecesOf, type Lock } from './locks/lock';
+import { GRID } from './locks/mirrors';
+import { STOPS } from './locks/rings';
+import { blinking } from './locks/shutters';
 import { clamp, feel, lerp, pull, smooth, spring, TAU, towards, wrapAngle, type Spring } from './math';
 import type { Moon } from './moon';
 import { FISHING, KITCHEN_METRES, newMother, onTheWay, PEG_SECONDS, CHOP_SECONDS, SHIRTS, stepMother, type Errand, type Mother } from './mother';
 import * as pose from './rig';
 import { STAR } from './star';
-import { BEAM, DISEMBARK_SECONDS, veilOf } from './step';
+import { BEAM, BOARD_SECONDS, CLIMB, DISEMBARK_SECONDS, veilOf } from './step';
 import { heelOf, newStrike, releaseAt, strikeAt, type SharkPlace, type Strike } from './strike';
 import { hunting, type Shark } from './threats/shark';
+import { flightRun, FLOORS, GALLERY_SPOT, PANEL, STAIR, STEPS, stairAt, type Place } from './tower';
 import { waveHeight, waveSlope } from './water';
 import { atSea, groundAt, PLACES, playable, type World } from './world';
 
@@ -74,8 +79,35 @@ export interface StarLook {
   held: Spring;
 }
 
+/** Inside the lighthouse: the opened tower, his way up it and the lock before him. */
+export interface TowerLook {
+  /** The front of the tower, from whole (0) to opened (1). */
+  cut: Spring;
+  /** How much of him moves as on a stair (1), not standing or walking (0); and whether the rail is on his right. */
+  gait: Spring;
+  rail: Spring;
+  /** The lock's panel: how much of it shows, which lock it is (1 shutters, 2 rings, 3 mirrors) and on which floor. */
+  shown: Spring;
+  kind: number;
+  floor: number;
+  /** The lock last before him, still drawn as its panel fades. */
+  lock: Lock | null;
+  pieces: Spring[];
+  glow: Spring[];
+  /** The lamp over the shutters, blinking. */
+  lamp: Spring;
+  /** The flame the girls keep at the foot, and how far up its light has got, in floors. */
+  flame: Spring;
+  beam: Spring;
+  lantern: { x: number; y: number; z: number; shown: Spring };
+}
+
 export interface Look {
-  camera: { x: Spring; ppm: Spring; line: Spring; eye: Spring; toward: number };
+  /**
+   * `zoomTo`, `liftTo` and `lineTo` go to where the camera wants to be at a steady pace; the springs follow them.
+   * `lift` is how many pixels the picture has slid down as the camera rose.
+   */
+  camera: { x: Spring; ppm: Spring; line: Spring; eye: Spring; lift: Spring; toward: number; zoomTo: number; liftTo: number; lineTo: number };
   boat: { buoy: Spring; dip: Spring; tilt: Spring; roll: Spring; yaw: Spring; sail: Spring; billow: Spring; swing: Spring; glow: Spring; beam: Spring; ring: Spring; cold: Spring; y: number; vx: number; accel: number };
   sharks: SharkLook[];
   father: Person;
@@ -92,7 +124,8 @@ export interface Look {
   mate: Mate;
   star: StarLook;
   moon: Moon & { side: 1 | -1 };
-  lighthouse: { lit: Spring; climb: Spring; crank: number; glow: Spring; beam: number; progress: number };
+  lighthouse: { lit: Spring; crank: number; glow: Spring; beam: number };
+  tower: TowerLook;
   dawn: Spring;
   home: { shirts: Spring[]; porch: Spring[]; fire: Spring; chimney: Spring; door: Spring; oven: Spring; saltenas: number; turn: Spring; turned: number; won: Spring };
   ready: boolean;
@@ -113,8 +146,17 @@ export const SEATS = { father: { x: -0.18, y: 0, z: 0.04 }, twinA: { x: -1.42, y
 /** The floor of the boat, in the boat's own metres. */
 export const FLOOR = -0.12;
 
-/** The fastest the camera crosses the sea, in metres a second. */
+/**
+ * The fastest the camera crosses the sea, in metres a second; and zooms, and slides its waterline. Rising and sinking by
+ * the tower it moves the picture at most `CRANE` pixels a second, and never more than `SINK` metres a second.
+ */
 const PAN = 24;
+const ZOOM = 75;
+const SLIDE = 200;
+const CRANE = 700;
+const SINK = 8;
+/** The most pieces a lock has. */
+export const PIECES = GRID * GRID;
 
 /** Seconds a shark takes to fall back from the hull after a strike. */
 const RELEASE_SECONDS = 0.9;
@@ -124,7 +166,7 @@ const lane = (index: number) => -(1.45 + index * 0.4);
 
 export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 }): Look {
   const look: Look = {
-    camera: { x: spring(), ppm: spring(40), line: spring(), eye: spring(2.3), toward: 0 },
+    camera: { x: spring(), ppm: spring(40), line: spring(), eye: spring(2.3), lift: spring(), toward: 0, zoomTo: 40, liftTo: 0, lineTo: 0 },
     boat: { buoy: spring(), dip: spring(), tilt: spring(), roll: spring(), yaw: spring(), sail: spring(1), billow: spring(0.5), swing: spring(), glow: spring(1), beam: spring(), ring: spring(1), cold: spring(), y: 0, vx: 0, accel: 0 },
     sharks: [0, 1].map((index) => ({ yaw: spring(), pitch: spring(), roll: spring(), jaw: spring(), alpha: spring(), z: spring(lane(index)), seen: spring(), eyes: spring(), swim: index * 2, x: 0, y: -4, off: { x: spring(), y: spring() }, strike: null, release: null })),
     father: person(),
@@ -139,7 +181,22 @@ export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 })
     mate: { time: -1, served: false, shown: spring(), flask: spring(), passed: spring(), at: { x: 0, y: 0, z: 0 }, pot: { x: 0, y: 0, z: 0 } },
     star: { x: 0, y: 0, glow: spring(), sky: spring(), streak: 0, held: spring() },
     moon,
-    lighthouse: { lit: spring(), climb: spring(), crank: 0, glow: spring(), beam: PLACES.lighthouse, progress: 0 },
+    lighthouse: { lit: spring(), crank: 0, glow: spring(), beam: PLACES.lighthouse },
+    tower: {
+      cut: spring(),
+      gait: spring(),
+      rail: spring(1),
+      shown: spring(),
+      kind: 0,
+      floor: 0,
+      lock: null,
+      pieces: Array.from({ length: PIECES }, () => spring()),
+      glow: Array.from({ length: PIECES }, () => spring()),
+      lamp: spring(),
+      flame: spring(),
+      beam: spring(),
+      lantern: { x: 0, y: 0, z: 0, shown: spring() },
+    },
     dawn: spring(),
     home: { shirts: Array.from({ length: SHIRTS }, (_, index) => spring(index === 0 ? 1 : 0)), porch: [spring(), spring(), spring()], fire: spring(0.65), chimney: spring(0.3), door: spring(), oven: spring(0.25), saltenas: 0, turn: spring(), turned: 0, won: spring() },
     ready: false,
@@ -461,9 +518,61 @@ function stepStarLook(look: Look, world: World, scene: Scene, seconds: number): 
   pull(view.held, on && star.state === 'held' ? 1 - smooth(STAR.held - 1.2, STAR.held, star.time) : 0, feel(0.35, 1), seconds);
 }
 
+/** The lighthouse's doorway. */
+const DOOR = { x: PLACES.lighthouse + 0.1, z: 0.25 + SEATS.father.z } as const;
+
+/** Where he is in the tower: in through the door to the foot of the stair below 0, then up it. */
+function towerPlace(climb: number): Place {
+  if (climb >= 0) return stairAt(climb);
+  const foot = stairAt(0);
+  const part = climb + 1;
+  const yaw = Math.atan2(DOOR.z - foot.z, foot.x - DOOR.x);
+  return { x: lerp(DOOR.x, foot.x, part), y: lerp(groundAt(DOOR.x), foot.y, smooth(0.2, 0.8, part)), z: lerp(DOOR.z, foot.z, part), yaw };
+}
+
+/** A piece's setting as a number to spring to: a shutter or a mirror is one way or the other, a ring turns the short way. */
+function pieceTarget(lock: Lock, piece: number, from: number): number {
+  if (piece >= piecesOf(lock.kind)) return 0;
+  if (lock.kind === 'shutters') return lock.set[piece] ? 1 : 0;
+  if (lock.kind === 'mirrors') return lock.leaning[piece] ? 1 : 0;
+  // Clockwise as seen is the way round that the stops are counted.
+  return from + wrapAngle((-lock.at[piece]! * TAU) / STOPS - from);
+}
+
+function stepTowerLook(look: Look, world: World, scene: Scene, seconds: number): void {
+  const { tower, phase } = world;
+  const view = look.tower;
+  const open = scene.playing && ((phase === 'lamp' && world.since >= DISEMBARK_SECONDS) || (phase === 'boarding' && world.since < CLIMB.look));
+  pull(view.cut, open ? 1 : 0, feel(1.1, 1), seconds);
+  pull(view.flame, open || (scene.playing && world.lighthouse.lit) ? 1 : 0, feel(0.8, 1), seconds);
+  pull(view.beam, open ? (world.lighthouse.lit ? FLOORS : tower.open) : 0, feel(0.9, 1), seconds);
+
+  const lock = open && phase === 'lamp' ? tower.lock : null;
+  if (lock && lock !== view.lock) {
+    // A new one comes up behind a panel that cannot be seen yet: it starts as it is.
+    view.lock = lock;
+    view.kind = lock.kind === 'shutters' ? 1 : lock.kind === 'rings' ? 2 : 3;
+    view.floor = tower.open;
+    view.pieces.forEach((piece, index) => Object.assign(piece, { x: pieceTarget(lock, index, 0), v: 0 }));
+    for (const glow of view.glow) Object.assign(glow, { x: 0, v: 0 });
+  }
+  const held = view.lock;
+  if (held) view.pieces.forEach((piece, index) => pull(piece, pieceTarget(held, index, piece.x), feel(0.45, 0.85), seconds));
+  view.glow.forEach((glow, index) => {
+    const on = !lock || index >= piecesOf(lock.kind) ? 0 : tower.glimmer === index ? 0.6 + 0.4 * Math.sin(world.time * 6) : tower.chosen === index ? 0.55 : 0;
+    pull(glow, on, feel(0.25, 1), seconds);
+  });
+  pull(view.shown, lock ? 1 : 0, feel(0.5, 1), seconds);
+  pull(view.lamp, lock?.kind === 'shutters' && blinking(lock.signal, world.time) ? 1 : 0, feel(0.2, 1), seconds);
+}
+
 function stepFamily(look: Look, world: World, scene: Scene, seconds: number): void {
-  const { phase, boat, time, since } = world;
+  const { phase, boat, time, since, tower } = world;
   const { father, twinA, twinB, wound, lighthouse } = look;
+  // Inside the tower: from the step in at its door until he is out of it again.
+  const inside = (phase === 'lamp' || phase === 'boarding') && tower.climb > -0.999;
+  /** On his way up the stair. Down, he goes where nobody sees. */
+  const climbing = phase === 'lamp' && tower.climb < tower.open;
   const hopStage = boat.hop;
   const biting = world.sharks.some((shark) => shark.mode === 'bite');
   // What is coming up beside them: he keeps it off with his arm over the side, and the girls pull away from it.
@@ -481,18 +590,15 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   let fatherLand: { x: number; y: number } | null = null;
   let twinALand: { x: number; y: number } | null = null;
   let twinBLand: { x: number; y: number } | null = null;
-  let climbing = 0;
   const off = (x: number) => ({ x, y: groundAt(x) });
-  if (phase === 'lamp') {
-    const door = PLACES.lighthouse - 0.95;
-    fatherLand = { x: door, y: groundAt(door) };
+  if (phase === 'lamp' || (phase === 'boarding' && inside)) {
+    fatherLand = off(DOOR.x);
     twinALand = off(PLACES.crank - 0.55);
     twinBLand = off(PLACES.crank + 0.55);
-    if (Math.abs(father.x - door) < 0.4) climbing = lighthouse.progress;
   } else if (phase === 'boarding') {
-    // Down first, then across, then aboard.
-    if (since < 1.7) {
-      fatherLand = off(since < 0.9 ? PLACES.lighthouse - 0.95 : PLACES.pier - 0.2);
+    // Across to the boat, then aboard.
+    if (since < BOARD_SECONDS - 1.1) {
+      fatherLand = off(PLACES.pier - 0.2);
       twinALand = off(PLACES.pier + 0.2);
       twinBLand = off(PLACES.pier + 0.7);
     }
@@ -506,8 +612,6 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
     twinBLand = off(-0.15);
   }
 
-  // Up as fast as the light is set going; down hand over hand, never in a drop.
-  pull(lighthouse.climb, towards(lighthouse.climb.x, climbing, 1.3 * seconds), feel(0.2, 1), seconds);
   const walker = (who: Person, seat: { x: number; y: number; z: number }, land: { x: number; y: number } | null) =>
     place(look, world, who, seat, land, phase === 'dawn' ? 3 : 6, seconds);
   const back = coming && playable(phase) ? -side * 0.2 : null;
@@ -516,17 +620,39 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   // To take the mate she scoots along the thwart towards him.
   const amberSeat = tended ? { ...SEATS.tend, z: side * SEATS.tend.z } : back !== null ? { ...SEATS.twinB, z: back } : sharing && mate.time > MATE.pour ? { ...SEATS.twinB, x: 0.68 } : SEATS.twinB;
   const amber = walker(twinB, amberSeat, twinBLand);
-  // The stair up the lighthouse.
-  father.at.y += lighthouse.climb.x * 6.4;
+  // In the tower his place is the stair's, not the ground's.
+  const onTower = towerPlace(tower.climb);
+  if (inside) {
+    const part = clamp((tower.climb + 1) * 4, 0, 1);
+    father.at.x = lerp(father.at.x, onTower.x, part);
+    father.at.y = lerp(father.at.y, onTower.y, part);
+    father.at.z = lerp(father.at.z, onTower.z, part);
+    father.at.roll *= 1 - part;
+    // Standing on a landing he keeps far enough out to be clear of the lock's panel; at the top, out on the gallery.
+    const landing = Math.round(clamp(tower.climb, 0, FLOORS));
+    const out = stairAt(landing).x - PLACES.lighthouse;
+    const still = (1 - smooth(0, 0.25, Math.abs(tower.climb - landing))) * (1 - clamp(look.tower.gait.x, 0, 1));
+    const wanted = landing === FLOORS ? GALLERY_SPOT.out : PANEL.size / 2 + 0.24;
+    father.at.x += Math.sign(out) * Math.max(0, wanted - Math.abs(out)) * still;
+    if (landing === FLOORS) father.at.y += GALLERY_SPOT.up * still;
+  }
+  pull(look.tower.gait, climbing && tower.climb >= 0 ? 1 : 0, feel(0.6, 1), seconds);
+  pull(look.tower.rail, Math.cos(onTower.yaw) >= -0.01 ? 1 : 0, feel(0.4, 1), seconds);
+  const right = clamp(look.tower.rail.x, 0, 1);
 
   // The father.
   let angles: pose.Angles;
   let yaw = facing;
-  if (phase === 'lamp') {
-    if (lighthouse.climb.x > 0.03) {
-      angles = pose.climbing(lighthouse.climb.x * 38);
-      yaw = Math.PI / 2;
-    } else if (dad.moving) {
+  if (inside && tower.climb >= FLOORS && world.lighthouse.lit) {
+    // The lamp alight, he waves down to them from the gallery.
+    angles = pose.waving(time);
+    yaw = -Math.PI / 2;
+  } else if (inside) {
+    // In at the door on the flat; on the stair, facing up it, or the lock.
+    angles = climbing && tower.climb < 0 ? pose.walking((tower.climb + 1) * 7) : pose.withLantern(right);
+    yaw = climbing ? onTower.yaw : onTower.x > PLACES.lighthouse ? Math.PI + 0.5 : -0.5;
+  } else if (phase === 'lamp') {
+    if (dad.moving) {
       angles = pose.walking(father.stride * 3.4, true);
       yaw = facingYaw(dad.dir);
     } else {
@@ -555,13 +681,24 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   } else angles = scene.invited ? pose.waving(time + 1) : pose.atMast;
   pose.move(father.figure, angles, seconds);
   pose.turn(father.figure, scene.invited && !scene.playing ? Math.PI : yaw, seconds);
+  // On the stair his feet go from step to step, and no spring would keep up with them.
+  const weight = clamp(look.tower.gait.x, 0, 1);
+  if (weight > 0.001) {
+    const flight = clamp(Math.floor(tower.climb), 0, FLOORS - 1);
+    const step = pose.onStair({ ...STAIR, run: flightRun(flight) }, clamp(tower.climb, 0, FLOORS) * STEPS, right);
+    for (const joint of pose.JOINTS) {
+      const value = father.figure.joints[joint];
+      // As the gait lets go, the joint keeps what speed it has and moves on to its next pose.
+      Object.assign(value, { x: lerp(value.x, step[joint] ?? 0, weight), v: value.v * (1 - weight) });
+    }
+  }
 
   // The girls.
   const girl = (who: Person, walk: { moving: boolean; dir: number }, land: { x: number; y: number } | null, lag: number, tending: boolean) => {
     let form: pose.Angles;
     // Aboard, they sit turned a little towards us.
     let turned = facing - 0.5 * Math.cos(facing);
-    if (phase === 'lamp') {
+    if (phase === 'lamp' || inside) {
       if (walk.moving) {
         form = pose.walking(who.stride * 4.4, true);
         turned = facingYaw(walk.dir);
@@ -596,6 +733,14 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   girl(twinB, amber, twinBLand, 1, tended);
   for (const who of [father, twinA, twinB]) pose.trail(who.figure, who.at.x, who.at.y, seconds);
 
+  // Standing, the lantern hangs from the hand nearer us; climbing, that one takes the rail and the other holds it.
+  const hand = (side: 1 | -1) =>
+    pose.armPoint('father', { x: father.at.x, y: father.at.y, z: father.at.z, yaw: father.figure.yaw.x, roll: father.at.roll, joints: (joint) => father.figure.joints[joint].x }, side);
+  const [rightHand, leftHand] = [hand(1), hand(-1)];
+  const held = lerp(right, 1 - right, weight);
+  Object.assign(look.tower.lantern, { x: lerp(leftHand.x, rightHand.x, held), y: lerp(leftHand.y, rightHand.y, held) - 0.12, z: lerp(leftHand.z, rightHand.z, held) });
+  pull(look.tower.lantern.shown, inside && look.tower.cut.x > 0.5 && tower.climb > -0.7 ? 1 : 0, feel(0.4, 1), seconds);
+
   pull(wound.shirt, world.wound.bites > 0 ? 1 : 0, feel(0.5, 1), seconds);
   pull(wound.cloth, world.wound.bites > 0 && time - world.wound.since > 1.9 ? 1 : 0, feel(0.5, 0.9), seconds);
   pull(look.wrap, phase === 'ashore' && look.mum.errand === 'comfort' && !look.mum.walking ? 1 : 0, feel(0.8, 1), seconds);
@@ -612,25 +757,29 @@ export function stepLook(look: Look, world: World, scene: Scene, seconds: number
     Object.assign(look.camera.ppm, { x: goal.ppm });
     Object.assign(look.camera.line, { x: goal.line });
     Object.assign(look.camera.eye, { x: goal.eye });
-    look.camera.toward = goal.x;
+    Object.assign(look.camera.lift, { x: goal.focus * goal.ppm, v: 0 });
+    Object.assign(look.camera, { toward: goal.x, zoomTo: goal.ppm, liftTo: goal.focus * goal.ppm, lineTo: goal.line });
     look.boat.buoy.x = waveHeight(world.boat.x, 0, world.time);
     look.boat.y = look.boat.buoy.x;
     look.ready = true;
   }
   const follow = scene.playing && (playable(world.phase) || world.phase === 'washing');
-  // Crossing the whole sea, it travels and never whips round.
+  // Crossing the whole sea, it travels and never whips round; nor does it snap in on the tower.
   look.camera.toward = towards(look.camera.toward, goal.x, PAN * seconds);
+  look.camera.zoomTo = towards(look.camera.zoomTo, goal.ppm, ZOOM * seconds);
+  look.camera.liftTo = towards(look.camera.liftTo, goal.focus * look.camera.ppm.x, Math.min(CRANE, SINK * look.camera.ppm.x) * seconds);
+  look.camera.lineTo = towards(look.camera.lineTo, goal.line, SLIDE * seconds);
   pull(look.camera.x, look.camera.toward, feel(follow ? 0.8 : 1.5, 1), seconds);
-  pull(look.camera.ppm, goal.ppm, feel(1.6, 1), seconds);
-  pull(look.camera.line, goal.line, feel(1.6, 1), seconds);
+  pull(look.camera.ppm, look.camera.zoomTo, feel(1.6, 1), seconds);
+  pull(look.camera.line, look.camera.lineTo, feel(1.6, 1), seconds);
   pull(look.camera.eye, goal.eye, feel(1.6, 1), seconds);
+  pull(look.camera.lift, look.camera.liftTo, feel(0.7, 1), seconds);
 
   stepBoatLook(look, world, scene.playing, seconds);
 
   const { lighthouse } = look;
-  const holding = world.lighthouse.progress > lighthouse.progress + 1e-6 && world.since >= DISEMBARK_SECONDS;
-  lighthouse.crank += holding ? 7 * seconds : 0;
-  lighthouse.progress = world.lighthouse.progress;
+  // The girls turn the works while he is inside: hard while he climbs.
+  if (world.phase === 'lamp' && world.tower.climb > -1) lighthouse.crank += (world.tower.climb < world.tower.open ? 5 : 1) * seconds;
   pull(lighthouse.lit, world.lighthouse.lit ? 1 : 0, feel(1.4, 1), seconds);
   const beam = scene.playing && (world.phase === 'back' || world.phase === 'boarding') ? world.lighthouse.beam : null;
   // Slow enough that the first frame of a new sweep is still all but unseen.
@@ -640,6 +789,7 @@ export function stepLook(look: Look, world: World, scene: Scene, seconds: number
 
   stepMum(look, world, scene, seconds, random);
   stepFamily(look, world, scene, seconds);
+  stepTowerLook(look, world, scene, seconds);
   // After the family: the jaws and the mate go to where their hands are.
   stepMate(look, world, seconds);
   world.sharks.forEach((_, index) => stepSharkLook(look, world, scene, index, seconds));
@@ -672,7 +822,9 @@ function resetBehindVeil(look: Look, world: World): void {
   put(look.wrap, 0);
   put(look.lighthouse.lit, 0);
   put(look.lighthouse.glow, 0);
-  put(look.lighthouse.climb, 0);
+  const { tower } = look;
+  for (const value of [tower.cut, tower.shown, tower.gait, tower.flame, tower.beam, tower.lantern.shown]) put(value, 0);
+  put(tower.rail, 1);
   put(look.dawn, 0);
   look.ready = false;
 }

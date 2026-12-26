@@ -51,6 +51,10 @@ export const shell = {
   'login.captchaRetry': 'Try again',
   'login.newBackground': 'New background',
   'login.seaGame': 'Play the night sea game: sail to the lighthouse',
+  'login.sea.hint': 'Give me a hint',
+  'login.sea.answer': 'Answer, {count} letters',
+  'login.sea.by': 'by {author}',
+  'login.sea.solved': 'Solved.',
   'login.backToSignIn': 'Back to sign in',
 
   'period.label': 'Reporting period',

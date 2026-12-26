@@ -29,11 +29,11 @@ describe('the first trip', () => {
     expect(winRate({ ...GOOD, lights: false }, ROUNDS).rate).toBeLessThan(0.4);
   });
 
-  it('has no bite that could not be answered, and lasts about a minute', () => {
+  it('has no bite that could not be answered, and lasts about a minute and a half, the climb included', () => {
     const { rate, seconds } = winRate(PERFECT, ROUNDS);
     expect(rate).toBeGreaterThan(0.97);
-    expect(seconds).toBeGreaterThan(50);
-    expect(seconds).toBeLessThan(85);
+    expect(seconds).toBeGreaterThan(60);
+    expect(seconds).toBeLessThan(105);
   });
 });
 

@@ -18,7 +18,8 @@ function limit(path: string, key: string): number {
   if (path === 'camera.ppm') return 1.6;
   // The lighthouse's sweep crosses the sea in under two seconds.
   if (path === 'island.beam') return 0.8;
-  if (path === 'camera.line') return 12;
+  // Coming down from the top of the lighthouse the picture cranes: about as fast as it pans across the sea.
+  if (path === 'camera.line') return 16;
   if (path === 'camera.eye') return 0.15;
   if (key === 'time') return 0.02;
   if (key === 'swim') return 0.4;
@@ -55,6 +56,8 @@ function unseen(name: string, before: Map<string, number>, after: Map<string, nu
   if (name === 'mate.x' || name === 'mate.y' || name === 'mate.z') return faded('mate.shown');
   if (name.startsWith('mate.pot')) return faded('mate.flask');
   if (name === 'cycle') return faded('props.axe') && faded('props.shirt');
+  if (/^tower\.(kind|floor|from|to|pieces|glow)/.test(name)) return faded('tower.shown');
+  if (name === 'tower.lantern.x' || name === 'tower.lantern.y' || name === 'tower.lantern.z') return faded('tower.lantern.shown');
   return false;
 }
 

@@ -21,14 +21,10 @@ import { makeStar } from './models/star';
 import { makeSky } from './sky';
 import { LAMPS, makeWater, type Lamp } from './water';
 
-/** Which of the game's marks to show: the lantern's charge, and the light being set going. */
+/** Which of the game's marks to show: the lantern's charge. */
 export interface Marks {
   charge: boolean;
-  lamp: boolean;
 }
-
-/** Where the ring for the lighthouse stands, clear of the tower and of the boat's mast. */
-export const LAMP_RING = { x: PLACES.lighthouse - 3.4, y: 5.4 } as const;
 
 export interface Stage {
   /** The canvas and the view in CSS pixels. */
@@ -136,9 +132,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   rim.position.set(-10, 8, -12);
 
   const chargeRing = makeRing();
-  const lampRing = makeRing();
   const warm = new THREE.Color('#ffc374');
-  const bright = new THREE.Color('#fff4da');
   const cold = new THREE.Color('#7f9cc4');
   const tint = new THREE.Color();
   const spot = new THREE.Vector3();
@@ -158,9 +152,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   veil.frustumCulled = false;
   veil.renderOrder = 100;
 
-  scene.add(chargeRing.mesh, lampRing.mesh, veil, sky.mesh, water.root, seabed.root, boat.root, boat.beam, father.root, twinA.root, twinB.root, ...sharks.map((shark) => shark.root), home.root, island.root, star.root, mate.root, fx.root, air, moon, moon.target, rim);
+  scene.add(chargeRing.mesh, veil, sky.mesh, water.root, seabed.root, boat.root, boat.beam, father.root, twinA.root, twinB.root, ...sharks.map((shark) => shark.root), home.root, island.root, star.root, mate.root, fx.root, air, moon, moon.target, rim);
   /** What the water does not mirror. */
-  const unmirrored = [sky.mesh, water.root, seabed.root, fx.root, veil, chargeRing.mesh, lampRing.mesh, boat.beam, ...sharks.map((shark) => shark.root)];
+  const unmirrored = [sky.mesh, water.root, seabed.root, fx.root, veil, chargeRing.mesh, boat.beam, ...sharks.map((shark) => shark.root)];
 
   // Every shader is built now, for the screen and for the mirrored picture, without holding up the page: compiling one
   // the first time a shark appears would stall the night. Nothing is drawn until they are ready.
@@ -357,11 +351,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
         viewport: pixels,
       });
 
-      // Rings of a steady size on the screen, whatever the zoom.
+      // A ring of a steady size on the screen, whatever the zoom.
       spot.set(pose.boat.x + Math.cos(pose.boat.yaw) * 0.46, pose.boat.y + 2.31, 0.5);
-      chargeRing.set(spot, 27 / frame.ppm, pose.boat.ring, tint.copy(warm).lerp(cold, pose.boat.cold), 0, marks.charge, seconds);
-      spot.set(LAMP_RING.x, LAMP_RING.y, pose.island.z);
-      lampRing.set(spot, 42 / frame.ppm, pose.island.progress, tint.copy(warm).lerp(bright, pose.island.progress), pose.island.progress, marks.lamp, seconds);
+      chargeRing.set(spot, 27 / frame.ppm, pose.boat.ring, tint.copy(warm).lerp(cold, pose.boat.cold), marks.charge, seconds);
 
       veil.visible = pose.veil > 0.001;
       veil.material.uniforms.uDark!.value = pose.veil;

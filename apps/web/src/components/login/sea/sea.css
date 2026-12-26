@@ -120,8 +120,7 @@ html:has(.sea) { scrollbar-gutter: auto; }
 .sea-hints__row { display: flex; gap: 22px; }
 .sea-hints__pair { display: inline-flex; align-items: center; gap: 6px; }
 .sea-hints kbd,
-.sea-again kbd,
-.sea-ui__lamp kbd {
+.sea-again kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -137,32 +136,82 @@ html:has(.sea) { scrollbar-gutter: auto; }
 .sea-hints__pressed { fill: rgba(255, 180, 98, 0.35); }
 .sea-again { flex-direction: row; gap: 14px; bottom: 26px; animation-delay: 0.6s; }
 
-/* The keys by the lighthouse, inside the ring the scene draws there. */
-.sea-ui__lamp {
+/* The day's clue, on a board beside the tower. */
+.sea-board {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 72px;
-  height: 72px;
-  margin: -36px 0 0 -36px;
+  top: 50%;
+  right: clamp(16px, 8vw, 160px);
+  translate: 0 -50%;
+  width: min(372px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 24px;
+  border: 1px solid var(--border-popover);
+  border-radius: var(--radius-dialog);
+  background: rgba(8, 12, 22, 0.74);
+  backdrop-filter: blur(14px);
+  color: var(--text-heading);
+  pointer-events: auto;
+  animation: sea-board var(--motion-enter) var(--ease-out) backwards;
+}
+@keyframes sea-board { from { opacity: 0; transform: translateY(16px); } }
+.sea-board p { margin: 0; }
+.sea-board__clue { font-size: 23px; line-height: 1.45; text-wrap: balance; }
+.sea-board__clue [data-role] { text-underline-offset: 5px; text-decoration-thickness: 2px; text-decoration-line: underline; }
+.sea-board__clue [data-role='def'] { text-decoration-color: var(--color-warning); }
+.sea-board__clue [data-role='ind'] { text-decoration-color: var(--accent-primary); text-decoration-style: dashed; }
+.sea-board__clue [data-role='fod'] { text-decoration-color: var(--color-profit); text-decoration-style: dotted; }
+.sea-board__count { color: var(--text-secondary); white-space: nowrap; }
+/* A box for each letter; the longest word sets their width, so that it always fits on one line. */
+.sea-board__boxes {
+  --box: min(32px, calc((322px - (var(--longest) - 1) * 4px) / var(--longest)));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  cursor: text;
+}
+.sea-board__word { display: flex; gap: 4px; }
+.sea-board__box {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: var(--box);
+  height: 40px;
+  border: 1px solid var(--border-popover);
+  border-bottom-width: 3px;
+  border-radius: 7px;
+  font-size: 20px;
+  transition: border-color 0.2s var(--ease-out), background-color 0.2s var(--ease-out);
+}
+.sea-board__box[data-given] { color: var(--color-warning); }
+.sea-board__boxes:focus-within .sea-board__box[data-next] { border-color: var(--border-focus); background: rgba(255, 255, 255, 0.06); }
+.sea-board[data-solved] .sea-board__box { border-color: var(--color-warning); background: rgba(245, 158, 11, 0.14); }
+.sea-board__boxes[data-wrong] { animation: sea-wrong 0.4s var(--ease-out); }
+@keyframes sea-wrong { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+/* The field that takes the typing lies unseen under the boxes. */
+.sea-board__field { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.sea-board__help {
+  min-height: 40px;
+  padding: 8px 18px;
+  border: 1px solid var(--border-popover);
+  border-radius: 999px;
+  background: transparent;
   color: var(--text-heading);
-  opacity: 0;
-  transition: opacity var(--motion-base) var(--ease-out);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
 }
-.sea-ui__lamp-keys {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  translate: -50% 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
-}
+.sea-board__help:hover { border-color: var(--border-hover); background: rgba(255, 255, 255, 0.06); }
+.sea-board__help:focus-visible { outline: none; border-color: var(--border-focus); box-shadow: inset 0 0 0 1px var(--border-focus); }
+.sea-board__explain { color: var(--text-secondary); font-size: 16px; line-height: 1.5; }
+.sea-board__unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sea-board__credit { color: var(--text-muted); font-size: 13px; }
+.sea-board__credit a { color: var(--text-secondary); }
 
 @media (prefers-reduced-motion: reduce) {
-  .sea, .sea-hints, .sea-again { animation: none; }
+  .sea, .sea-hints, .sea-again, .sea-board, .sea-board__boxes[data-wrong] { animation: none; }
 }

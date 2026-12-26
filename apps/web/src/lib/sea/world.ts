@@ -4,6 +4,7 @@
  */
 import { newBoat, type Boat, type Helm } from './boat';
 import { newLantern, type Lantern, type Point } from './light';
+import type { Lock, Turn } from './locks/lock';
 import { newStar, type Star } from './star';
 import { newShark, type Shark } from './threats/shark';
 import { waveHeight } from './water';
@@ -85,11 +86,12 @@ export interface World {
   };
   blood: Blood[];
   star: Star;
+  tower: Tower;
   lighthouse: {
-    /** How far the holding of the light has got, from 0 to 1. */
-    progress: number;
     lit: boolean;
     clock: number;
+    /** Seconds from one sweep to the next: fewer for a climb made without help. */
+    period: number;
     /** Where the sweeping beam falls on the water, while it sweeps. */
     beam: number | null;
   };
@@ -101,6 +103,28 @@ export interface World {
   veil: number | null;
 }
 
+/** The way up the lighthouse: the stair, and what bars it. */
+export interface Tower {
+  /** Three locks, or the day's word. Null until they are at the door. */
+  bar: 'locks' | 'word' | null;
+  /** The floor the way is open to: 0 at the foot of the stair, 3 at the lamp. */
+  open: number;
+  /** Where he is, in floors: -1 outside the door, 0 at the foot of the stair, 3 at the lamp. */
+  climb: number;
+  /** The lock before him, once he stands at it. */
+  lock: Lock | null;
+  /** The piece the arrows are on. */
+  chosen: number;
+  /** Seconds since the lock last came nearer to opening, how near it has come, and the piece that glimmers. */
+  stuck: number;
+  best: number;
+  glimmer: number | null;
+  /** Hints given. */
+  helps: number;
+}
+
+export const newTower = (): Tower => ({ bar: null, open: 0, climb: -1, lock: null, chosen: 0, stuck: 0, best: 0, glimmer: null, helps: 0 });
+
 /** What the person asks for on one step. */
 export interface Input extends Helm {
   /** The light button is down. */
@@ -109,11 +133,20 @@ export interface Input extends Helm {
   press: boolean;
   /** Where the mouse points, in metres; null aims by itself. */
   aim: Point | null;
+  /** Before a lock: on to the next or the last piece, or turn the chosen one. Each for one step only. */
+  choose: -1 | 0 | 1;
+  twist: -1 | 0 | 1;
+  /** A piece clicked: chosen and turned at once. */
+  pick: Turn | null;
+  /** Whether there is a word for today. */
+  word: 'none' | 'coming' | 'ready';
+  /** He has it: the helps it took. */
+  solved: { helps: number } | null;
 }
 
-export const NO_INPUT: Input = { drive: 0, target: null, hop: false, lower: false, light: false, press: false, aim: null };
+export const NO_INPUT: Input = { drive: 0, target: null, hop: false, lower: false, light: false, press: false, aim: null, choose: 0, twist: 0, pick: null, word: 'none', solved: null };
 
-export type SeaEventType = 'leap' | 'splash' | 'lunge' | 'bite' | 'miss' | 'flash' | 'repel' | 'struck' | 'dark' | 'relit' | 'lamp' | 'won' | 'lost' | 'star' | 'caught';
+export type SeaEventType = 'leap' | 'splash' | 'lunge' | 'bite' | 'miss' | 'flash' | 'repel' | 'struck' | 'dark' | 'relit' | 'turn' | 'open' | 'lamp' | 'won' | 'lost' | 'star' | 'caught';
 
 export interface SeaEvent {
   type: SeaEventType;
@@ -132,7 +165,8 @@ export const newWorld = (night: number): World => ({
   director: { atSea: 0, arrival: 1, extra: 0, keen: false, side: 1, struck: Number.NEGATIVE_INFINITY },
   blood: Array.from({ length: 6 }, () => ({ x: 0, y: 0, age: -1 })),
   star: newStar(),
-  lighthouse: { progress: 0, lit: false, clock: 0, beam: null },
+  tower: newTower(),
+  lighthouse: { lit: false, clock: 0, period: 9, beam: null },
   wound: { bites: 0, since: 0 },
   bore: { x: 0, height: 0 },
   veil: null,

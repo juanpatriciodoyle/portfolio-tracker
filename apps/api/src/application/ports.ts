@@ -1,5 +1,6 @@
 import type { BillingCadence, CalendarDate, CostCadence, FixedCostCategory, FxRateSource, HousingTenure } from '../contracts/vocabulary';
 import type { BenchmarkSource } from '../contracts/benchmark';
+import type { Criptico } from '../contracts/criptico';
 import type { DistributionPoint, IncomeDistribution } from '../domain/benchmarks';
 import type { FxRates } from '../domain/phaseComparison';
 import type { NewUserDefaults } from '../domain/newUser';
@@ -459,4 +460,11 @@ export type CaptchaOutcome = 'passed' | 'refused' | 'unavailable';
  */
 export interface CaptchaVerifier {
   verify(token: string, remoteIp: string | undefined): Promise<CaptchaOutcome>;
+}
+
+/** Port: a site that publishes Spanish cryptic clues. */
+export interface CripticoSource {
+  readonly name: string;
+  /** Its clues released by `today` (in Buenos Aires), newest first, one to a day. Throws when it cannot be read. */
+  recent(today: CalendarDate): Promise<Criptico[]>;
 }

@@ -5,20 +5,31 @@
  */
 import { stepBoat, type Helm } from './boat';
 import { LIGHT, putOut, stepLantern, swing } from './light';
+import { isOpen, newLock, nextTurn, piecesOf, scoreOf, turnPiece } from './locks/lock';
 import { bleed, NIGHTS_BUILT, paceOf, stepBlood, stepDirector } from './nights';
 import { newStar, STAR, stepStar } from './star';
 import { driveBack, flee, hunting, SHARK, stepShark, type Hunt, type Shark } from './threats/shark';
+import { FLOORS } from './tower';
+import { clamp, towards } from './math';
 import { atSea, goTo, lanternAt, LIVES, newWorld, PLACES, playable, STEP, type Input, type SeaEvent, type SeaEventType, type World } from './world';
 
-/** Seconds of holding the light that set the lighthouse going, and of the family getting there. */
-export const LAMP_SECONDS = 2.5;
+/** Seconds of the family getting ashore. */
 export const DISEMBARK_SECONDS = 1.6;
-const BOARD_SECONDS = 2.4;
+/**
+ * The climb: seconds in at the door and up one floor. At the top he looks out for a moment, the tower closes round him,
+ * and he is down again, a floor in `down` seconds, where nobody sees. Today's word is waited for at the door this long,
+ * and a lock that has come no nearer to opening in `glimmer` seconds shows which piece to turn.
+ */
+export const CLIMB = { door: 1.2, floor: 3.6, look: 0.9, close: 1.6, down: 0.25, word: 8, glimmer: 20 } as const;
+/** He comes out of the door, then all three walk to the boat and climb in. */
+export const BOARD_SECONDS = 5.4;
 const DAWN_SECONDS = 9;
-/** The sweep: how often, how long it takes, how fast it crosses the water and how wide it falls. */
-export const BEAM = { period: 7, seconds: 2.3, speed: 45, width: 2.2 } as const;
+/** The sweep: how long it takes, how fast it crosses the water and how wide it falls; and the fewest and most seconds between two. */
+export const BEAM = { seconds: 2.3, speed: 45, width: 2.2, often: 5, seldom: 9 } as const;
 const BORE = { height: 1.5, speed: 12 } as const;
 const VEIL_SECONDS = 0.6;
+
+type Tell = (type: SeaEventType, x: number, y: number) => void;
 
 /** How dark the fade between two nights is, from 0 to 1. */
 export const veilOf = ({ veil }: World): number => (veil === null ? 0 : veil < VEIL_SECONDS ? veil / VEIL_SECONDS : Math.max(0, 2 - veil / VEIL_SECONDS));
@@ -69,9 +80,71 @@ function scripted(world: World): Helm {
   return { drive: 0, target, hop: false, lower: phase !== 'moored' };
 }
 
+/** Turns a piece of the lock before him, and glimmers for him if it has come no nearer for too long. */
+function stepLock(world: World, input: Input, random: () => number, seconds: number, tell: Tell): void {
+  const { tower } = world;
+  if (tower.lock === null) {
+    tower.lock = newLock(tower.open, random);
+    Object.assign(tower, { chosen: 0, stuck: 0, best: scoreOf(tower.lock), glimmer: null });
+  }
+  const { lock } = tower;
+  const count = piecesOf(lock.kind);
+  if (input.choose !== 0) tower.chosen = (tower.chosen + input.choose + count) % count;
+  const turn = input.pick ?? (input.twist === 0 ? null : { piece: tower.chosen, way: input.twist });
+  if (turn && turn.piece >= 0 && turn.piece < count) {
+    tower.chosen = turn.piece;
+    turnPiece(lock, turn);
+    tell('turn', PLACES.lighthouse, 3);
+    const score = scoreOf(lock);
+    if (score > tower.best || tower.glimmer === turn.piece) Object.assign(tower, { stuck: 0, glimmer: null });
+    tower.best = Math.max(tower.best, score);
+    if (isOpen(lock)) {
+      Object.assign(tower, { open: tower.open + 1, lock: null, glimmer: null });
+      tell('open', PLACES.lighthouse, 3);
+      return;
+    }
+    // Still glimmering, it shows what is right to turn now.
+    if (tower.glimmer !== null) tower.glimmer = nextTurn(lock)?.piece ?? null;
+  }
+  tower.stuck += seconds;
+  if (tower.glimmer === null && tower.stuck >= CLIMB.glimmer) {
+    tower.glimmer = nextTurn(lock)?.piece ?? null;
+    tower.helps += 1;
+  }
+}
+
+/**
+ * Up the lighthouse: in at the door, then floor by floor as each way opens, through three locks or with the day's word.
+ * At the top the lamp is lit.
+ */
+function stepTower(world: World, input: Input, random: () => number, seconds: number, tell: Tell): void {
+  const { tower, lighthouse } = world;
+  if (world.since < DISEMBARK_SECONDS) return;
+  if (tower.bar === null) {
+    // Today's word may still be on its way: they wait a little for it.
+    if (input.word === 'coming' && world.since < DISEMBARK_SECONDS + CLIMB.word) return;
+    tower.bar = input.word === 'ready' ? 'word' : 'locks';
+  }
+  tower.climb = towards(tower.climb, tower.open, seconds / (tower.climb < 0 ? CLIMB.door : CLIMB.floor));
+  if (tower.climb < tower.open) return;
+  if (tower.open >= FLOORS) {
+    lighthouse.lit = true;
+    lighthouse.period = clamp(BEAM.often + tower.helps, BEAM.often, BEAM.seldom);
+    // The first sweep comes as they push off.
+    lighthouse.clock = 0;
+    tell('lamp', PLACES.lighthouse, 10);
+    goTo(world, 'boarding');
+  } else if (tower.bar === 'locks') {
+    stepLock(world, input, random, seconds, tell);
+  } else if (input.solved) {
+    Object.assign(tower, { open: FLOORS, helps: input.solved.helps });
+    tell('open', PLACES.lighthouse, 3);
+  }
+}
+
 export function stepWorld(world: World, input: Input, random: () => number, seconds: number = STEP): SeaEvent[] {
   const events: SeaEvent[] = [];
-  const tell = (type: SeaEventType, x: number, y: number) => events.push({ type, x, y });
+  const tell: Tell = (type, x, y) => events.push({ type, x, y });
   stepVeil(world, seconds);
   world.time += seconds;
   world.since += seconds;
@@ -183,7 +256,7 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
   lighthouse.beam = null;
   if (lighthouse.lit) {
     lighthouse.clock += seconds;
-    const into = lighthouse.clock % BEAM.period;
+    const into = lighthouse.clock % lighthouse.period;
     if (into < BEAM.seconds) lighthouse.beam = PLACES.lighthouse - into * BEAM.speed;
   }
   if (lighthouse.beam !== null && world.phase === 'back') {
@@ -200,17 +273,10 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
       if (boat.x >= PLACES.dock - 0.6) goTo(world, 'lamp');
       break;
     case 'lamp':
-      if (world.since >= DISEMBARK_SECONDS && input.light) lighthouse.progress = Math.min(1, lighthouse.progress + seconds / LAMP_SECONDS);
-      else lighthouse.progress = Math.max(0, lighthouse.progress - seconds / 1.2);
-      if (lighthouse.progress >= 1) {
-        lighthouse.lit = true;
-        // The first sweep comes as they push off.
-        lighthouse.clock = 0;
-        tell('lamp', PLACES.lighthouse, 10);
-        goTo(world, 'boarding');
-      }
+      stepTower(world, input, random, seconds, tell);
       break;
     case 'boarding':
+      if (world.since >= CLIMB.look + CLIMB.close) world.tower.climb = towards(world.tower.climb, -1, seconds / CLIMB.down);
       if (world.since >= BOARD_SECONDS) {
         goTo(world, 'back');
         world.star = newStar(world.star.fallen);

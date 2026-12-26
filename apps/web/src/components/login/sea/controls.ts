@@ -1,13 +1,16 @@
 /**
  * Keyboard and mouse, turned into what the rules understand. Arrows or A and D sail, up hops, down lowers the sail and
  * Space holds the light; with the mouse the boat follows the pointer, a flick up hops, a flick down lowers the sail and
- * the button holds the light.
+ * the button holds the light. Before a lock, left and right choose a piece, up and down turn it, and a click turns the
+ * piece under it.
  */
 import { NO_INPUT, type Input } from '../../../lib/sea/world';
 
 export interface Controls {
   /** What is asked for on one step. Taps and flicks are handed out once. */
   read(toWorld: (x: number, y: number) => { x: number; y: number }): Input;
+  /** Where on the screen the button was pressed since last asked, if it was. */
+  clicked(): { x: number; y: number } | null;
   /** Forgets whatever is held: after leaving, nothing stays pressed. */
   release(): void;
   dispose(): void;
@@ -54,10 +57,15 @@ export function createControls(events: ControlEvents): Controls {
   let flickedAt = Number.NEGATIVE_INFINITY;
   let flickedUp = false;
   let trail: { at: number; x: number; y: number }[] = [];
+  let choose: Input['choose'] = 0;
+  let twist: Input['twist'] = 0;
+  let click: { x: number; y: number } | null = null;
 
   const release = () => {
     held.clear();
     hop = press = button = false;
+    choose = twist = 0;
+    click = null;
     lowerUntil = 0;
     trail = [];
   };
@@ -68,6 +76,8 @@ export function createControls(events: ControlEvents): Controls {
       events.onLeave();
       return;
     }
+    // What is typed in a field, or pressed on the clue's board, is for them.
+    if (event.target instanceof Element && event.target.closest('input, textarea, select, .sea-board')) return;
     const action = KEYS[event.code];
     if (!action) return;
     if (!events.playing() || events.over()) {
@@ -77,6 +87,8 @@ export function createControls(events: ControlEvents): Controls {
     if (!event.repeat) {
       if (action === 'up') hop = true;
       if (action === 'light') press = true;
+      if (action === 'left' || action === 'right') choose = action === 'left' ? -1 : 1;
+      if (action === 'up' || action === 'down') twist = action === 'up' ? 1 : -1;
     }
     held.add(event.code);
     steering = 'keys';
@@ -109,6 +121,7 @@ export function createControls(events: ControlEvents): Controls {
     if (event.button !== 0 || event.pointerType === 'touch' || events.ignores(event.target)) return;
     if ((!events.playing() || events.over()) && !events.onStart()) return;
     mouse = { x: event.clientX, y: event.clientY };
+    click = mouse;
     button = true;
     press = true;
     steering = 'pointer';
@@ -131,6 +144,7 @@ export function createControls(events: ControlEvents): Controls {
       const drive = ((pressed('right') ? 1 : 0) - (pressed('left') ? 1 : 0)) as -1 | 0 | 1;
       const at = steering === 'pointer' && mouse ? toWorld(mouse.x, mouse.y) : null;
       const input: Input = {
+        ...NO_INPUT,
         drive,
         target: drive === 0 && at ? at.x : null,
         hop,
@@ -138,9 +152,17 @@ export function createControls(events: ControlEvents): Controls {
         lower: pressed('down') || performance.now() < lowerUntil,
         light: pressed('light') || button,
         aim: at,
+        choose,
+        twist,
       };
       hop = press = false;
+      choose = twist = 0;
       return input;
+    },
+    clicked() {
+      const where = click;
+      click = null;
+      return where;
     },
     release,
     dispose() {

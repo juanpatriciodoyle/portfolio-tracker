@@ -1,18 +1,15 @@
 /**
- * The island: rock, a little pier, and the stone lighthouse with its glass lamp room, the ladder the father climbs and
- * the crank the twins turn. Lit, its beam falls on the water and sweeps towards home.
+ * The island: rock, a little pier, the lighthouse (see `tower.ts`) and the crank the twins turn. Lit, its beam falls on
+ * the water and sweeps towards home.
  */
 import * as THREE from 'three';
 import { ISLAND_ROCKS, islandHeight, restingAt } from '../../../../lib/sea/ground';
-import { smooth } from '../../../../lib/sea/math';
+import { lerp, smooth } from '../../../../lib/sea/math';
 import type { Pose } from '../../../../lib/sea/pose';
+import { LAMP_HEIGHT, TOWER } from '../../../../lib/sea/tower';
 import { DECK, PLACES, ROCK } from '../../../../lib/sea/world';
-import { blocks, boulder, box, caustics, cylinder, dice, glowSprite, grain, mesh, noise, planks, rope, standard, type Palette } from './materials';
-
-const Z = -1.15;
-const BASE = ROCK + 0.45;
-const GALLERY = 8.15;
-const LAMP = GALLERY + 0.75;
+import { boulder, box, caustics, cylinder, dice, glowSprite, grain, mesh, noise, planks, rope, standard, type Palette } from './materials';
+import { makeTower } from './tower';
 
 /** The island's own ground: turf where it is flat and dry, bare rock where it falls away to the sea bed. */
 function ground(material: THREE.Material): THREE.Mesh {
@@ -58,8 +55,6 @@ export function makeIsland(palette: Palette, halo: THREE.Texture): IslandModel {
   const rock = caustics(standard('#69717b', { map: grain('#c4c2bc', 22, 2200, [3, 2]), roughness: 1, vertexColors: true }), sea);
   // Flat faces, so it breaks like stone rather than drifting like snow.
   const earth = caustics(standard('#e6e6e6', { roughness: 1, vertexColors: true, flatShading: true }), sea);
-  const stoneWall = standard('#ffffff', { map: blocks('#c9c3b6', 24, [3, 2]), roughness: 0.9 });
-  const band = standard('#ffffff', { map: blocks('#8a5a4a', 26, [3, 0.4]), roughness: 0.85 });
   const wood = standard('#6d5338', { map: planks('#c2a380', 3, 27), roughness: 0.9 });
   const iron = standard('#2b3138', { metalness: 0.6, roughness: 0.5 });
 
@@ -75,51 +70,9 @@ export function makeIsland(palette: Palette, halo: THREE.Texture): IslandModel {
   for (let x = PLACES.pier - 0.15; x < PLACES.pier + 1.5; x += 0.3) root.add(box(0.27, 0.07, 1.2, wood, x, DECK - 0.03, 0.05));
   for (const x of [PLACES.pier - 0.05, PLACES.pier + 0.85]) for (const z of [-0.5, 0.6]) root.add(cylinder(0.075, 0.09, 2.6, wood, x, DECK - 1.25, z, 8));
 
-  // The tower.
-  const tower = new THREE.Group();
-  tower.position.set(PLACES.lighthouse, 0, Z);
-  root.add(tower);
-  const radius = (y: number) => THREE.MathUtils.lerp(1.42, 0.98, (y - BASE) / (GALLERY - BASE));
-  tower.add(cylinder(1.75, 1.95, 0.55, stoneWall, 0, ROCK + 0.22, 0, 28));
-  tower.add(cylinder(0.98, 1.42, GALLERY - BASE, stoneWall, 0, (GALLERY + BASE) / 2, 0, 32));
-  for (const y of [3.7, 6.2]) tower.add(cylinder(radius(y + 0.35) + 0.015, radius(y - 0.35) + 0.015, 0.7, band, 0, y, 0, 32));
-  // Door and windows.
-  const doorway = box(0.62, 1.15, 0.1, standard('#3c2a1d', { map: planks('#7a5636', 5, 29) }), 0.1, BASE + 0.55, radius(BASE + 0.5) - 0.03);
-  tower.add(doorway, mesh(new THREE.TorusGeometry(0.33, 0.07, 8, 16, Math.PI), stoneWall, 0.1, BASE + 1.12, radius(BASE + 1.1) + 0.01));
-  const warmPane = standard('#8a7a60', { emissive: '#ffb257', emissiveIntensity: 0 });
-  for (const y of [4.6, 6.9]) tower.add(box(0.26, 0.46, 0.08, warmPane, 0.35, y, radius(y) - 0.035));
-
-  // The gallery and its rail.
-  tower.add(cylinder(1.38, 1.18, 0.22, stoneWall, 0, GALLERY, 0, 32));
-  for (let i = 0; i < 22; i += 1) {
-    const angle = (i / 22) * Math.PI * 2;
-    tower.add(cylinder(0.018, 0.018, 0.62, iron, Math.cos(angle) * 1.3, GALLERY + 0.42, Math.sin(angle) * 1.3, 5));
-  }
-  tower.add(mesh(new THREE.TorusGeometry(1.3, 0.032, 6, 48).rotateX(Math.PI / 2), iron, 0, GALLERY + 0.74, 0));
-
-  // The lamp room, its glass, its lamp and its roof.
-  const glass = new THREE.MeshStandardMaterial({ color: '#9fc4d8', transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.4, depthWrite: false });
-  const bulb = standard('#cdd4da', { emissive: palette.lamp, emissiveIntensity: 0.05, roughness: 0.25 });
-  tower.add(mesh(new THREE.CylinderGeometry(0.78, 0.78, 1.1, 24, 1, true), glass, 0, GALLERY + 0.68, 0));
-  for (let i = 0; i < 10; i += 1) {
-    const angle = (i / 10) * Math.PI * 2;
-    tower.add(cylinder(0.022, 0.022, 1.14, iron, Math.cos(angle) * 0.79, GALLERY + 0.68, Math.sin(angle) * 0.79, 5));
-  }
-  tower.add(cylinder(0.2, 0.3, 0.34, iron, 0, GALLERY + 0.3, 0, 12), mesh(new THREE.SphereGeometry(0.34, 20, 16), bulb, 0, LAMP, 0));
-  const roof = standard('#5a2f2a', { metalness: 0.35, roughness: 0.55 });
-  tower.add(cylinder(0.92, 0.92, 0.12, iron, 0, GALLERY + 1.3, 0, 24), mesh(new THREE.ConeGeometry(1.02, 0.85, 24), roof, 0, GALLERY + 1.78, 0));
-  tower.add(mesh(new THREE.SphereGeometry(0.13, 12, 10), iron, 0, GALLERY + 2.24, 0), cylinder(0.012, 0.012, 0.45, iron, 0, GALLERY + 2.52, 0, 5));
-
-  // The ladder up the front.
-  const rail = (x: number): [number, number, number][] => [0, 0.25, 0.5, 0.75, 1].map((part) => {
-    const y = ROCK + part * (GALLERY + 0.4 - ROCK);
-    return [x, y, THREE.MathUtils.lerp(1.55, 1.02, part)];
-  });
-  root.add(rope(rail(PLACES.lighthouse - 1.17), 0.028, wood), rope(rail(PLACES.lighthouse - 0.73), 0.028, wood));
-  for (let y = ROCK + 0.28; y < GALLERY + 0.3; y += 0.36) {
-    const part = (y - ROCK) / (GALLERY + 0.4 - ROCK);
-    root.add(cylinder(0.018, 0.018, 0.44, wood, PLACES.lighthouse - 0.95, y, THREE.MathUtils.lerp(1.55, 1.02, part), 5).rotateZ(Math.PI / 2));
-  }
+  // The tower, which opens up to be climbed.
+  const tower = makeTower(palette, halo);
+  root.add(tower.root);
 
   // The crank that turns the works.
   const post = box(0.16, 0.72, 0.22, iron, PLACES.crank, ROCK + 0.36, -0.05);
@@ -133,15 +86,15 @@ export function makeIsland(palette: Palette, halo: THREE.Texture): IslandModel {
   }
   wheel.add(cylinder(0.035, 0.035, 0.2, wood, 0.31, 0, 0.1, 8).rotateX(Math.PI / 2));
   root.add(post, wheel);
-  root.add(rope([[PLACES.crank, ROCK + 0.72, -0.1], [PLACES.crank + 0.6, ROCK + 0.45, -0.6], [PLACES.lighthouse - 0.9, BASE + 0.5, -0.9]], 0.02, iron));
+  root.add(rope([[PLACES.crank, ROCK + 0.72, -0.1], [PLACES.crank + 0.6, ROCK + 0.45, -0.6], [PLACES.lighthouse - 0.9, TOWER.base + 0.5, -0.9]], 0.02, iron));
 
-  // Its light.
+  // Its light. Before the lamp is lit it is the lantern's in the tower, so there is never one light more to reckon with.
   const light = new THREE.PointLight(palette.lamp, 0, 34, 1.3);
-  light.position.set(PLACES.lighthouse, LAMP, Z + 0.9);
   root.add(light);
+  const lampAt = new THREE.Vector3(PLACES.lighthouse, LAMP_HEIGHT, TOWER.z + 0.9);
   const shine = glowSprite(halo, palette.lamp, 3.4);
   const flare = glowSprite(halo, palette.lamp, 11);
-  shine.position.set(PLACES.lighthouse, LAMP, Z + 0.85);
+  shine.position.set(PLACES.lighthouse, LAMP_HEIGHT, TOWER.z + 0.85);
   flare.position.copy(shine.position);
   root.add(shine, flare);
 
@@ -186,23 +139,29 @@ export function makeIsland(palette: Palette, halo: THREE.Texture): IslandModel {
   return {
     root,
     set(pose) {
-      const { island } = pose;
+      const { island, tower: inner } = pose;
+      tower.set(pose);
       sea.value = pose.time % 600;
       root.position.z = island.z;
       wheel.rotation.z = -island.crank;
       const lit = island.lit;
       const beat = 0.94 + 0.06 * Math.sin(pose.time * 4);
-      bulb.emissiveIntensity = 0.05 + 3 * lit;
-      warmPane.emissiveIntensity = 0.9 * lit;
-      light.intensity = 60 * lit * beat;
-      (shine.material as THREE.SpriteMaterial).opacity = lit;
-      (flare.material as THREE.SpriteMaterial).opacity = 0.28 * lit * beat;
+      // The light climbs from his hand to the lamp as the lamp takes. It burns low while the tower stands open, and
+      // while he is up beside it, or it would turn him white.
+      const near = Math.max(inner.cut, smooth(TOWER.gallery - 2, TOWER.gallery - 0.3, pose.father.y));
+      const full = 1 - 0.85 * near;
+      const held = 3.2 * inner.lantern.shown * (1 - lit);
+      light.intensity = 60 * lit * beat * full + held;
+      const risen = smooth(0, 1, lit);
+      light.position.set(lerp(inner.lantern.x, lampAt.x, risen), lerp(inner.lantern.y + 0.1, lampAt.y, risen), lerp(inner.lantern.z - island.z + 0.25, lampAt.z, risen));
+      (shine.material as THREE.SpriteMaterial).opacity = lit * (1 - 0.65 * near);
+      (flare.material as THREE.SpriteMaterial).opacity = 0.28 * lit * beat * (1 - 0.65 * near);
       shine.visible = flare.visible = lit > 0.01;
 
       const power = island.glow * lit;
       sweep.visible = pool.visible = power > 0.01;
       // The pool of light falls on the water of the plane of play, wherever the island itself stands.
-      from.set(PLACES.lighthouse, LAMP, Z);
+      from.set(PLACES.lighthouse, LAMP_HEIGHT, TOWER.z);
       toward.set(island.beam, 0.15, -island.z).sub(from);
       const length = toward.length();
       sweep.position.copy(from);

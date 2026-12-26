@@ -53,6 +53,10 @@ export const shell: Translated<typeof english> = {
   'login.captchaRetry': 'Probar de nuevo',
   'login.newBackground': 'Fondo nuevo',
   'login.seaGame': 'Jugá el juego del mar de noche: navegá hasta el faro',
+  'login.sea.hint': 'Dame una ayuda',
+  'login.sea.answer': 'Respuesta, {count} letras',
+  'login.sea.by': 'de {author}',
+  'login.sea.solved': '¡Resuelto!',
   'login.backToSignIn': 'Volver al ingreso',
 
   'period.label': 'Período del informe',

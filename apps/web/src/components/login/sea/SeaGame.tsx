@@ -1,32 +1,37 @@
 /**
  * The night itself, over the whole window. The rules step 120 times a second on Motion's frame loop and each frame is
- * drawn between the last two steps; React renders only when the screen changes, never per frame.
+ * drawn between the last two steps; React renders only when the screen changes, never per frame. In Spanish the day's
+ * críptico is asked for once the boat has left, and shown on its board at the lighthouse.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronsDown, ChevronsUp, Flashlight, Heart, Mouse, MoveHorizontal, Play, RotateCcw, Sailboat } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronsDown, ChevronsUp, Crosshair, Flashlight, Heart, Mouse, MoveHorizontal, Play, RotateCcw, RotateCw, Sailboat } from 'lucide-react';
 import { cancelFrame, frame } from 'motion/react';
 import { useAway } from '../../../hooks/useAway';
 import { useHover } from '../../../hooks/useHover';
 import { useLoginRoom } from '../../../hooks/useLoginRoom';
 import { useQuietZone } from '../../../hooks/useQuietZone';
+import type { Criptico } from '../../../contracts/criptico';
 import { useTranslation } from '../../../i18n/useTranslation';
-import { project, thingAt, unproject, type View } from '../../../lib/sea/camera';
+import { cripticoSolved, dayCriptico } from '../../../lib/cripticoClient';
+import { thingAt, unproject, unprojectAt, type View } from '../../../lib/sea/camera';
 import { newLook, settle, stepLook } from '../../../lib/sea/look';
 import { clamp, towards } from '../../../lib/sea/math';
 import { NIGHT_KEY, readNight } from '../../../lib/sea/nights';
 import { capture, mix, newPose, type Pose } from '../../../lib/sea/pose';
 import { judge, newQuality } from '../../../lib/sea/quality';
 import { startNight, stepWorld } from '../../../lib/sea/step';
-import { groundAt, LIVES, newWorld, NO_INPUT, playable, STEP, type World } from '../../../lib/sea/world';
+import { PANEL, panelY, pieceAt } from '../../../lib/sea/tower';
+import { groundAt, LIVES, newWorld, NO_INPUT, PLACES, playable, STEP, type Input, type World } from '../../../lib/sea/world';
 import { createControls } from './controls';
-import { createStage, LAMP_RING, type Marks } from './stage';
+import { CripticoBoard } from './CripticoBoard';
+import { createStage, type Marks } from './stage';
 import { tonight } from './tonight';
 import './sea.css';
 
 export type SeaScreen = 'rest' | 'invited' | 'playing';
 
 /** Where keys and clicks are not for the game. Its own button is: a key pressed on it starts the night. */
-const NOT_FOR_THE_GAME = '.login__card, .login__language, button:not(.sea-ui__invite), a, input, select, textarea';
+const NOT_FOR_THE_GAME = '.login__card, .login__language, .sea-board, button:not(.sea-ui__invite), a, input, select, textarea';
 /** How long a last-instant flash slows the world down, and by how much. */
 const SLOW = { seconds: 0.55, pace: 0.4 };
 
@@ -94,16 +99,46 @@ function Hints() {
   );
 }
 
+/** The keys before a lock: choose a piece and turn it, or click it. */
+function LockHints() {
+  return (
+    <div className="sea-hints" aria-hidden="true">
+      <div className="sea-hints__row">
+        <span className="sea-hints__pair">
+          <kbd><ArrowLeft size={14} /></kbd>
+          <kbd><ArrowRight size={14} /></kbd>
+          <Crosshair size={18} />
+        </span>
+        <span className="sea-hints__pair">
+          <kbd><ArrowUp size={14} /></kbd>
+          <kbd><ArrowDown size={14} /></kbd>
+          <RotateCw size={18} />
+        </span>
+        <span className="sea-hints__pair">
+          <Mouse size={20} className="sea-hints__pressed" />
+          <RotateCw size={18} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
 interface Running {
   world: World;
   drawn: Pose;
   start: () => boolean;
   leave: () => void;
+  /** The word of the day was found, with that many helps. */
+  solve: (id: string, helps: number) => void;
 }
 
 export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) => void }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const spanish = useRef(locale === 'es-AR');
   const [screen, setScreenState] = useState<SeaScreen>('rest');
+  /** The clue on its board, and whether a lock is before him. */
+  const [board, setBoard] = useState<Criptico | null>(null);
+  const [locked, setLocked] = useState(false);
   /** The night has ended and waits to be played again. */
   const [again, setAgain] = useState(false);
   /** The father's lives left on this trip. */
@@ -111,7 +146,6 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
   const [focused, setFocused] = useState(false);
   const screenRef = useRef<SeaScreen>('rest');
   const canvas = useRef<HTMLCanvasElement>(null);
-  const lamp = useRef<HTMLDivElement>(null);
   const view = useRef<View>({ width: window.innerWidth, height: window.innerHeight, bottom: window.innerHeight * 0.7 });
   const running = useRef<Running | null>(null);
   const quiet = useQuietZone();
@@ -126,6 +160,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
   useEffect(() => {
     report.current = onScreen;
     quietRef.current = quiet;
+    spanish.current = locale === 'es-AR';
   });
   useEffect(() => {
     report.current?.(screen);
@@ -152,6 +187,12 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
     let seen = 0;
     let over = false;
     let hearts = LIVES;
+    // Today's word: not yet asked for, on its way, or here (null when there is none).
+    let asked: 'no' | 'waiting' | 'answered' = 'no';
+    let clue: Criptico | null = null;
+    let solved: Input['solved'] = null;
+    let onBoard: Criptico | null = null;
+    let atLock = false;
 
     const resize = () => {
       view.current.width = element.clientWidth || window.innerWidth;
@@ -183,9 +224,42 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
       controls.release();
       setScreen('rest');
     };
-    running.current = { world, drawn, start, leave };
+    const solve = (id: string, helps: number) => {
+      solved = { helps };
+      cripticoSolved(id);
+    };
+    running.current = { world, drawn, start, leave, solve };
 
     const toWorld = (x: number, y: number) => unproject(drawn.camera, view.current, x, y);
+    /** The piece of the lock under a place on the screen. */
+    const pieceUnder = ({ x, y }: { x: number; y: number }): Input['pick'] => {
+      const { lock, open } = world.tower;
+      if (!lock) return null;
+      const at = unprojectAt(drawn.camera, view.current, x, y, PANEL.z + drawn.island.z);
+      return pieceAt(lock.kind, at.x - PLACES.lighthouse, at.y - panelY(open));
+    };
+    const read = (): Input => {
+      const input = controls.read(toWorld);
+      const click = controls.clicked();
+      if (click) input.pick = pieceUnder(click);
+      input.word = !spanish.current ? 'none' : asked !== 'answered' ? 'coming' : clue ? 'ready' : 'none';
+      input.solved = solved;
+      solved = null;
+      return input;
+    };
+    /** The word is asked for once on each trip, when the boat has left. */
+    const askForTheWord = () => {
+      if (world.phase === 'out' || world.phase === 'lamp') {
+        if (asked !== 'no' || !spanish.current) return;
+        asked = 'waiting';
+        void dayCriptico().then((found) => {
+          clue = found;
+          asked = 'answered';
+        });
+      } else if (world.phase !== 'boarding' && world.phase !== 'back') {
+        asked = 'no';
+      }
+    };
 
     settle(look, world, { view: view.current, playing: false, invited: false }, STEP, Math.random);
     capture(world, look, view.current, groundAt(look.mum.x), next);
@@ -204,7 +278,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
         owed -= STEP;
         // Left half way, the night waits; the sea itself goes on.
         if (playing || world.phase === 'moored') {
-          const events = stepWorld(world, playing ? controls.read(toWorld) : NO_INPUT, Math.random);
+          const events = stepWorld(world, playing ? read() : NO_INPUT, Math.random);
           if (events.length > 0) {
             stage.burst(events);
             for (const event of events) {
@@ -228,23 +302,22 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
         hearts = left;
         setLives(left);
       }
+      if (playing) askForTheWord();
+      // The board comes up as he stands at the foot of the stair; solved, it closes itself.
+      const barred = world.phase === 'lamp' && world.tower.bar === 'word' && world.tower.open === 0 && world.tower.climb >= 0;
+      const board = !playing || (world.phase !== 'lamp' && world.phase !== 'boarding') ? null : barred ? clue : onBoard;
+      if (board !== onBoard) {
+        onBoard = board;
+        setBoard(board);
+      }
+      const locked = playing && world.phase === 'lamp' && world.tower.lock !== null;
+      if (locked !== atLock) {
+        atLock = locked;
+        setLocked(locked);
+      }
     };
 
-    const marks: Marks = { charge: false, lamp: false };
-    let placed = '';
-    /** Which marks the scene shows, and the keys by the lighthouse: only transforms and opacity touch the page. */
-    const mark = (pose: Pose) => {
-      const playing = screenRef.current === 'playing';
-      marks.charge = playing && playable(world.phase) && (pose.boat.cold > 0.01 || pose.boat.ring < 0.995);
-      marks.lamp = playing && world.phase === 'lamp' && !world.lighthouse.lit;
-      const hold = lamp.current;
-      if (!hold) return;
-      const at = project(pose.camera, view.current, LAMP_RING.x, LAMP_RING.y, pose.island.z);
-      const next = marks.lamp ? `translate(${at.sx.toFixed(1)}px, ${at.sy.toFixed(1)}px)` : placed;
-      if (next !== placed) hold.style.transform = placed = next;
-      const opacity = marks.lamp ? '1' : '0';
-      if (hold.style.opacity !== opacity) hold.style.opacity = opacity;
-    };
+    const marks: Marks = { charge: false };
 
     let shown = false;
     const render = ({ delta }: { delta: number }) => {
@@ -252,7 +325,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
       mix(previous, next, owed / STEP, drawn);
       const passed = clamp(drawn.time - seen, 0, 0.1);
       seen = drawn.time;
-      mark(drawn);
+      marks.charge = screenRef.current === 'playing' && playable(world.phase) && (drawn.boat.cold > 0.01 || drawn.boat.ring < 0.995);
       if (stage.draw(drawn, view.current, passed, marks) && !shown) {
         shown = true;
         element.dataset.drawn = 'true';
@@ -281,6 +354,9 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
     return game ? thingAt(x, y, game.drawn, view.current) : null;
   }, []);
   const near = useCallback((x: number, y: number) => find(x, y) !== null, [find]);
+
+  const onSolved = useCallback((helps: number) => board && running.current?.solve(board.id, helps), [board]);
+  const onDone = useCallback(() => setBoard(null), []);
 
   useHover(screen === 'rest', quiet, find, () => setScreen('invited'));
   useAway(screen === 'invited' && !focused, near, quiet, () => setScreen('rest'));
@@ -334,13 +410,8 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
             <Mouse size={20} className="sea-hints__pressed" />
           </div>
         )}
-        <div ref={lamp} className="sea-ui__lamp" aria-hidden="true">
-          <Flashlight size={20} />
-          <span className="sea-ui__lamp-keys">
-            <kbd className="sea-hints__space" />
-            <Mouse size={16} className="sea-hints__pressed" />
-          </span>
-        </div>
+        {locked && <LockHints />}
+        {board && <CripticoBoard key={board.id} clue={board} onSolved={onSolved} onDone={onDone} />}
       </div>
     </>
   );

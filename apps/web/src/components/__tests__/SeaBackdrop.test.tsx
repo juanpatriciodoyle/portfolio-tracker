@@ -26,7 +26,6 @@ vi.mock('motion/react', async (original) => {
 /** No 3D here: a stage that only remembers what it was handed. */
 const stage = vi.hoisted(() => ({ made: 0, gone: 0, pictures: 0, last: null as null | { boat: { x: number } } }));
 vi.mock('../login/sea/stage', () => ({
-  LAMP_RING: { x: 0, y: 0 },
   createStage: () => {
     stage.made += 1;
     return {

@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { BOAT } from '../boat';
 import { LIGHT } from '../light';
 import { NIGHTS_BUILT, paceOf, QUICKEST, readNight } from '../nights';
+import { nextTurn, piecesOf } from '../locks/lock';
 import { judge, newQuality, QUALITY } from '../quality';
 import { newStar, STAR, stepStar, type Sky } from '../star';
-import { startNight, stepWorld, LAMP_SECONDS, DISEMBARK_SECONDS } from '../step';
+import { CLIMB, BOARD_SECONDS, DISEMBARK_SECONDS, startNight, stepWorld } from '../step';
 import { SHARK, type Shark } from '../threats/shark';
 import { lanternAt, LIVES, newWorld, NO_INPUT, PLACES, STEP, type Input, type SeaEvent, type World } from '../world';
 import { AVERAGE, PERFECT, playNight, seeded } from './players';
@@ -351,22 +352,6 @@ describe('the sea', () => {
 });
 
 describe('the night', () => {
-  it('lights the lighthouse after two and a half seconds of holding, once they are ashore', () => {
-    const world = atSea(PLACES.dock - 0.3);
-    run(world, STEP * 2);
-    expect(world.phase).toBe('lamp');
-    run(world, DISEMBARK_SECONDS + 1.5, () => ({ light: true }));
-    expect(world.lighthouse.lit).toBe(false);
-    const halfway = world.lighthouse.progress;
-    run(world, 0.4);
-    expect(world.lighthouse.progress).toBeLessThan(halfway);
-    run(world, LAMP_SECONDS + 0.1, () => ({ light: true }));
-    expect(world.lighthouse.lit).toBe(true);
-    expect(world.phase).toBe('boarding');
-    run(world, 3);
-    expect(world.phase).toBe('back');
-  });
-
   it('wins with the sunrise on coming home, and waits to be played again', () => {
     const world = atSea(9);
     Object.assign(world, { phase: 'back' });
@@ -390,5 +375,98 @@ describe('the night', () => {
     for (const kept of [null, '', 'seven', '0', '-2', '1.5']) expect(readNight(kept)).toBe(1);
     expect(readNight('4')).toBe(4);
     expect(readNight('99')).toBe(NIGHTS_BUILT);
+  });
+});
+
+describe('the climb up the lighthouse', () => {
+  /** At the pier, the light still to be brought up. */
+  function ashore(): World {
+    const world = atSea(PLACES.dock - 0.3);
+    run(world, STEP * 2);
+    expect(world.phase).toBe('lamp');
+    return world;
+  }
+  const inside = DISEMBARK_SECONDS + CLIMB.door + 0.1;
+  /** One right turn, then a pause, until the lock before him is open. */
+  function open(world: World): SeaEvent[] {
+    const events: SeaEvent[] = [];
+    while (world.tower.lock) events.push(...stepWorld(world, { ...NO_INPUT, pick: nextTurn(world.tower.lock) }, dice()), ...run(world, 0.2));
+    return events;
+  }
+
+  it('goes floor by floor, one lock to each, and lights the lamp at the top', () => {
+    const world = ashore();
+    run(world, inside);
+    const kinds: string[] = [];
+    for (let floor = 0; floor < 3; floor += 1) {
+      expect(world.tower.climb).toBeCloseTo(floor);
+      kinds.push(world.tower.lock!.kind);
+      expect(world.lighthouse.lit).toBe(false);
+      expect(types(open(world))).toContain('open');
+      run(world, CLIMB.floor);
+    }
+    expect(kinds).toEqual(['shutters', 'rings', 'mirrors']);
+    expect(world.lighthouse.lit).toBe(true);
+    expect(world.lighthouse.period).toBe(5);
+    expect(world.phase).toBe('boarding');
+    run(world, BOARD_SECONDS);
+    expect(world.tower.climb).toBe(-1);
+    expect(world.phase).toBe('back');
+  });
+
+  it('moves along the pieces with the arrows and turns the chosen one', () => {
+    const world = ashore();
+    run(world, inside);
+    const before = JSON.stringify(world.tower.lock);
+    stepWorld(world, { ...NO_INPUT, choose: -1 }, dice());
+    expect(world.tower.chosen).toBe(piecesOf('shutters') - 1);
+    const events = stepWorld(world, { ...NO_INPUT, twist: 1 }, dice());
+    expect(types(events)).toContain('turn');
+    expect(JSON.stringify(world.tower.lock)).not.toBe(before);
+  });
+
+  it('glimmers after twenty seconds with nothing gained, counts it as help, and sweeps the less often for it', () => {
+    const world = ashore();
+    run(world, inside + CLIMB.glimmer - 1);
+    expect(world.tower.glimmer).toBeNull();
+    run(world, 1.5);
+    expect(world.tower.glimmer).toBe(nextTurn(world.tower.lock!)!.piece);
+    expect(world.tower.helps).toBe(1);
+    // Turned, it stops glimmering and the count starts again.
+    stepWorld(world, { ...NO_INPUT, pick: nextTurn(world.tower.lock!) }, dice());
+    expect(world.tower.glimmer).toBeNull();
+    open(world);
+    for (let floor = 1; floor < 3; floor += 1) {
+      run(world, CLIMB.floor + 0.1);
+      open(world);
+    }
+    run(world, CLIMB.floor + 0.1);
+    expect(world.lighthouse.period).toBe(6);
+  });
+
+  it('goes straight to the top with the word of the day, sweeping the less often for each help it took', () => {
+    const world = ashore();
+    run(world, inside, () => ({ word: 'ready' }));
+    expect(world.tower.bar).toBe('word');
+    expect(world.tower.lock).toBeNull();
+    run(world, STEP, () => ({ word: 'ready', solved: { helps: 3 } }));
+    run(world, CLIMB.floor * 3 + 0.1);
+    expect(world.lighthouse.lit).toBe(true);
+    expect(world.lighthouse.period).toBe(8);
+    // However much help, the lighthouse still sweeps.
+    const helped = ashore();
+    run(helped, inside, () => ({ word: 'ready' }));
+    run(helped, STEP, () => ({ solved: { helps: 20 } }));
+    run(helped, CLIMB.floor * 3 + 0.1);
+    expect(helped.lighthouse.period).toBe(9);
+  });
+
+  it('waits at the door for a word on its way, then takes the locks', () => {
+    const world = ashore();
+    run(world, DISEMBARK_SECONDS + CLIMB.word - 0.5, () => ({ word: 'coming' }));
+    expect(world.tower.bar).toBeNull();
+    expect(world.tower.climb).toBe(-1);
+    run(world, 0.6, () => ({ word: 'coming' }));
+    expect(world.tower.bar).toBe('locks');
   });
 });

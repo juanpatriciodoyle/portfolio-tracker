@@ -3,6 +3,7 @@
  * steady its timing is. Not a test by itself.
  */
 import { LIGHT } from '../light';
+import { nextTurn } from '../locks/lock';
 import { startNight, stepWorld } from '../step';
 import { SHARK, type Shark } from '../threats/shark';
 import { newWorld, NO_INPUT, PLACES, STEP, type Input, type SeaEvent, type World } from '../world';
@@ -63,12 +64,17 @@ export function playNight(skill: Skill, seed: number, watch?: (world: World, inp
   const seen: Seen[] = world.sharks.map(() => ({ mode: 'gone', noticed: false, since: 0, lead: 0, darkLead: 0, darkNoticed: false }));
   const events: SeaEvent[] = [];
   let lighting = false;
+  let turned = 0;
 
   while (world.time < 240) {
     const input: Input = { ...NO_INPUT };
     if (world.phase === 'out') input.drive = 1;
     if (world.phase === 'back') input.drive = -1;
-    if (world.phase === 'lamp') input.light = true;
+    // At a lock every player gets there in the end: a piece turned every half second, always a right one.
+    if (world.tower.lock && world.time - turned >= 0.5) {
+      input.pick = nextTurn(world.tower.lock);
+      turned = world.time;
+    }
 
     let shine = false;
     world.sharks.forEach((shark, index) => {

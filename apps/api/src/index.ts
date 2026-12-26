@@ -13,11 +13,15 @@ import { generateToken } from './lib/auth';
 import { tickerSearch } from './lib/financialFetcher';
 import { AdminIdentities, allowlistOf } from './application/adminIdentities';
 import { AuthService } from './application/authService';
+import { CripticoService } from './application/cripticoService';
 import { DemoGuestSeeder } from './application/guestSeeder';
 import { GuestService } from './application/guestService';
 import { UsageAnalyticsService } from './application/usageAnalyticsService';
 import { SlidingWindowRateLimiter } from './application/limits';
 import { MarketSearchService } from './application/marketSearchService';
+import { CripticoArSource } from './infrastructure/cripticos/cripticoAr';
+import { CripticoComArSource } from './infrastructure/cripticos/cripticoComAr';
+import { CripticoOrgSource } from './infrastructure/cripticos/cripticoOrg';
 import { HCaptchaVerifier } from './infrastructure/hcaptchaVerifier';
 import { GoogleIdentityVerifier } from './infrastructure/googleIdentityVerifier';
 import { PrismaUsageStatistics } from './infrastructure/prismaUsageStatistics';
@@ -41,6 +45,7 @@ import { SnapshotJob } from './application/snapshotJob';
 import { createAdminAnalyticsRouter } from './routes/adminAnalytics';
 import { createAppConfigRouter } from './routes/appConfig';
 import { createAuthRouter } from './routes/auth';
+import { createCripticoRouter } from './routes/cripticos';
 import { createDemoRouter, createDisabledDemoRouter } from './routes/demo';
 import { apiErrorHandler, apiNotFound, JSON_BODY_LIMIT } from './routes/fallbacks';
 import { accountGate } from './routes/accountGate';
@@ -78,6 +83,16 @@ app.use('/api', createHealthRouter({ checkDatabase: async () => void (await db.$
 
 // What the sign-in screen needs to know before anyone is signed in.
 app.use('/api', createAppConfigRouter({ demoEnabled: config.enableDemo, captchaSiteKey: config.hcaptcha?.siteKey ?? null, contactEmail: config.contactEmail }));
+
+// The sea game's crípticos, while the game is on trial: never in production. Their sites are asked one at a time, in this order.
+if (config.nodeEnv !== 'production') {
+  const cripticos = new CripticoService(
+    [new CripticoArSource(), new CripticoComArSource(), new CripticoOrgSource()],
+    () => new Date(),
+    (source, error) => log.warn('criptico_unread', { source, error: errorName(error) })
+  );
+  app.use('/api', createCripticoRouter(cripticos));
+}
 
 // A demo guest's session is only as good as the guest's account: erased (signed out, or the hour is over) means the token stops working at once.
 const guestAccounts = new PrismaGuestAccounts(db);

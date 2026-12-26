@@ -171,18 +171,80 @@ export const jumped: Angles = { ...atMast, lean: -0.08, legL: 0.55, kneeL: -0.95
 /** Bitten: down on the deck, holding his arm. */
 export const hurt: Angles = { lean: 0.48, nod: 0.38, legL: 1.5, kneeL: -0.55, legR: 1.2, kneeR: -1.5, armL: 0.75, elbowL: 1.25, armR: 0.45, elbowR: 0.95, drop: 0.68 };
 
-export const climbing = (phase: number): Angles => ({
-  lean: 0.12,
-  nod: -0.1,
-  armL: 2.55 + 0.35 * Math.sin(phase),
-  elbowL: 0.55 - 0.3 * Math.sin(phase),
-  armR: 2.55 - 0.35 * Math.sin(phase),
-  elbowR: 0.55 + 0.3 * Math.sin(phase),
-  legL: 0.55 + 0.5 * Math.sin(phase),
-  kneeL: -1.25 - 0.3 * Math.sin(phase),
-  legR: 0.55 - 0.5 * Math.sin(phase),
-  kneeR: -1.25 + 0.3 * Math.sin(phase),
-});
+/**
+ * The two joints of a limb whose end is `forward` ahead of and `up` above where it starts, in the figure's side view.
+ * A knee bends backwards (`bend` -1), an elbow forwards (1). Out of reach, it points straight at it.
+ */
+export function reach(upper: number, lower: number, forward: number, up: number, bend: 1 | -1): { first: number; second: number } {
+  const far = clamp(Math.hypot(forward, up), Math.abs(upper - lower) + 1e-3, upper + lower - 1e-3);
+  const fold = Math.acos(clamp((far * far - upper * upper - lower * lower) / (2 * upper * lower), -1, 1));
+  const lead = Math.atan2(lower * Math.sin(fold), upper + lower * Math.cos(fold));
+  return { first: Math.atan2(forward, -up) - bend * lead, second: bend * fold };
+}
+
+/** A step of a stair, and how high above each the hand rail runs. */
+export interface Stair {
+  /** How far along each step goes, and how high. */
+  run: number;
+  rise: number;
+  rail: number;
+  /** The steps there are, from the foot (0) to the top. */
+  steps: number;
+}
+
+/** How he holds the lantern: out ahead of him as he climbs, low by his side as he stands. */
+const HOLDING = { arm: 1.05, elbow: 0.75 } as const;
+const RESTING = { arm: 0.34, elbow: 0.3 } as const;
+const between = (from: number, to: number, part: number) => from + (to - from) * part;
+
+/** Standing before a lock: the lantern low in the hand nearer us. `right` is 1 when that is his right. */
+export function withLantern(right: number): Angles {
+  return {
+    ...STAND,
+    armR: between(STAND.armR!, RESTING.arm, right),
+    elbowR: between(STAND.elbowR!, RESTING.elbow, right),
+    armL: between(RESTING.arm, STAND.armL!, right),
+    elbowL: between(RESTING.elbow, STAND.elbowL!, right),
+  };
+}
+
+/**
+ * The father climbing, `step` steps up from the foot of the stair: each foot lands on a step in turn, one hand keeps to
+ * the rail ahead of him and the other holds the lantern. `right` is 1 with the rail on his right.
+ */
+export function onStair(stair: Stair, step: number, right: number): Angles {
+  const build = BUILDS.father;
+  const lean = 0.2;
+  const drop = 0.1;
+  const hip = hipHeight('father') - drop;
+  const planted = Math.floor(step + 0.5);
+  const part = step + 0.5 - planted;
+  // One foot stays on its step while the other swings from the step behind it to the step ahead.
+  const leg = (swinging: boolean) => {
+    const at = clamp(swinging ? planted - 1 + 2 * part * part * (3 - 2 * part) : planted, 0, stair.steps);
+    const lift = swinging ? 0.13 * Math.sin(Math.PI * part) : 0;
+    // The ankle, a little above the sole, seen from the hip.
+    return reach(build.thigh, build.shin, (at - step) * stair.run, (at - step) * stair.rise + 0.06 + lift - hip, -1);
+  };
+  const even = planted % 2 === 0;
+  const [left, rightLeg] = [leg(!even), leg(even)];
+  const chest = 0.85 * build.torso;
+  const ahead = clamp(step + 1.2, 0, stair.steps) - step;
+  const rail = reach(build.upper, build.fore + 0.035, ahead * stair.run - Math.sin(lean) * chest, ahead * stair.rise + stair.rail - (hip + 0.05 + Math.cos(lean) * chest), 1);
+  return {
+    lean,
+    nod: -0.1,
+    drop,
+    legL: left.first,
+    kneeL: left.second,
+    legR: rightLeg.first,
+    kneeR: rightLeg.second,
+    armR: between(HOLDING.arm, rail.first, right),
+    elbowR: between(HOLDING.elbow, rail.second, right),
+    armL: between(rail.first, HOLDING.arm, right),
+    elbowL: between(rail.second, HOLDING.elbow, right),
+  };
+}
 
 export const cranking = (angle: number): Angles => ({
   lean: 0.24 + 0.08 * Math.sin(angle),

@@ -1,17 +1,14 @@
-/**
- * A ring that fills, drawn in the scene itself so that nothing on the page repaints: the lantern's charge, and the light
- * being set going, which after Motion's "Hold to confirm" thickens and warms as it fills.
- */
+/** A ring that fills, drawn in the scene itself so that nothing on the page repaints: the lantern's charge. */
 import * as THREE from 'three';
 
 export interface Ring {
   mesh: THREE.Mesh;
   /** `radius` is in the scene's metres; `shown` eases in and out by itself. */
-  set(at: THREE.Vector3, radius: number, part: number, color: THREE.Color, swell: number, shown: boolean, seconds: number): void;
+  set(at: THREE.Vector3, radius: number, part: number, color: THREE.Color, shown: boolean, seconds: number): void;
 }
 
 export function makeRing(): Ring {
-  const uniforms = { uPart: { value: 0 }, uColor: { value: new THREE.Color() }, uAlpha: { value: 0 }, uWidth: { value: 0.12 } };
+  const uniforms = { uPart: { value: 0 }, uColor: { value: new THREE.Color() }, uAlpha: { value: 0 }, uWidth: { value: 0.11 } };
   const material = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -39,7 +36,7 @@ export function makeRing(): Ring {
 
   return {
     mesh,
-    set(at, radius, part, color, swell, shown, seconds) {
+    set(at, radius, part, color, shown, seconds) {
       alpha += ((shown ? 1 : 0) - alpha) * Math.min(1, seconds * 12);
       mesh.visible = alpha > 0.01;
       mesh.position.copy(at);
@@ -47,7 +44,6 @@ export function makeRing(): Ring {
       uniforms.uPart.value = part;
       uniforms.uColor.value.copy(color);
       uniforms.uAlpha.value = alpha;
-      uniforms.uWidth.value = 0.11 + 0.09 * swell;
     },
   };
 }

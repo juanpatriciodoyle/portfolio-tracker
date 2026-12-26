@@ -3,7 +3,7 @@
  * steps by mixing two of these, and a test walks them through whole nights to see that nothing in them ever jumps.
  */
 import { depthOf, type View } from './camera';
-import { motherAt, PROPS, type Look, type Person, type Prop } from './look';
+import { motherAt, PIECES, PROPS, type Look, type Person, type Prop } from './look';
 import { clamp } from './math';
 import { JOINTS, type Figure, type Joint } from './rig';
 import { NIGHTS_BUILT } from './nights';
@@ -45,7 +45,22 @@ export interface Pose {
   mate: { x: number; y: number; z: number; shown: number; potX: number; potY: number; potZ: number; flask: number };
   /** A shooting star: where it is once down, its streak across the sky and its light once caught. */
   star: { x: number; y: number; glow: number; sky: number; streak: number; held: number };
-  island: { z: number; lit: number; progress: number; crank: number; beam: number; glow: number };
+  island: { z: number; lit: number; crank: number; beam: number; glow: number };
+  /** Inside the lighthouse: its opening, the lock's panel and pieces, the lamp, the flame and his lantern. */
+  tower: {
+    cut: number;
+    shown: number;
+    kind: number;
+    floor: number;
+    from: number;
+    to: number;
+    pieces: number[];
+    glow: number[];
+    lamp: number;
+    flame: number;
+    beam: number;
+    lantern: { x: number; y: number; z: number; shown: number };
+  };
   bore: { x: number; height: number };
   blood: { x: number; y: number; age: number; alpha: number }[];
   dawn: number;
@@ -71,7 +86,8 @@ export const newPose = (): Pose => ({
   home: { z: 0, shirts: [0, 0, 0], porch: [0, 0, 0], fire: 0, chimney: 0, door: 0, oven: 0, saltenas: 0, turn: 0, won: 0 },
   mate: { x: 0, y: 0, z: 0, shown: 0, potX: 0, potY: 0, potZ: 0, flask: 0 },
   star: { x: 0, y: 0, glow: 0, sky: 0, streak: 0, held: 0 },
-  island: { z: 0, lit: 0, progress: 0, crank: 0, beam: 0, glow: 0 },
+  island: { z: 0, lit: 0, crank: 0, beam: 0, glow: 0 },
+  tower: { cut: 0, shown: 0, kind: 0, floor: 0, from: 0, to: 0, pieces: Array.from({ length: PIECES }, () => 0), glow: Array.from({ length: PIECES }, () => 0), lamp: 0, flame: 0, beam: 0, lantern: { x: 0, y: 0, z: 0, shown: 0 } },
   bore: { x: 0, height: 0 },
   blood: Array.from({ length: 6 }, () => ({ x: 0, y: 0, age: 0, alpha: 0 })),
   dawn: 0,
@@ -96,8 +112,9 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   const camera = out.camera;
   camera.x = look.camera.x.x;
   camera.ppm = look.camera.ppm.x;
-  camera.line = look.camera.line.x;
-  camera.eye = look.camera.eye.x;
+  // Risen, the picture slides down and the eye goes up by the same: the horizon stays where it was.
+  camera.line = look.camera.line.x + look.camera.lift.x;
+  camera.eye = look.camera.eye.x + look.camera.lift.x / camera.ppm;
   out.time = world.time;
   const boat = out.boat;
   boat.x = world.boat.x;
@@ -152,10 +169,23 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   Object.assign(out.star, { x: star.x, y: star.y, glow: clamp(star.glow.x, 0, 1), sky: clamp(star.sky.x, 0, 1), streak: star.streak, held: clamp(star.held.x, 0, 1) });
   out.island.z = depthOf('island', camera, view);
   out.island.lit = clamp(look.lighthouse.lit.x, 0, 1);
-  out.island.progress = look.lighthouse.progress;
   out.island.crank = look.lighthouse.crank;
   out.island.beam = look.lighthouse.beam;
   out.island.glow = clamp(look.lighthouse.glow.x, 0, 1);
+  const tower = out.tower;
+  const inner = look.tower;
+  tower.cut = clamp(inner.cut.x, 0, 1);
+  tower.shown = clamp(inner.shown.x, 0, 1);
+  tower.kind = inner.kind;
+  tower.floor = inner.floor;
+  tower.from = inner.lock?.kind === 'mirrors' ? inner.lock.from : 0;
+  tower.to = inner.lock?.kind === 'mirrors' ? inner.lock.to : 0;
+  inner.pieces.forEach((piece, index) => (tower.pieces[index] = piece.x));
+  inner.glow.forEach((glow, index) => (tower.glow[index] = clamp(glow.x, 0, 1)));
+  tower.lamp = clamp(inner.lamp.x, 0, 1);
+  tower.flame = clamp(inner.flame.x, 0, 1);
+  tower.beam = clamp(inner.beam.x, 0, 3);
+  Object.assign(tower.lantern, { x: inner.lantern.x, y: inner.lantern.y, z: inner.lantern.z, shown: clamp(inner.lantern.shown.x, 0, 1) });
   out.bore.x = world.bore.x;
   out.bore.height = world.bore.height;
   world.blood.forEach((cloud, index) => {
