@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import React, { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { staggerStyle } from '../../lib/stagger';
 import SlidingIndicator from '../SlidingIndicator';
 import { formatCurrency } from '../../data/sampleChartData';
@@ -90,6 +90,22 @@ export const AllocationExplorer: React.FC<AllocationExplorerProps> = ({
   const activeIndex = TABS.indexOf(activeTab);
   const activeHoveredItem = hoveredIndex === null ? null : (views[activeTab][hoveredIndex] ?? null);
 
+  const buttons = useRef<Partial<Record<TabType, HTMLButtonElement | null>>>({});
+  const open = (tab: TabType) => {
+    setActiveTab(tab);
+    setHoveredIndex(null);
+  };
+  /** Arrow keys, Home and End move between the tabs, as in `ProfileTabs`. */
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const target =
+      event.key === 'ArrowRight' ? activeIndex + 1 : event.key === 'ArrowLeft' ? activeIndex - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : null;
+    if (target === null) return;
+    event.preventDefault();
+    const next = TABS[(target + TABS.length) % TABS.length];
+    open(next);
+    buttons.current[next]?.focus();
+  };
+
   return (
     <div className="allocation-explorer">
       <div className="dashboard-allocation__header">
@@ -97,16 +113,18 @@ export const AllocationExplorer: React.FC<AllocationExplorerProps> = ({
           {TABS.map((tab) => (
             <button
               key={tab}
+              ref={(element) => {
+                buttons.current[tab] = element;
+              }}
               id={`${id}-${tab}-tab`}
               type="button"
               role="tab"
               className={`segmented-control__item ${activeTab === tab ? 'segmented-control__item--active' : ''}`}
               aria-selected={activeTab === tab}
               aria-controls={`${id}-${tab}`}
-              onClick={() => {
-                setActiveTab(tab);
-                setHoveredIndex(null);
-              }}
+              tabIndex={activeTab === tab ? 0 : -1}
+              onClick={() => open(tab)}
+              onKeyDown={handleKeyDown}
             >
               {activeTab === tab && <SlidingIndicator id={id} choice={tab} className="segmented-control__indicator" radius={6} />}
               {tabLabels[tab]}

@@ -4,7 +4,7 @@ import type { holdings as english } from '../en/holdings';
 export const holdings: Translated<typeof english> = {
   'holdings.title': 'Tenencias',
   'holdings.search': 'Buscar tenencias',
-  'holdings.searchPlaceholder': 'Buscá por ticker, nombre o industria',
+  'holdings.searchPlaceholder': 'Buscá ticker o nombre',
   'holdings.filter': 'Filtrar tenencias',
   'holdings.clearFilters': 'Quitar filtros',
   'holdings.assetClass': 'Clase de activo',
@@ -51,7 +51,7 @@ export const holdings: Translated<typeof english> = {
   'allocation.views': 'Vistas de la distribución',
   'allocation.sectors': 'Sectores',
   'allocation.regions': 'Regiones',
-  'allocation.assetClasses': 'Clases de activo',
+  'allocation.assetClasses': 'Clases',
   'allocation.holdings': 'Tenencias',
   'allocation.emptyBefore': 'Todavía no hay datos de distribución. Tocá ',
   'allocation.emptyAfter': ' arriba para agregar tu primera tenencia.',

@@ -989,10 +989,15 @@ select:disabled {
 
 .dashboard-section-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 4px 12px;
   padding: 14px 16px 8px 16px;
 }
+/* A short label stays whole: when both do not fit, the second button takes the next line, at the same side. */
+.dashboard-section-footer__meta { white-space: nowrap; }
+.dashboard-section-footer__actions { margin-left: auto; }
 
 .dashboard-flat-button {
   background: none;
@@ -1527,6 +1532,9 @@ select:disabled {
   color: var(--text-primary);
   font-size: 13px;
 }
+/* What to type, in both searches, is read and not guessed: at least 4.5:1 on the box. */
+.holdings-search__input::placeholder,
+.history-search::placeholder { color: var(--text-secondary); opacity: 1; }
 .history-pager {
   display: flex;
   align-items: center;
@@ -2053,9 +2061,10 @@ input, textarea { caret-color: var(--accent-blue-light); }
   animation-delay: calc(var(--i, 0) * var(--motion-stagger) + 0.1s);
 }
 @keyframes bar-fill { from { transform: translateX(-100%); } }
+/* Grows into place: a transform and an opacity, which the browser can run without repainting. */
 @keyframes ring-open {
-  from { clip-path: circle(0% at 50% 50%); opacity: 0; }
-  to { clip-path: circle(75% at 50% 50%); opacity: 1; }
+  from { transform: scale(0.8); opacity: 0; }
+  to { transform: none; opacity: 1; }
 }
 
 /* Panels below the fold arrive as they scroll into view; bars grow from their start */
@@ -2305,15 +2314,35 @@ input, textarea { caret-color: var(--accent-blue-light); }
 }
 .cash-note__toggle:hover { color: var(--text-accent); background-color: var(--accent-blue-subtle); }
 
-/* Phones: every control of these panels is at least 44px */
+/* Phones: the search takes the room its row has, in type large enough that the page does not zoom to it */
 @media (max-width: 699px) {
   .holdings-search { flex: 1; width: auto; min-width: 0; padding-top: 0; padding-bottom: 0; }
   .holdings-search__input { min-height: 42px; font-size: 16px; }
-  #holdings .dashboard-icon-button { width: 44px; height: 44px; }
-  #holdings .dashboard-flat-button { min-height: 44px; padding: 8px 12px; }
+  /* Less room at the sides of each tab, so the four fit a narrow phone in either language. */
+  .allocation-explorer .segmented-control__item { padding-inline: 8px; }
+}
+
+/* Phones, and touch screens of any width: every control of these panels is at least 44px */
+@media (max-width: 699px), (pointer: coarse) {
+  #holdings .dashboard-icon-button { width: var(--touch-target); height: var(--touch-target); }
+  #holdings .dashboard-flat-button { min-height: var(--touch-target); padding: 8px 12px; }
   .allocation-explore,
-  .cash-note__toggle { min-height: 44px; }
-  .allocation-explorer .segmented-control__item { min-height: 44px; }
+  .cash-note__toggle,
+  .allocation-explorer .segmented-control__item { min-height: var(--touch-target); }
+}
+@media (pointer: coarse) {
+  .holdings-sort { min-height: var(--touch-target); }
+  .segmented-control-pill { min-width: var(--touch-target); min-height: var(--touch-target); }
+}
+/* Six windows of 44px need more than the card's text column on a phone, so the picker takes half of the card's side
+   padding, and two thirds below 390px. Narrower than 360px, the short windows give up width rather than the line. */
+@media (pointer: coarse) and (max-width: 520px) {
+  .value-overview__periods { margin-inline: -12px; }
+  .segmented-control-pill { flex: 1 1 var(--touch-target); min-width: max-content; }
+}
+@media (pointer: coarse) and (max-width: 389px) {
+  .value-overview__periods { margin-inline: -16px; }
+  .segmented-control-rail { gap: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2654,6 +2683,8 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .history-filter:focus-visible { outline: none; border-color: var(--border-focus); box-shadow: inset 0 0 0 1px var(--border-focus); }
 @media (max-width: 699px) {
   .history-search { width: 100%; }
+}
+@media (max-width: 699px), (pointer: coarse) {
   .history-search,
   .history-filter { min-height: var(--touch-target); }
 }
@@ -2757,6 +2788,13 @@ input, textarea { caret-color: var(--accent-blue-light); }
 }
 .tx-card { position: relative; }
 .tx-card__actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+/* A tablet has room for more than one card across. Cards in a row are equally tall: a shorter one keeps its lines
+   together at the top and its buttons at the foot. */
+@media (min-width: 700px) {
+  .tx-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .tx-card { grid-template-rows: auto auto auto 1fr; }
+  .tx-card__actions { grid-row: 4; align-self: end; }
+}
 .history-notice { margin: 0; padding: 8px 12px; border-radius: 8px; background-color: var(--color-profit-bg); color: var(--color-profit); font-size: 13px; font-weight: 500; }
 .history-notice:empty { display: none; }
 

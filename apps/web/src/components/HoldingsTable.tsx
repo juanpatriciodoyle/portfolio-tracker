@@ -109,13 +109,14 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
       aria-sort={sortKey === key ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
     >
       <div className={`holdings-heading holdings-heading--${align}`}>
+        {/* Before the word: after it, the "?" would hold the word away from the right edge its figures end on. */}
+        {help && <HelpTip term={label} text={help} />}
         <button type="button" className="holdings-sort" onClick={() => sortBy(key)}>
           <span>{label}</span>
           <span className={`holdings-sort__icon ${sortKey === key ? 'is-active' : ''}`} aria-hidden="true">
             {sortKey === key && sortDirection === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </span>
         </button>
-        {help && <HelpTip term={label} text={help} />}
       </div>
     </th>
   );

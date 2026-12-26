@@ -251,6 +251,18 @@ describe('HoldingsTable: the "?" explanations', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
+  it('puts the "?" before the word, so the word ends where its figures end', () => {
+    renderTable();
+    openMenu();
+    chooseColumn('What you paid');
+    chooseColumn('Yearly return');
+    for (const term of ['Profit', 'What you paid', 'Yearly return']) {
+      const help = screen.getByRole('img', { name: `About ${term}` });
+      const word = within(help.closest('th') as HTMLElement).getByRole('button', { name: term });
+      expect(help.compareDocumentPosition(word) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
   it('floats above the table instead of inside its scrolling area', () => {
     renderTable();
     fireEvent.click(screen.getByRole('button', { name: 'Customize columns' }));

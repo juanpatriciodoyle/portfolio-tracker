@@ -2,7 +2,7 @@
 export const holdings = {
   'holdings.title': 'Holdings',
   'holdings.search': 'Search holdings',
-  'holdings.searchPlaceholder': 'Search ticker, name or industry',
+  'holdings.searchPlaceholder': 'Search ticker or name',
   'holdings.filter': 'Filter holdings',
   'holdings.clearFilters': 'Clear filters',
   'holdings.assetClass': 'Asset class',

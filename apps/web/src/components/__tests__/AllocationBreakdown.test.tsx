@@ -181,6 +181,53 @@ describe('AllocationBreakdown Component', () => {
     expect(screen.getByRole('tab', { name: 'Regions' })).toHaveAttribute('aria-controls', screen.getByRole('tabpanel').id);
   });
 
+  it('moves between the views with the arrow keys, Home and End, and keeps only the open tab in the Tab order', () => {
+    renderPanel();
+    explore();
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    const press = (from: string, key: string) => fireEvent.keyDown(tab(from), { key });
+    const expectOpen = (name: string) => {
+      expect(tab(name)).toHaveAttribute('aria-selected', 'true');
+      expect(tab(name)).toHaveFocus();
+      expect(screen.getByRole('tabpanel', { name })).toBeInTheDocument();
+      for (const each of screen.getAllByRole('tab')) expect(each).toHaveAttribute('tabindex', each === tab(name) ? '0' : '-1');
+    };
+
+    press('Sectors', 'ArrowRight');
+    expectOpen('Regions');
+    press('Regions', 'ArrowLeft');
+    expectOpen('Sectors');
+    press('Sectors', 'End');
+    expectOpen('Holdings');
+    // Past either end it comes round again.
+    press('Holdings', 'ArrowRight');
+    expectOpen('Sectors');
+    press('Sectors', 'ArrowLeft');
+    expectOpen('Holdings');
+    press('Holdings', 'Home');
+    expectOpen('Sectors');
+  });
+
+  it('keeps the page still for the keys it answers, and leaves every other key alone', () => {
+    renderPanel();
+    explore();
+    const sectors = screen.getByRole('tab', { name: 'Sectors' });
+    // fireEvent says false when the event was cancelled.
+    expect(fireEvent.keyDown(sectors, { key: 'ArrowDown' })).toBe(true);
+    expect(sectors).toHaveAttribute('aria-selected', 'true');
+    expect(fireEvent.keyDown(sectors, { key: 'End' })).toBe(false);
+  });
+
+  it('calls the asset classes "Clases" in Argentine Spanish, so the four tabs fit a phone', () => {
+    render(
+      <LocaleProvider initial="es-AR">
+        <AllocationBreakdown breakdowns={mockBreakdowns} positions={mockPositions} cashBalance={10000} netWorth={200000} currency="EUR" />
+      </LocaleProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Explorar' }));
+    expect(screen.getByRole('tab', { name: 'Clases' })).toBeInTheDocument();
+  });
+
   it('counts a holding at what it is worth today, so the Holdings shares add up to the whole', () => {
     renderPanel();
     explore();
