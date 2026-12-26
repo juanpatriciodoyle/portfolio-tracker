@@ -55,8 +55,8 @@ export interface HeroSummary {
   moneyPutIn: number;
   /** `percent` is null when there is nothing to measure it against (no money put in yet): the hero then shows no percentage. */
   gain: { label: string; amount: number; percent: number | null; phrase: string };
-  /** The split of the whole-history gain; null for a window, whose gain comes from the value history. */
-  gainParts: GainPart[] | null;
+  /** The profit since the start, split: shown whatever period is chosen, so its total is never the period's profit. */
+  ledger: { parts: GainPart[]; total: number; since: string };
   pricesAvailable: boolean;
 }
 
@@ -108,7 +108,9 @@ export function heroSummary(input: HeroSummaryInput, t: Translate = translateEng
   const { figures, period, periodGain, periodPercent, isRealInflationMode } = input;
   const wholeHistory = period === 'All';
 
-  const phrase = periodPhrase(period, t) + (wholeHistory && isRealInflationMode ? t('hero.afterInflation') : '');
+  // The ledger says on its total that it is after inflation; the headline says it in its name, as the total value does,
+  // so the line under the figure stays as short as under any period and nothing moves when the period changes.
+  const since = periodPhrase('All', t) + (isRealInflationMode ? t('hero.afterInflation') : '');
 
   return {
     totalValue: isRealInflationMode
@@ -117,9 +119,14 @@ export function heroSummary(input: HeroSummaryInput, t: Translate = translateEng
     ...(isRealInflationMode ? partsAfterInflation(figures) : { holdingsValue: figures.openMarketValue, cash: figures.cashBalance }),
     moneyPutIn: figures.moneyPutIn,
     gain: wholeHistory
-      ? { label: t('hero.totalProfit'), amount: figures.totalGain, percent: figures.moneyPutIn > 0 ? figures.totalGainPercent : null, phrase }
-      : { label: t('hero.profit'), amount: periodGain, percent: periodPercent, phrase },
-    gainParts: wholeHistory ? gainParts(input, t) : null,
+      ? {
+          label: t(isRealInflationMode ? 'hero.totalProfitAfterInflation' : 'hero.totalProfit'),
+          amount: figures.totalGain,
+          percent: figures.moneyPutIn > 0 ? figures.totalGainPercent : null,
+          phrase: periodPhrase('All', t),
+        }
+      : { label: t('hero.profit'), amount: periodGain, percent: periodPercent, phrase: periodPhrase(period, t) },
+    ledger: { parts: gainParts(input, t), total: figures.totalGain, since },
     pricesAvailable: figures.pricesAvailable,
   };
 }

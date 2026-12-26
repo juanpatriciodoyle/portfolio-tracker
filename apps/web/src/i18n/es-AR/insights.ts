@@ -10,11 +10,6 @@ export const insights: Translated<typeof english> = {
   'story.index.more': 'La misma plata en un fondo indexado mundial valdría {amount} más hoy, antes de comisiones e impuestos.',
   'story.index.same': 'La misma plata en un fondo indexado mundial valdría más o menos lo mismo hoy, antes de comisiones e impuestos.',
 
-  'hero.inflation.both': '{before} antes de la inflación, {after} después de la inflación',
-  'hero.inflation.on': '{before} antes de la inflación',
-  'hero.inflationNote': 'Descontada la suba de precios en {country} (cifras oficiales de precios al consumidor). En los últimos 12 meses: {rate}%.',
-  'hero.inflationNoteNoRate': 'Descontada la suba de precios en {country} (cifras oficiales de precios al consumidor).',
-
   'goals.section': 'Tu mes',
   'goals.label.keep': 'Lo que te queda',
   'goals.label.pays': 'Lo que podría pagar tu portfolio',
@@ -33,6 +28,7 @@ export const insights: Translated<typeof english> = {
 
   'payout.label': 'Podría pagar por mes',
   'payout.yield': 'con un {yield}% anual',
+  'payout.help': 'Tu valor total al {yield}% anual, repartido en 12 meses: {capital} × {yield}% ÷ 12 = {amount}. El {yield}% es un supuesto, igual para todos, antes de impuestos. Es una estimación, no una promesa.',
 
   'sections.move': 'Mover {name}',
   'sections.hint': 'Arrastrá, o usá las flechas arriba y abajo.',

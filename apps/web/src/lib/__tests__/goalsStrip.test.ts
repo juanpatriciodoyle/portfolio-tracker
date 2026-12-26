@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { MilestoneDto, SecondSalaryResponse, TimelineEntryDto } from '../../contracts';
 import { translatorFor } from '../../i18n/translate';
-import { goalsStrip, MIN_PORTFOLIO_FOR_PAYOUT_MINOR } from '../goalsStrip';
+import { goalsStrip, MIN_PORTFOLIO_FOR_PAYOUT_MINOR, payoutHelp } from '../goalsStrip';
 
 const t = translatorFor('en');
 
@@ -63,6 +63,7 @@ describe('goalsStrip: what you keep', () => {
       progress: 221500 / 320000,
       caption: '69% of your income, after fixed costs',
       note: null,
+      help: null,
     });
   });
 
@@ -90,6 +91,7 @@ describe('goalsStrip: what the portfolio could pay', () => {
       progress: 1,
       caption: '100% of your monthly living costs',
       note: 'A year of what you keep could add about €133 a month.',
+      help: expect.stringContaining('€460,000 × 6% ÷ 12 = €2,495'),
     });
   });
 
@@ -173,6 +175,8 @@ describe('goalsStrip: when the amount is already said above', () => {
       progress: 0.074,
       caption: null,
       note: 'A year of what you keep could add about €50 a month.',
+      // The amount is said above the strip, so the "?" that explains it is there and not here.
+      help: null,
     });
     expect(second.key).toBe('keep');
     expect(JSON.stringify(first)).not.toContain('2,495');
@@ -221,5 +225,19 @@ describe('goalsStrip in Argentine Spanish', () => {
       caption: '100% de tus costos de vida mensuales',
       note: 'Un año de lo que te queda podría sumar unos €\u00a0133 por mes.',
     });
+  });
+});
+
+describe('payoutHelp: where the monthly amount comes from', () => {
+  const salary = secondSalary({ capitalMinor: 55_871_00, annualYield: 0.04, secondSalaryMinor: 186_24 });
+
+  it('writes the sum in the person\'s own figures', () => {
+    expect(payoutHelp(salary, t, 'en-US')).toBe(
+      'Your total value at 4% a year, split over 12 months: €55,871 × 4% ÷ 12 = €186.24. The 4% is an assumption, the same for everyone, before tax. An estimate, not a promise.',
+    );
+  });
+
+  it('says it in Argentine Spanish, with its own separators', () => {
+    expect(payoutHelp(salary, translatorFor('es-AR'), 'es-AR')).toContain('55.871 × 4% ÷ 12 = ');
   });
 });

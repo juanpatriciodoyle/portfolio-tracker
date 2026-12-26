@@ -4,6 +4,7 @@ import { useTranslation } from '../i18n/useTranslation';
 import type { HomeGoals } from '../hooks/useHomeGoals';
 import { goalsStrip, type GoalsLayout } from '../lib/goalsStrip';
 import { barSlide } from '../lib/scale';
+import { HelpTip } from './HelpTip';
 
 interface GoalsStripProps extends GoalsLayout {
   goals: HomeGoals;
@@ -42,6 +43,7 @@ export default function GoalsStrip({ goals, onOpenProfile, first = 'keep', amoun
             {card.figure !== null && (
               <p className="goal-card__amount">
                 <strong>{card.figure}</strong> <span>{card.unit}</span>
+                {card.help && <HelpTip term={card.label} text={card.help} />}
               </p>
             )}
             {card.progress !== null && (

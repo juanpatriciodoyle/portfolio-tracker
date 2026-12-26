@@ -5,6 +5,7 @@ export const home: Translated<typeof english> = {
   'hero.totalValue': 'Valor total',
   'hero.totalValueAfterInflation': 'Valor total, descontada la inflación',
   'hero.totalProfit': 'Ganancia total',
+  'hero.totalProfitAfterInflation': 'Ganancia total, descontada la inflación',
   'hero.profit': 'Ganancia',
   'hero.beforeInflation': 'Antes de la inflación: {amount}',
   'hero.adjustedFor': 'Ajustado por la inflación de {country}',

@@ -56,7 +56,7 @@ describe('HeroMetrics: one answer to "how am I doing?"', () => {
     expect(figuresBlock().getByText('Total profit')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '+€199,172' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '+70.25%' })).toBeInTheDocument();
-    expect(screen.getByText(/since you started/)).toBeInTheDocument();
+    expect(figuresBlock().getByText(/since you started/)).toBeInTheDocument();
   });
 
   it('puts the profit beside the total value, as the second of two figures at the same level', () => {
@@ -77,31 +77,6 @@ describe('HeroMetrics: one answer to "how am I doing?"', () => {
     render(<HeroMetrics {...props} />);
     expect(document.querySelector('.hero__figure--profit')!.children).toHaveLength(4);
     expect(document.querySelector('.hero__figure:not(.hero__figure--profit)')!.children).toHaveLength(4);
-  });
-
-  it('says what the profit is before and after inflation, with where the rate comes from on hover', () => {
-    render(<HeroMetrics {...props} inflation={{ before: 38.4, after: 9.6 }} inflationRate={2.9} />);
-    const line = screen.getByText('+38.40% before inflation, +9.60% after inflation');
-    expect(line).toHaveAttribute('title', expect.stringContaining('Spain'));
-    expect(line).toHaveAttribute('title', expect.stringContaining('2.9%'));
-    expect(document.querySelector('.hero__figure--profit')!.children).toHaveLength(4);
-  });
-
-  it('names no rate on hover while none is published, rather than saying zero', () => {
-    render(<HeroMetrics {...props} inflation={{ before: 38.4, after: 9.6 }} />);
-    const title = screen.getByText('+38.40% before inflation, +9.60% after inflation').getAttribute('title');
-    expect(title).toBe('After the rise in prices in Spain (official consumer price figures).');
-  });
-
-  it('with the inflation switch on, does not say the adjusted figure twice: only what it was before', () => {
-    render(<HeroMetrics {...props} isRealInflationMode inflation={{ before: 38.4, after: 9.6 }} inflationRate={2.9} />);
-    expect(screen.getByText('+38.40% before inflation')).toBeInTheDocument();
-    expect(screen.queryByText(/after inflation,/)).not.toBeInTheDocument();
-  });
-
-  it('has no inflation line unless it is given one', () => {
-    render(<HeroMetrics {...props} />);
-    expect(screen.queryByText(/before inflation,/)).not.toBeInTheDocument();
   });
 
   it('splits the total into the value of the holdings and cash, which add up to it', () => {
@@ -184,9 +159,17 @@ describe('HeroMetrics: how this adds up', () => {
     expect(document.querySelectorAll('.hero__breakdown-inner > *')).toHaveLength(1);
   });
 
-  it('is not offered for a window, whose gain comes from the value history', () => {
+  it('is there under a window too, and still adds up the profit since the start, saying so', () => {
     render(<HeroMetrics {...props} period="YTD" periodGain={117670.76} periodPercent={41.51} />);
-    expect(screen.queryByRole('button', { name: /how this adds up/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /how this adds up/i }));
+    const total = document.querySelector('.hero__part--total')!;
+    expect(total).toHaveTextContent('Total profit · since you started');
+    expect(total).toHaveTextContent('+€199,172');
+  });
+
+  it('says on its total that it is after inflation while that is what it adds up', () => {
+    render(<HeroMetrics {...props} isRealInflationMode />);
+    expect(document.querySelector('.hero__part--total')).toHaveTextContent('Total profit · since you started, after inflation');
   });
 });
 
@@ -212,7 +195,8 @@ describe('HeroMetrics: inflation', () => {
     expect(screen.getByText('Total value, after inflation')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '€480,000' })).toBeInTheDocument();
     expect(screen.getByText('Before inflation: €559,343')).toBeInTheDocument();
-    expect(screen.getByText(/since you started, after inflation/)).toBeInTheDocument();
+    expect(figuresBlock().getByText('Total profit, after inflation')).toBeInTheDocument();
+    expect(figuresBlock().getByText(/since you started/)).not.toHaveTextContent('after inflation');
   });
 
   it('keeps the holdings and cash split, adjusted too', () => {
@@ -224,6 +208,23 @@ describe('HeroMetrics: inflation', () => {
   it('leaves a window as it is, with nothing about inflation added', () => {
     render(<HeroMetrics {...props} period="1Y" periodGain={10} periodPercent={1} isRealInflationMode />);
     expect(screen.getByText(/in the past year/)).toBeInTheDocument();
+  });
+});
+
+describe('HeroMetrics: what it could pay', () => {
+  const payout = { amountMinor: 18_624, currency: 'EUR', annualYield: 0.04, help: 'Your total value at 4% a year, split over 12 months.' };
+
+  it('explains the amount from a "?" beside its name', () => {
+    render(<HeroMetrics {...props} payout={payout} />);
+    const tip = screen.getByRole('img', { name: 'About Could pay each month' });
+    expect(tip.closest('dt')).toHaveTextContent('Could pay each month');
+    fireEvent.focus(tip);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(payout.help);
+  });
+
+  it('has no "?" while the amount is on its way', () => {
+    render(<HeroMetrics {...props} payout="waiting" />);
+    expect(screen.queryByRole('img', { name: 'About Could pay each month', hidden: true })).not.toBeInTheDocument();
   });
 });
 

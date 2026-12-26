@@ -8,11 +8,6 @@ export const insights = {
   'story.index.more': 'The same money in a world index fund would be worth {amount} more today, before fees and tax.',
   'story.index.same': 'The same money in a world index fund would be worth about the same today, before fees and tax.',
 
-  'hero.inflation.both': '{before} before inflation, {after} after inflation',
-  'hero.inflation.on': '{before} before inflation',
-  'hero.inflationNote': 'After the rise in prices in {country} (official consumer price figures). In the last 12 months: {rate}%.',
-  'hero.inflationNoteNoRate': 'After the rise in prices in {country} (official consumer price figures).',
-
   'goals.section': 'Your month',
   'goals.label.keep': 'What you keep',
   'goals.label.pays': 'What your portfolio could pay',
@@ -31,6 +26,7 @@ export const insights = {
 
   'payout.label': 'Could pay each month',
   'payout.yield': 'at {yield}% a year',
+  'payout.help': 'Your total value at {yield}% a year, split over 12 months: {capital} × {yield}% ÷ 12 = {amount}. The {yield}% is an assumption, the same for everyone, before tax. An estimate, not a promise.',
 
   'sections.move': 'Move {name}',
   'sections.hint': 'Drag it, or use the up and down arrow keys.',

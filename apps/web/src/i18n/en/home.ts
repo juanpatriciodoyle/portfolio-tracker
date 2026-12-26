@@ -3,6 +3,7 @@ export const home = {
   'hero.totalValue': 'Total value',
   'hero.totalValueAfterInflation': 'Total value, after inflation',
   'hero.totalProfit': 'Total profit',
+  'hero.totalProfitAfterInflation': 'Total profit, after inflation',
   'hero.profit': 'Profit',
   'hero.beforeInflation': 'Before inflation: {amount}',
   'hero.adjustedFor': 'Adjusted for {country} inflation',

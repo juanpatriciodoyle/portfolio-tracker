@@ -1874,6 +1874,9 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .hero__context { display: flex; flex-direction: column; gap: 8px; }
 .hero__split { display: flex; gap: 40px; margin: 0; }
 .hero__split dt { margin-bottom: 2px; font-size: 13px; color: var(--text-muted); }
+/* The "?" sits in the line of its name without making that line taller, however big its touch area is. */
+.hero__split dt .help-tip { margin-left: 4px; vertical-align: middle; }
+.hero__split dt .help-tip__icon { margin-block: -4px; }
 /* What the portfolio could pay, when it comes first: under the profit, with the yield it rests on said beside it. */
 .hero__payout-figure { display: inline-block; animation: hero-fade 0.25s ease; }
 .hero__payout-figure small { font-size: var(--text-xs); font-weight: 400; color: var(--text-muted); }
@@ -2367,6 +2370,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
   .help-tip__icon,
   .language-menu__item { min-height: var(--touch-target); }
   .help-tip__icon { min-width: var(--touch-target); align-items: center; justify-content: center; }
+  .hero__split dt .help-tip__icon { margin-block: -12px; }
   .header-icon-button,
   .header-primary,
   .profile-entry,
@@ -2377,8 +2381,6 @@ input, textarea { caret-color: var(--accent-blue-light); }
 /* =========================================================================
    HOME INSIGHTS: the story under the profit, the inflation line, the goals strip, the first steps of a new account
    ========================================================================= */
-.hero__meta-group { display: flex; flex-direction: column; gap: 4px; }
-.hero__meta--quiet { font-size: 14px; color: var(--text-muted); cursor: help; }
 /* What drove the profit, inside "How this adds up": as wide as the list above it. */
 .hero__story { width: min(520px, 100%); margin: 4px 0 8px; font-size: 15px; line-height: var(--line-height-text); color: var(--text-secondary); }
 
@@ -2406,6 +2408,12 @@ input, textarea { caret-color: var(--accent-blue-light); }
   letter-spacing: -0.025em;
   color: var(--text-heading);
   font-variant-numeric: tabular-nums;
+}
+/* The "?" takes the room of its drawing only, so it cannot push the line it explains onto another one. */
+.goal-card__amount .help-tip { margin-left: 8px; vertical-align: middle; }
+.goal-card__amount .help-tip__icon { margin: -4px; }
+@media (pointer: coarse) {
+  .goal-card__amount .help-tip__icon { margin: -12px; }
 }
 .goal-card__track { display: block; height: 6px; border-radius: 3px; overflow: hidden; background-color: var(--border-divider-color); }
 .goal-card__fill { display: block; height: 100%; background-color: var(--accent-primary); animation: bar-fill var(--motion-enter) var(--ease-out) backwards; animation-delay: 0.3s; }

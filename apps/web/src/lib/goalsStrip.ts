@@ -22,6 +22,8 @@ export interface GoalCard {
   caption: string | null;
   /** A line under it: what keeping could add to the payout. */
   note: string | null;
+  /** Where the figure comes from, read from a "?" beside it; null when the figure needs none. */
+  help: string | null;
 }
 
 /** What the strip says: its cards, or one quiet prompt when there is no home and income to speak from. */
@@ -44,6 +46,15 @@ export interface GoalsLayout {
 export const payoutWorthSaying = (secondSalary: SecondSalaryResponse | null): secondSalary is SecondSalaryResponse =>
   secondSalary !== null && secondSalary.secondSalaryMinor > 0 && secondSalary.capitalMinor >= MIN_PORTFOLIO_FOR_PAYOUT_MINOR;
 
+/** Where "could pay each month" comes from, as a sum of the person's own figures: capital × yield ÷ 12, as the server does it. */
+export function payoutHelp({ capitalMinor, secondSalaryMinor, annualYield, currency }: SecondSalaryResponse, t: Translate, locale: string): string {
+  return t('payout.help', {
+    yield: formatUpTo(annualYield * 100, 1, locale),
+    capital: formatMinor(capitalMinor, currency, locale),
+    amount: formatMinor(secondSalaryMinor, currency, locale),
+  });
+}
+
 function keepCard({ savingsCapacityMinor: kept, monthlyIncomeMinor: income, currency }: TimelineEntryDto, t: Translate, locale: string): GoalCard {
   const short = kept < 0;
   const share = short ? null : Math.min(1, kept / income);
@@ -55,6 +66,7 @@ function keepCard({ savingsCapacityMinor: kept, monthlyIncomeMinor: income, curr
     progress: share,
     caption: share === null ? t('goals.shortfall.note') : t('goals.keep.share', { percent: Math.round(share * 100) }),
     note: null,
+    help: null,
   };
 }
 
@@ -105,7 +117,9 @@ function paysCard(phase: TimelineEntryDto, secondSalary: SecondSalaryResponse, a
         unit: t('goals.pays.unit', { yield: formatUpTo(secondSalary.annualYield * 100, 1, locale) }),
         ...against(secondSalary, t, locale),
       };
-  return { key: 'pays', label: t('goals.label.pays'), ...body, note: yearAhead(phase, secondSalary, t, locale) };
+  // The amount is explained where it is read: said above the strip, the "?" goes with it.
+  const help = amountAbove ? null : payoutHelp(secondSalary, t, locale);
+  return { key: 'pays', label: t('goals.label.pays'), ...body, note: yearAhead(phase, secondSalary, t, locale), help };
 }
 
 /**

@@ -46,7 +46,7 @@ import { cashHeldIn } from './lib/transactionRows';
 import { heroInsights } from './lib/heroInsights';
 import { arrangementFacts } from './lib/arrangement';
 import { forgetArrangement } from './lib/rememberedArrangement';
-import { payoutWorthSaying } from './lib/goalsStrip';
+import { payoutHelp, payoutWorthSaying } from './lib/goalsStrip';
 import { defaultOrder } from './lib/sectionOrder';
 import { intlLocale } from './i18n/locale';
 
@@ -195,16 +195,12 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
   const periodChange = returnForPeriod(chartData, activePeriod, customRange);
   const periodWindow = describePeriodWindow(filterDataByPeriod(chartData, activePeriod, customRange), locale);
 
-  const insights = heroInsights({
+  const story = heroInsights({
     positions: stats.positions,
     soldAssets: stats.soldAssets,
     totalProfit: stats.totalProfit,
-    moneyPutIn: stats.moneyPutIn,
     pricesAvailable: stats.pricesAvailable,
-    nominalPercent: stats.allTimeRoiPercent,
-    realPercent: stats.realRoiPercent,
     history: historyData,
-    period: activePeriod,
     isRealInflationMode,
     currency: stats.baseCurrency || 'EUR',
     locale: intlLocale(locale),
@@ -226,7 +222,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
   const paysFirst = arrangement === 'PAYS';
   const amountAbove = paysFirst && payoutWorthSaying(salary);
   const payout = amountAbove
-    ? { amountMinor: salary.secondSalaryMinor, currency: salary.currency, annualYield: salary.annualYield }
+    ? { amountMinor: salary.secondSalaryMinor, currency: salary.currency, annualYield: salary.annualYield, help: payoutHelp(salary, t, intlLocale(locale)) }
     : paysFirst && salary === null && homeGoals.answers[1] === 0
       ? ('waiting' as const)
       : null;
@@ -250,7 +246,8 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
           period={activePeriod}
           customRange={customRange}
           currency={stats.baseCurrency || 'EUR'}
-          periodNote={activePeriod === 'All' ? undefined : periodWindow}
+          // Said for every period, "All" too: a line that came and went would move the chart under it.
+          periodNote={chartData.length > 1 ? periodWindow : undefined}
           periodBar={
             <ReportingPeriodBar
               activePeriod={activePeriod}
@@ -377,9 +374,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
             country={stats.country}
             loading={view === 'loading'}
             settled={fromMemory}
-            story={insights.story}
-            inflation={insights.inflation}
-            inflationRate={stats.publishedInflation?.percent}
+            story={story}
             payout={payout}
           />
           )}

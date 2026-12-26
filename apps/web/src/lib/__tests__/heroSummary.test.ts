@@ -84,9 +84,15 @@ describe('heroSummary: the gain', () => {
   });
 
   it('for a window is what the window gained, said in plain words', () => {
-    const { gain, gainParts } = heroSummary({ ...input, period: 'YTD', periodGain: 117670.76, periodPercent: 41.51 });
+    const { gain } = heroSummary({ ...input, period: 'YTD', periodGain: 117670.76, periodPercent: 41.51 });
     expect(gain).toEqual({ label: 'Profit', amount: 117670.76, percent: 41.51, phrase: 'this year' });
-    expect(gainParts).toBeNull();
+  });
+
+  it('adds up the profit since the start under a window too, never the window\'s own profit', () => {
+    const { ledger } = heroSummary({ ...input, period: 'YTD', periodGain: 117670.76, periodPercent: 41.51 });
+    expect(ledger).toEqual(heroSummary(input).ledger);
+    expect(ledger.total).toBe(figures.totalGain);
+    expect(ledger.since).toBe('since you started');
   });
 
   it('keeps a window as it is when inflation is on: its history has no inflation figures', () => {
@@ -94,9 +100,10 @@ describe('heroSummary: the gain', () => {
     expect(gain.phrase).toBe('in the past year');
   });
 
-  it('says "after inflation" on the whole history when inflation is on', () => {
-    const { gain } = heroSummary({ ...input, isRealInflationMode: true });
-    expect(gain.phrase).toBe('since you started, after inflation');
+  it('says "after inflation" on the whole history when inflation is on: in its name, and on the total of the split', () => {
+    const { gain, ledger } = heroSummary({ ...input, isRealInflationMode: true });
+    expect(gain).toMatchObject({ label: 'Total profit, after inflation', phrase: 'since you started' });
+    expect(ledger.since).toBe('since you started, after inflation');
   });
 
   it('stays negative when the portfolio lost money', () => {
@@ -108,34 +115,34 @@ describe('heroSummary: the gain', () => {
 
 describe('heroSummary: how the gain adds up', () => {
   it('lists still invested, sold and fees, and they add up to the total gain', () => {
-    const { gainParts, gain } = heroSummary(input);
-    expect(gainParts?.map((part) => part.key)).toEqual(['held', 'sold', 'fees']);
-    expect(gainParts?.map((part) => part.amount)).toEqual([154392.51, 44900, -121]);
-    expect(sum(gainParts!.map((part) => part.amount))).toBe(gain.amount);
+    const { ledger, gain } = heroSummary(input);
+    expect(ledger.parts.map((part) => part.key)).toEqual(['held', 'sold', 'fees']);
+    expect(ledger.parts.map((part) => part.amount)).toEqual([154392.51, 44900, -121]);
+    expect(sum(ledger.parts.map((part) => part.amount))).toBe(gain.amount);
   });
 
   it('adds dividends when there are some, and still adds up', () => {
     const withDividends = { ...figures, dividends: 100, totalGain: 199271.51 };
-    const { gainParts, gain } = heroSummary({ ...input, figures: withDividends });
-    expect(gainParts?.map((part) => part.key)).toEqual(['held', 'sold', 'dividends', 'fees']);
-    expect(sum(gainParts!.map((part) => part.amount))).toBe(gain.amount);
+    const { ledger, gain } = heroSummary({ ...input, figures: withDividends });
+    expect(ledger.parts.map((part) => part.key)).toEqual(['held', 'sold', 'dividends', 'fees']);
+    expect(sum(ledger.parts.map((part) => part.amount))).toBe(gain.amount);
   });
 
   it('leaves out a part that is zero', () => {
     const noFees = { ...figures, totalFees: 0, totalGain: 199292.51 };
-    expect(heroSummary({ ...input, figures: noFees }).gainParts?.map((part) => part.key)).toEqual(['held', 'sold']);
+    expect(heroSummary({ ...input, figures: noFees }).ledger.parts.map((part) => part.key)).toEqual(['held', 'sold']);
   });
 
   it('with inflation on, folds dividends, fees and their inflation into one remainder so it still adds up', () => {
     const real = { ...figures, totalGain: 117670.76, totalGainPercent: 41.51 };
-    const { gainParts, gain } = heroSummary({ ...input, figures: real, isRealInflationMode: true });
-    expect(gainParts?.map((part) => part.key)).toEqual(['held', 'sold', 'dividendsAndFees']);
-    expect(gainParts?.map((part) => part.amount)).toEqual([100000, 20000, -2329.24]);
-    expect(sum(gainParts!.map((part) => part.amount))).toBe(gain.amount);
+    const { ledger, gain } = heroSummary({ ...input, figures: real, isRealInflationMode: true });
+    expect(ledger.parts.map((part) => part.key)).toEqual(['held', 'sold', 'dividendsAndFees']);
+    expect(ledger.parts.map((part) => part.amount)).toEqual([100000, 20000, -2329.24]);
+    expect(sum(ledger.parts.map((part) => part.amount))).toBe(gain.amount);
   });
 
   it('gives every part a plain meaning for someone who has never invested', () => {
-    for (const part of heroSummary(input).gainParts!) {
+    for (const part of heroSummary(input).ledger.parts) {
       expect(part.label.length).toBeGreaterThan(0);
       expect(part.meaning.length).toBeGreaterThan(10);
     }

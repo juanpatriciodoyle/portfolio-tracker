@@ -34,6 +34,17 @@ describe('GoalsStrip', () => {
     expect(fills(container)).toEqual([`translateX(${(221500 / 320000) * 100 - 100}%)`, 'translateX(0%)']);
   });
 
+  it('explains the monthly amount from a "?" beside it, and has none once the amount is said above', () => {
+    const tip = { name: 'About What your portfolio could pay' };
+    const { unmount } = render(<GoalsStrip goals={goals()} onOpenProfile={() => undefined} />);
+    fireEvent.focus(screen.getByRole('img', tip));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('€460,000 × 6% ÷ 12 = €2,300.');
+    unmount();
+
+    render(<GoalsStrip goals={goals()} onOpenProfile={() => undefined} amountAbove />);
+    expect(screen.queryByRole('img', tip)).not.toBeInTheDocument();
+  });
+
   it('draws nothing until it is ready', () => {
     const { container } = render(<GoalsStrip goals={goals({ ready: false })} onOpenProfile={() => undefined} />);
     expect(container).toBeEmptyDOMElement();

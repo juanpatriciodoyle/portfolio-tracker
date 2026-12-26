@@ -1,13 +1,12 @@
 import React, { useId, useState } from 'react';
 import { staggerStyle } from '../lib/stagger';
 import { ChevronDown } from 'lucide-react';
-import { formatPercent, type ReportingPeriod } from '../data/sampleChartData';
+import type { ReportingPeriod } from '../data/sampleChartData';
 import { HelpTip } from './HelpTip';
 import RollingFigure from './RollingFigure';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
-import { heroSummary, type GainPart, type HeroFigures } from '../lib/heroSummary';
-import type { InflationLine } from '../lib/inflationLine';
+import { heroSummary, type HeroFigures, type HeroSummary } from '../lib/heroSummary';
 import { formatMinor, formatMoney, formatUpTo, gainPercentFigure, moneyFigure } from '../lib/money';
 
 export type { HeroFigures };
@@ -26,9 +25,6 @@ interface HeroMetricsProps {
   settled?: boolean;
   /** What drove the profit, in a sentence or two (null when there is nothing worth saying): it is read inside "How this adds up", after the total. */
   story?: string | null;
-  /** The whole-history return before and after inflation (null: not shown); `inflationRate` is the published rise over the last twelve months. */
-  inflation?: InflationLine | null;
-  inflationRate?: number;
   /**
    * What the portfolio could pay, in the empty place under the profit when it comes first for this person (null: not here).
    * `'waiting'` holds the place while it is read, so nothing below moves when it arrives.
@@ -41,10 +37,11 @@ export interface Payout {
   currency: string;
   /** The yearly yield it rests on, as a fraction: said beside the amount. */
   annualYield: number;
+  /** Where the amount comes from, in the person's own figures: read from the "?" beside its name. */
+  help: string;
 }
 
 const toneClass = (amount: number) => (amount >= 0 ? 'is-positive' : 'is-negative');
-const withSign = (amount: number, text: string) => (amount > 0 ? `+${text}` : text);
 
 interface MoneyProps {
   amount: number;
@@ -60,7 +57,7 @@ function Money({ amount, currency, signed = false, quietCents = false, settled =
   return <RollingFigure figure={moneyFigure(amount, currency, { signed })} quietCents={quietCents} settled={settled} />;
 }
 
-function GainBreakdown({ parts, total, currency, story }: { parts: GainPart[]; total: number; currency: string; story: string | null }) {
+function GainBreakdown({ parts, total, since, currency, story }: HeroSummary['ledger'] & { currency: string; story: string | null }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -85,7 +82,9 @@ function GainBreakdown({ parts, total, currency, story }: { parts: GainPart[]; t
               </li>
             ))}
             <li className="hero__part hero__part--total">
-              <span className="hero__part-name">{t('hero.totalProfit')}</span>
+              <span className="hero__part-name">
+                {t('hero.totalProfit')} · {since}
+              </span>
               <span className={`hero__part-amount ${toneClass(total)}`}>{money(total)}</span>
             </li>
           </ul>
@@ -103,7 +102,10 @@ function PayoutLine({ payout }: { payout: Payout | 'waiting' }) {
   return (
     <dl className="hero__split hero__payout" aria-hidden={waiting || undefined}>
       <div>
-        <dt>{t('payout.label')}</dt>
+        <dt>
+          {t('payout.label')}
+          {payout !== 'waiting' && <HelpTip term={t('payout.label')} text={payout.help} />}
+        </dt>
         <dd>
           {payout === 'waiting' ? (
             '\u00a0'
@@ -147,8 +149,6 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
   loading = false,
   settled = false,
   story = null,
-  inflation = null,
-  inflationRate,
   payout = null,
 }) => {
   const { t } = useTranslation();
@@ -189,35 +189,16 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
             <p className="hero__amount">
               <Money amount={gain.amount} currency={currency} signed quietCents settled={settled} />
             </p>
-            <div className="hero__meta-group">
-              <p className="hero__meta">
-                {gain.percent !== null && (
-                  <>
-                    <span className="hero__percent">
-                      <RollingFigure figure={gainPercentFigure(gain.percent)} settled={settled} />
-                    </span>{' '}
-                  </>
-                )}
-                {gain.phrase}
-              </p>
-              {inflation && (
-                <p
-                  className="hero__meta hero__meta--quiet"
-                  title={
-                    inflationRate === undefined
-                      ? t('hero.inflationNoteNoRate', { country: dataLabel(t, 'country', country) })
-                      : t('hero.inflationNote', { country: dataLabel(t, 'country', country), rate: formatUpTo(inflationRate, 1) })
-                  }
-                >
-                  {isRealInflationMode
-                    ? t('hero.inflation.on', { before: withSign(inflation.before, formatPercent(inflation.before, false)) })
-                    : t('hero.inflation.both', {
-                        before: withSign(inflation.before, formatPercent(inflation.before, false)),
-                        after: withSign(inflation.after, formatPercent(inflation.after, false)),
-                      })}
-                </p>
+            <p className="hero__meta">
+              {gain.percent !== null && (
+                <>
+                  <span className="hero__percent">
+                    <RollingFigure figure={gainPercentFigure(gain.percent)} settled={settled} />
+                  </span>{' '}
+                </>
               )}
-            </div>
+              {gain.phrase}
+            </p>
             {payout ? <PayoutLine payout={payout} /> : <span />}
           </div>
         </div>
@@ -228,7 +209,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
           </div>
         )}
 
-        {summary.gainParts && <GainBreakdown parts={summary.gainParts} total={gain.amount} currency={currency} story={story} />}
+        <GainBreakdown {...summary.ledger} currency={currency} story={story} />
       </>
     );
   };

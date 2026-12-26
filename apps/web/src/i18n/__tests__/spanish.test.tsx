@@ -56,7 +56,8 @@ describe('the app in Argentine Spanish', () => {
     expect(screen.getAllByText('Ganancia total').length).toBeGreaterThan(0);
     expect(screen.getByText(/Dinero que pusiste: €\s?8\.000/)).toBeInTheDocument();
     expect(screen.getByText('Valor de tus tenencias')).toBeInTheDocument();
-    expect(screen.getByText('desde que empezaste', { exact: false })).toBeInTheDocument();
+    // Said on the headline figure and again on the total of "How this adds up".
+    expect(screen.getAllByText('desde que empezaste', { exact: false })).toHaveLength(2);
     // 10.000 with a dot for thousands and no cents at that size, and the percentage with a comma
     expect(screen.getByRole('img', { name: /^€\s?10\.000$/ })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '+12,50%' })).toBeInTheDocument();
