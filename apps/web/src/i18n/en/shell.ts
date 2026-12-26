@@ -55,6 +55,7 @@ export const shell = {
   'login.sea.answer': 'Answer, {count} letters',
   'login.sea.by': 'by {author}',
   'login.sea.solved': 'Solved.',
+  'login.sea.sound': 'Sound',
   'login.backToSignIn': 'Back to sign in',
 
   'period.label': 'Reporting period',

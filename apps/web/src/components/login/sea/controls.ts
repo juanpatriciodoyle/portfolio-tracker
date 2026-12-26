@@ -1,8 +1,7 @@
 /**
  * Keyboard and mouse, turned into what the rules understand. Arrows or A and D sail, up hops, down lowers the sail and
  * Space holds the light; with the mouse the boat follows the pointer, a flick up hops, a flick down lowers the sail and
- * the button holds the light. Under the water the same keys or the pointer swim him, up kicks and Space holds the torch.
- * Before a lock, left and right choose a piece, up and down turn it, and a click turns the piece under it.
+ * the button holds the light. Before a lock, left and right choose a piece, up and down turn it, and a click turns the piece under it.
  */
 import { NO_INPUT, type Input } from '../../../lib/sea/world';
 
@@ -11,6 +10,8 @@ export interface Controls {
   read(toWorld: (x: number, y: number) => { x: number; y: number }): Input;
   /** Where on the screen the button was pressed since last asked, if it was. */
   clicked(): { x: number; y: number } | null;
+  /** Where the pointer is while its button is held, if it is. */
+  holding(): { x: number; y: number } | null;
   /** Forgets whatever is held: after leaving, nothing stays pressed. */
   release(): void;
   dispose(): void;
@@ -23,6 +24,8 @@ export interface ControlEvents {
   /** A click or a game key while the game waits for one. True if that started it. */
   onStart: () => boolean;
   onLeave: () => void;
+  /** M, while playing: the sound off or on. */
+  onMute: () => void;
   /** The pointer is on a button or in the sign-in card: not for the game. */
   ignores: (target: EventTarget | null) => boolean;
 }
@@ -78,6 +81,10 @@ export function createControls(events: ControlEvents): Controls {
     }
     // What is typed in a field, or pressed on the clue's board, is for them.
     if (event.target instanceof Element && event.target.closest('input, textarea, select, .sea-board')) return;
+    if (event.code === 'KeyM' && events.playing()) {
+      if (!event.repeat) events.onMute();
+      return;
+    }
     const action = KEYS[event.code];
     if (!action) return;
     if (!events.playing() || events.over()) {
@@ -152,7 +159,6 @@ export function createControls(events: ControlEvents): Controls {
         lower: pressed('down') || performance.now() < lowerUntil,
         light: pressed('light') || button,
         aim: at,
-        rise: pressed('up'),
         choose,
         twist,
       };
@@ -165,6 +171,7 @@ export function createControls(events: ControlEvents): Controls {
       click = null;
       return where;
     },
+    holding: () => (button ? mouse : null),
     release,
     dispose() {
       window.removeEventListener('keydown', keydown);

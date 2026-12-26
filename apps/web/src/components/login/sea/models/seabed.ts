@@ -1,9 +1,9 @@
 /**
- * The bottom of the sea: sand in low dunes with boulders, weed that sways and small fish going round. Deep in the dark,
+ * The bottom of the sea: sand in low dunes with boulders and small fish going round. Deep in the dark,
  * it is mostly guessed at until a light falls on it.
  */
 import * as THREE from 'three';
-import { BED_ROCKS, bedHeight, homeHeight, islandHeight, restingAt } from '../../../../lib/sea/ground';
+import { BED_ROCKS, bedHeight, restingAt } from '../../../../lib/sea/ground';
 import { smooth } from '../../../../lib/sea/math';
 import type { Pose } from '../../../../lib/sea/pose';
 import { boulder, caustics, dice, grain, mesh, noise, standard } from './materials';
@@ -13,7 +13,7 @@ export interface SeaBedModel {
   set(pose: Pose): void;
 }
 
-const WIDE = { from: -48, to: 170 } as const;
+const WIDE = { from: -48, to: 192 } as const;
 
 function sand(time: { value: number }): THREE.Mesh {
   const geometry = new THREE.PlaneGeometry(WIDE.to - WIDE.from, 32, 320, 48);
@@ -35,43 +35,6 @@ function sand(time: { value: number }): THREE.Mesh {
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   return mesh(geometry, caustics(standard('#ffffff', { vertexColors: true, roughness: 1 }), time, 0.55));
-}
-
-/** Clumps of weed on the bed and on the lower banks, swaying. */
-function weed(time: { value: number }): THREE.InstancedMesh {
-  const blade = new THREE.PlaneGeometry(0.09, 1, 1, 6);
-  blade.translate(0, 0.5, 0);
-  const position = blade.attributes.position!;
-  // Narrowing to a point.
-  for (let i = 0; i < position.count; i += 1) position.setX(i, position.getX(i) * (1 - position.getY(i) * 0.75));
-  const material = new THREE.MeshStandardMaterial({ color: '#2f6a4c', side: THREE.DoubleSide, roughness: 1, emissive: '#2f6a4c', emissiveIntensity: 0.12 });
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uSeaTime = time;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uSeaTime;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += sin(uSeaTime * 1.1 + instanceMatrix[3].x * 1.7 + position.y * 2.6) * 0.22 * position.y * position.y;');
-  };
-  material.customProgramCacheKey = () => 'weed';
-
-  const random = dice(83);
-  const places: THREE.Matrix4[] = [];
-  const turn = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  for (let clump = 0; clump < 185; clump += 1) {
-    const x = -2 + random() * 158;
-    const z = -6 + random() * 7.8;
-    const y = x < 50 ? homeHeight(x, z) : islandHeight(x, z);
-    if (y > -1.4) continue;
-    for (let i = 0; i < 6; i += 1) {
-      turn.setFromAxisAngle(up, random() * Math.PI);
-      const tall = 0.45 + random() * 1.1;
-      places.push(new THREE.Matrix4().compose(new THREE.Vector3(x + (random() - 0.5) * 0.45, y - 0.08, z + (random() - 0.5) * 0.3), turn, new THREE.Vector3(1, tall, 1)));
-    }
-  }
-  const out = new THREE.InstancedMesh(blade, material, places.length);
-  places.forEach((matrix, index) => out.setMatrixAt(index, matrix));
-  out.frustumCulled = false;
-  return out;
 }
 
 function boulders(time: { value: number }): THREE.Group {
@@ -103,13 +66,14 @@ const SCHOOLS = [
   { x: 66, y: -3.4, z: -2.4 },
   { x: 89, y: -4.2, z: -1 },
   { x: 112, y: -3.8, z: -2 },
+  { x: 134, y: -3.5, z: -1.4 },
 ] as const;
 const FISH = 14;
 
 export function makeSeaBed(): SeaBedModel {
   const root = new THREE.Group();
   const time = { value: 0 };
-  root.add(sand(time), weed(time), boulders(time));
+  root.add(sand(time), boulders(time));
 
   const body = new THREE.SphereGeometry(0.1, 8, 6);
   body.scale(1.7, 0.75, 0.4);

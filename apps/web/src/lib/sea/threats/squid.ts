@@ -1,6 +1,7 @@
 /**
- * Hurricane, on the way home: the giant squid. Its arms rise beside the boat and slap down on it; light burns them back,
- * and a hop slips a slap. After three it shows its eye below, and light held on that sends it away for good.
+ * Hurricane, on the way home: the giant squid. Its arms rise beside the boat and slap down on it; light burns them back.
+ * After three it shows its eye below, and light held on that sends it away for good. No arm comes while the lantern is
+ * out, and one that was rising sinks back.
  */
 import { towards } from '../math';
 import type { Passing } from './passing';
@@ -40,7 +41,6 @@ export const SQUID = {
   rise: 1.9,
   slap: 0.5,
   back: 0.9,
-  clear: 0.45,
   light: 0.6,
   eye: 1,
   stare: 7,
@@ -71,12 +71,12 @@ function stepArm(arm: Arm, squid: Squid, passing: Passing): void {
   arm.lit = arm.mode !== 'back' && passing.lit(armAt(squid, arm), 1.1, 0.6);
   if (arm.mode === 'rise') {
     arm.light = arm.lit ? arm.light + seconds : Math.max(0, arm.light - seconds * 0.6);
-    if (arm.light >= SQUID.light || squid.mode === 'leave') Object.assign(arm, { mode: 'back', time: 0 });
+    if (arm.light >= SQUID.light || squid.mode === 'leave' || passing.dark) Object.assign(arm, { mode: 'back', time: 0 });
     else if (arm.time >= SQUID.rise) Object.assign(arm, { mode: 'slap', time: 0, struck: false });
   } else if (arm.mode === 'slap') {
     if (!arm.struck && arm.time >= SQUID.slap * 0.6) {
       arm.struck = true;
-      if (passing.air < SQUID.clear) passing.hurt('blow', passing.x, 0.6);
+      passing.hurt('blow', passing.x, 0.6);
     }
     if (arm.time >= SQUID.slap) Object.assign(arm, { mode: 'back', time: 0 });
   } else if (arm.time >= SQUID.back) {
@@ -103,7 +103,7 @@ export function stepSquid(squid: Squid, passing: Passing): void {
     }
   } else if (squid.mode === 'arms') {
     const free = squid.arms.find((arm) => arm.mode === 'off');
-    if (free && squid.sent < SQUID.count && squid.time >= SQUID.every) {
+    if (free && squid.sent < SQUID.count && squid.time >= SQUID.every && !passing.dark) {
       const side = squid.sent % 2 ? -1 : 1;
       Object.assign(free, { mode: 'rise', time: 0, offset: side * (1.5 + passing.random() * 0.8), light: 0, lit: false, struck: false });
       squid.sent += 1;

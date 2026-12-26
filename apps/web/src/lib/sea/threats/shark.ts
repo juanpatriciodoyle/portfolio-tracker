@@ -1,12 +1,12 @@
 /**
  * The great white. Its fin shows first, then it dives and stalks from below, then it comes up beside the boat for the
  * man. In the dark it is all but unseen. Held on it, light slows it and in the end drives it far off; a tap at the
- * instant of the bite throws it back, and a hop takes the hull out of its reach. When he dives, it hunts him instead.
- * Its place is that of its head; metres, with 0 at the water.
+ * instant of the bite throws it back, and a hop takes the hull out of its reach. Its place is that of its head; metres,
+ * with 0 at the water.
  */
 import { BOAT, type Boat } from '../boat';
 import { flashing, inBeam, LIGHT, type Lantern, type Point } from '../light';
-import { clamp, lerp, smooth, towards } from '../math';
+import { clamp, smooth, towards } from '../math';
 
 export type SharkMode = 'gone' | 'approach' | 'dive' | 'stalk' | 'lunge' | 'bite' | 'fall' | 'circle' | 'flee';
 
@@ -33,9 +33,6 @@ export interface Shark {
   wait: number;
   /** Came to blood: it wastes no time below. */
   keen: boolean;
-  /** What it is after: the boat, or him under the water. */
-  prey: 'boat' | 'diver';
-  aimY: number;
 }
 
 export const SHARK = {
@@ -66,7 +63,7 @@ export interface Pace {
   away: number;
 }
 
-export const newShark = (): Shark => ({ mode: 'gone', time: 0, x: 0, y: SHARK.depth, vx: 0, vy: 0, side: 1, stalk: 0, lunge: 1, fromX: 0, fromY: 0, aimX: 0, aimY: 0, lit: 0, inLight: false, wait: 0, keen: false, prey: 'boat' });
+export const newShark = (): Shark => ({ mode: 'gone', time: 0, x: 0, y: SHARK.depth, vx: 0, vy: 0, side: 1, stalk: 0, lunge: 1, fromX: 0, fromY: 0, aimX: 0, lit: 0, inLight: false, wait: 0, keen: false });
 
 function enter(shark: Shark, mode: SharkMode): void {
   shark.mode = mode;
@@ -256,103 +253,5 @@ export function stepShark(shark: Shark, hunt: Hunt, seconds: number): SharkNews 
 
   shark.vx = (shark.x - wasX) / seconds;
   shark.vy = shark.mode === 'fall' ? shark.vy : (shark.y - wasY) / seconds;
-  return news;
-}
-
-export const PROWL = {
-  /** Where it circles him from, and how long it takes to charge. */
-  ring: 3.2,
-  charge: 1.2,
-  /** Close enough at the end of its charge to take him. */
-  grip: 0.9,
-  light: 0.6,
-  rest: 5,
-} as const;
-
-/** What it knows of him below: where he is, and the torch he holds. */
-export interface Quarry {
-  x: number;
-  y: number;
-  torch: { on: boolean; aim: number };
-  random: () => number;
-}
-
-/** It comes for him, from one side, out of the dark. */
-export function hunt(shark: Shark, quarry: { x: number; y: number }, side: 1 | -1): void {
-  Object.assign(shark, newShark(), { prey: 'diver', side, x: quarry.x + side * 9, y: quarry.y - 0.6 });
-  enter(shark, 'approach');
-}
-
-/** One step of the shark below, circling him and charging. */
-export function prowl(shark: Shark, quarry: Quarry, seconds: number): 'bite' | 'miss' | 'repel' | 'lunge' | null {
-  if (shark.mode === 'gone') {
-    shark.inLight = false;
-    return null;
-  }
-  const [wasX, wasY] = [shark.x, shark.y];
-  shark.time += seconds;
-  shark.inLight = quarry.torch.on && inBeam(quarry, quarry.torch.aim, shark, SHARK.radius);
-  let news: 'bite' | 'miss' | 'repel' | 'lunge' | null = null;
-  const hunting_ = shark.mode === 'approach' || shark.mode === 'stalk' || shark.mode === 'lunge';
-  if (hunting_) {
-    shark.lit = shark.inLight ? shark.lit + seconds : Math.max(0, shark.lit - seconds * 0.6);
-    if (shark.lit >= PROWL.light) {
-      driveBack(shark, quarry.x, PROWL.rest);
-      news = 'repel';
-    }
-  }
-  const glide = (x: number, y: number, pace: number) => {
-    shark.x = towards(shark.x, x, pace * seconds);
-    shark.y = towards(shark.y, y, pace * 0.6 * seconds);
-  };
-  switch (shark.mode) {
-    case 'approach':
-      glide(quarry.x + shark.side * PROWL.ring, quarry.y - 0.4, 4);
-      if (Math.abs(shark.x - quarry.x - shark.side * PROWL.ring) < 0.3 || shark.time > 3) {
-        shark.stalk = 1 + quarry.random() * 1.5;
-        enter(shark, 'stalk');
-      }
-      break;
-    case 'stalk':
-      glide(quarry.x + shark.side * PROWL.ring + Math.sin(shark.time * 1.3) * 0.7, quarry.y - 0.3 + Math.sin(shark.time * 1.9) * 0.5, 3);
-      if (shark.time >= shark.stalk) {
-        Object.assign(shark, { fromX: shark.x, fromY: shark.y, aimX: quarry.x, aimY: quarry.y, lunge: PROWL.charge });
-        enter(shark, 'lunge');
-        news = 'lunge';
-      }
-      break;
-    case 'lunge': {
-      const part = Math.min(1, shark.time / shark.lunge);
-      // It steers at him for the first half, then commits.
-      if (part < 0.55) Object.assign(shark, { aimX: quarry.x, aimY: quarry.y });
-      shark.x = lerp(shark.fromX, shark.aimX, part * part);
-      shark.y = lerp(shark.fromY, shark.aimY, part * part);
-      if (part >= 1) {
-        const caught = Math.hypot(shark.x - quarry.x, shark.y - quarry.y) < PROWL.grip;
-        enter(shark, caught ? 'bite' : 'circle');
-        shark.wait = 3;
-        news = caught ? 'bite' : 'miss';
-      }
-      break;
-    }
-    case 'bite':
-      glide(quarry.x, quarry.y, 3);
-      if (shark.time >= SHARK.hold) {
-        shark.wait = 3.5;
-        enter(shark, 'circle');
-      }
-      break;
-    case 'circle':
-      glide(quarry.x + shark.side * 6, quarry.y - 0.8, 3.5);
-      if (shark.time >= shark.wait) enter(shark, 'approach');
-      break;
-    case 'flee':
-      shark.x += shark.side * 6 * seconds;
-      shark.y = towards(shark.y, -5.5, 2 * seconds);
-      if (shark.time >= 1.8) enter(shark, 'gone');
-      break;
-  }
-  shark.vx = (shark.x - wasX) / seconds;
-  shark.vy = (shark.y - wasY) / seconds;
   return news;
 }

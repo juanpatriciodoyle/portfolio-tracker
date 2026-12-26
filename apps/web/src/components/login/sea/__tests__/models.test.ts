@@ -1,8 +1,10 @@
 /** What can be checked of the drawing without a screen. */
-import { Box3, Vector3 } from 'three';
+import { Box3, Quaternion, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { bedHeight } from '../../../../lib/sea/ground';
 import { newPose } from '../../../../lib/sea/pose';
+import * as rig from '../../../../lib/sea/rig';
+import { REEF } from '../../../../lib/sea/threats/reef';
 import { BORE_WIDTH, LEAN, WAVES, waveHeight } from '../../../../lib/sea/water';
 import { makePerson } from '../models/person';
 import { palette } from '../models/materials';
@@ -35,21 +37,30 @@ describe('the water drawn', () => {
 });
 
 describe('a low tide drawn', () => {
-  it('leaves no reef, nor the wreck, hanging in the water wherever they lie', () => {
+  it('leaves no reef hanging in the water wherever it lies', () => {
     const model = makeLowTide();
     const pose = newPose();
     for (let at = 20; at < 120; at += 3.7) {
       pose.weather.reefs.forEach((reef, index) => Object.assign(reef, { x: at + index * 9, alpha: 1 }));
-      Object.assign(pose.weather.wreck, { x: at, snag: at + 1.4, alpha: 1 });
       model.set(pose);
       model.root.updateMatrixWorld(true);
-      // The three pillars themselves, not the rubble round them; then the wreck and the stump its chain is caught on.
-      const [first, second, third, wreck, stump] = model.root.children;
-      for (const part of [first!.children[0]!, second!.children[0]!, third!.children[0]!, wreck!, stump!.children[0]!]) {
-        const box = new Box3().setFromObject(part);
+      // The pillars themselves, not the rubble round them.
+      for (const reef of model.root.children) {
+        const box = new Box3().setFromObject(reef.children[0]!);
         const middle = box.getCenter(new Vector3());
         expect(box.min.y).toBeLessThan(bedHeight(middle.x, middle.z));
       }
+    }
+  });
+
+  it('raises each tip to where the rules say it stands', () => {
+    const model = makeLowTide();
+    model.set(newPose());
+    model.root.updateMatrixWorld(true);
+    for (const reef of model.root.children) {
+      // The crown and the pillar, not the rubble at the foot.
+      const top = Math.max(...reef.children.slice(0, 2).map((part) => new Box3().setFromObject(part).max.y));
+      expect(Math.abs(top - REEF.tip)).toBeLessThan(0.2);
     }
   });
 });
@@ -73,5 +84,22 @@ describe('the family', () => {
     const ratio = tall('twin') / tall('father');
     expect(ratio).toBeGreaterThan(0.58);
     expect(ratio).toBeLessThan(0.64);
+  });
+
+  it('keeps the girls’ heads level with the horizon whatever the boat does, but in a hurricane', () => {
+    const girl = makePerson('twin', colors, colors.green);
+    const standing = { x: 0, y: 0, z: 0, roll: 0, hair: 0, skirt: 0 };
+    const up = (angles: rig.Angles, yaw: number, roll: number) => {
+      const joints = Object.fromEntries(rig.JOINTS.map((joint) => [joint, angles[joint] ?? 0])) as Record<rig.Joint, number>;
+      girl.set({ ...standing, ...joints, yaw, roll });
+      girl.root.updateMatrixWorld(true);
+      return new Vector3(0, 1, 0).applyQuaternion(girl.head.getWorldQuaternion(new Quaternion()));
+    };
+    for (const form of [rig.seated(0.14), rig.gripping(0.14), rig.cowering(0.14), rig.leaping(0.14)]) {
+      for (const yaw of [-0.5, Math.PI + 0.5]) {
+        for (const roll of [-0.15, 0, 0.15]) expect(up(form, yaw, roll).y).toBeGreaterThan(Math.cos(0.03));
+      }
+    }
+    expect(up(rig.huddled(0.14), -0.5, 0).y).toBeLessThan(Math.cos(0.3));
   });
 });

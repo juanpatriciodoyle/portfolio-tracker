@@ -13,7 +13,7 @@ export interface Crack extends Slot {
 /** How far ahead of the boat he skis. */
 export const SKI = { ahead: 2.8 } as const;
 
-export const CRACK = { count: 3, every: 5, spread: 2, ahead: 12, opens: 1.7, near: 4, clear: 0.4, wide: 0.9 } as const;
+export const CRACK = { count: 3, every: 4, spread: 1.5, ahead: 12, opens: 1.7, near: 4, clear: 0.4, wide: 0.9 } as const;
 
 export const newCracks = (): Crack[] => Array.from({ length: CRACK.count }, () => ({ ...emptySlot(), open: 0 }));
 

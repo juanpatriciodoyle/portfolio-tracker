@@ -71,14 +71,14 @@ const SWELL = `
 const REVEAL = `
   uniform vec4 uBeam;
   uniform vec2 uSweep;
-  uniform vec3 uStar, uDiver;
+  uniform vec3 uStar;
   vec3 reveal(vec2 p) {
     vec2 d = p - uBeam.xy;
     float far = length(d);
     float angle = acos(clamp(dot(d / max(far, 0.001), vec2(cos(uBeam.z), sin(uBeam.z))), -1.0, 1.0));
     float beam = uBeam.w * smoothstep(${(LIGHT.spread * 1.45).toFixed(3)}, ${(LIGHT.spread * 0.7).toFixed(3)}, angle) * smoothstep(${(LIGHT.range + 1).toFixed(1)}, ${(LIGHT.range * 0.7).toFixed(1)}, far);
     float sweep = uSweep.y * smoothstep(${(BEAM.width * 1.5).toFixed(2)}, ${(BEAM.width * 0.45).toFixed(2)}, abs(p.x - uSweep.x));
-    float star = uStar.z * smoothstep(9.0, 3.0, length(p - uStar.xy)) + uDiver.z * smoothstep(2.6, 0.6, length(p - uDiver.xy)) * 0.75;
+    float star = uStar.z * smoothstep(9.0, 3.0, length(p - uStar.xy));
     return vec3(beam, sweep, star);
   }
 `;
@@ -116,8 +116,6 @@ export interface WaterValues {
   /** Where a waterspout touches the sea, and how far it has lifted. */
   spout: { x: number; lift: number; alpha: number; lit: number };
   rain: number;
-  /** Where he is under the water, which the water keeps clear of. */
-  diver: { x: number; y: number; power: number };
 }
 
 export interface WaterModel {
@@ -267,7 +265,6 @@ export function makeWater(): WaterModel {
     uBeam: { value: new THREE.Vector4() },
     uSweep: { value: new THREE.Vector2() },
     uStar: { value: new THREE.Vector3() },
-    uDiver: { value: new THREE.Vector3() },
     uIce: { value: 0 },
     uRain: { value: 0 },
     uCracks: { value: Array.from({ length: CRACKS }, () => new THREE.Vector4()) },
@@ -547,7 +544,7 @@ export function makeWater(): WaterModel {
   const motes = new THREE.BufferGeometry();
   motes.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
   const drift = new THREE.ShaderMaterial({
-    uniforms: { uTime: shared.uTime, uCamera: { value: 0 }, uRatio: { value: 1 }, uLantern: shared.uLantern, uGlow: shared.uGlow, uBeam: shared.uBeam, uSweep: shared.uSweep, uStar: shared.uStar, uDiver: shared.uDiver },
+    uniforms: { uTime: shared.uTime, uCamera: { value: 0 }, uRatio: { value: 1 }, uLantern: shared.uLantern, uGlow: shared.uGlow, uBeam: shared.uBeam, uSweep: shared.uSweep, uStar: shared.uStar },
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -595,7 +592,6 @@ export function makeWater(): WaterModel {
       shared.uBeam.value.set(values.lantern.x, values.lantern.y, values.beam.aim, values.beam.power);
       shared.uSweep.value.set(values.sweep.x, values.sweep.power);
       shared.uStar.value.set(values.star.x, values.star.y, values.star.power);
-      shared.uDiver.value.set(values.diver.x, values.diver.y, values.diver.power);
       const { sea } = values;
       shared.uTide.value = sea.tide;
       shared.uSwell.value = sea.swell;

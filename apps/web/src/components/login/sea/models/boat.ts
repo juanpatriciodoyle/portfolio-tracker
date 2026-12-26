@@ -5,7 +5,6 @@
 import * as THREE from 'three';
 import { halfBeam, sheer, skin as hullSkin } from '../../../../lib/sea/hull';
 import type { Pose } from '../../../../lib/sea/pose';
-import { armPoint } from '../../../../lib/sea/rig';
 import { box, canvasCloth, cylinder, glowSprite, mesh, planks, rope, standard, type Palette } from './materials';
 
 const STATIONS = 34;
@@ -255,19 +254,11 @@ export function makeBoat(palette: Palette, halo: THREE.Texture): BoatModel {
       (near.material as THREE.SpriteMaterial).opacity = Math.min(1, lit) * 0.9;
       (far.material as THREE.SpriteMaterial).opacity = Math.min(1, lit) * 0.24 * flicker;
 
-      // The beam leaves from the lantern wherever the boat has put it; under the water, from the torch in his hand.
+      // The beam leaves from the lantern wherever the boat has put it.
       root.updateMatrixWorld();
-      const torch = pose.gear.torch > 0.01;
-      const power = torch ? pose.gear.torch : boat.beam;
-      if (torch) {
-        const dad = pose.father;
-        const hand = armPoint('father', { x: dad.x, y: dad.y, z: dad.z, yaw: dad.yaw, roll: dad.roll, joints: (joint) => dad[joint] }, 1);
-        beam.position.set(hand.x, hand.y, hand.z);
-      } else {
-        lantern.localToWorld(beam.position.set(0, -0.24, 0));
-      }
+      const power = boat.beam;
+      lantern.localToWorld(beam.position.set(0, -0.24, 0));
       beam.rotation.z = boat.aim;
-      beam.scale.setScalar(torch ? 0.62 : 1);
       shaft.uniforms.uPower!.value = power;
       shaft.uniforms.uTime!.value = pose.time;
       rays.visible = power > 0.005;

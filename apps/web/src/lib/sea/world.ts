@@ -3,7 +3,12 @@
  * played in a test. Places are metres along the sea, from the shore at home towards the island.
  */
 import { newBoat, type Boat, type Helm } from './boat';
-import { newDive, type Dive } from './diver';
+import { newCourse, type Course } from './course';
+import { newCrab, type Crab } from './crab';
+import { newCue, type CueState } from './cueState';
+import { newKept, type Kept } from './keep';
+import { newRescue, noneAboard, type Aboard, type Rescue } from './rescue';
+import { newSight, type Sight } from './sight';
 import { newLantern, type Lantern, type Point } from './light';
 import type { Lock, Turn } from './locks/lock';
 import { newPaper, type Paper } from './paper';
@@ -31,11 +36,11 @@ export const PLACES = {
   /** Up to here the sea is safe: the home shore. */
   homeHarbour: 10,
   /** From here on it is safe again: the island. */
-  islandHarbour: 130,
-  dock: 136.6,
-  pier: 139.1,
-  crank: 140.8,
-  lighthouse: 143.2,
+  islandHarbour: 150,
+  dock: 156.6,
+  pier: 159.1,
+  crank: 160.8,
+  lighthouse: 163.2,
 } as const;
 
 /** Heights of the wooden decks and of the rock the lighthouse stands on, above still water. */
@@ -75,9 +80,9 @@ export interface World {
   boat: Boat;
   lantern: Lantern;
   sharks: Shark[];
+  /** Where the crossing has got to, and which scene it is at. */
+  course: Course;
   director: {
-    /** Seconds out of harbour on this leg: the longer, the more come. */
-    atSea: number;
     /** Seconds until another may arrive. */
     arrival: number;
     /** More that blood has called. */
@@ -103,8 +108,17 @@ export interface World {
   /** The water: the tide, the swell, the ridges rolling on it and the wave that carries a lost trip home. */
   sea: Sea;
   weather: Weather;
-  dive: Dive;
   paper: Paper;
+  /** This trip's friend adrift and those now with them; its rare sight; and the crab below. */
+  rescue: Rescue;
+  aboard: Aboard;
+  sight: Sight;
+  crab: Crab;
+  /** What the browser remembers, the key being shown, a hop made at the last instant, and when the dog last barked. */
+  memory: Kept;
+  cue: CueState;
+  dare: { at: number; hits: number } | null;
+  barked: number;
   /** Seconds into the fade between a night and the next, or null. */
   veil: number | null;
 }
@@ -139,25 +153,27 @@ export interface Input extends Helm {
   press: boolean;
   /** Where the mouse points, in metres; null aims by itself. */
   aim: Point | null;
-  /** Held up: under the water, he swims up. */
-  rise: boolean;
   /** Before a lock: on to the next or the last piece, or turn the chosen one. Each for one step only. */
   choose: -1 | 0 | 1;
   twist: -1 | 0 | 1;
   /** A piece clicked: chosen and turned at once. */
   pick: Turn | null;
+  /** The piece under the pointer while its button is held. */
+  drag: number | null;
   /** Whether there is a word for today. */
   word: 'none' | 'coming' | 'ready';
   /** He has it: the helps it took. */
   solved: { helps: number } | null;
 }
 
-export const NO_INPUT: Input = { drive: 0, target: null, hop: false, lower: false, light: false, press: false, aim: null, rise: false, choose: 0, twist: 0, pick: null, word: 'none', solved: null };
+export const NO_INPUT: Input = { drive: 0, target: null, hop: false, lower: false, light: false, press: false, aim: null, choose: 0, twist: 0, pick: null, drag: null, word: 'none', solved: null };
 
 export type SeaEventType =
   | 'leap' | 'splash' | 'lunge' | 'bite' | 'blow' | 'miss' | 'flash' | 'repel' | 'struck' | 'dark' | 'relit' | 'turn' | 'open' | 'lamp' | 'won' | 'lost' | 'star' | 'caught'
-  /** The weather's: its sign, thunder, the chain that catches, into the water and out of it, the chain freed, the paper lantern sent, the orca through the ice. */
-  | 'sign' | 'thunder' | 'chain' | 'dive' | 'surface' | 'freed' | 'sent' | 'breach';
+  /** The weather's: its sign, thunder, the paper lantern sent, the orca through the ice. */
+  | 'sign' | 'thunder' | 'sent' | 'breach'
+  /** A hop or a flash at the last instant; a friend saved, its bark, its shell taking a hit; the rare sights. */
+  | 'perfect' | 'rescued' | 'bark' | 'shield' | 'whale' | 'ghost' | 'meteors';
 
 export interface SeaEvent {
   type: SeaEventType;
@@ -166,7 +182,7 @@ export interface SeaEvent {
 }
 
 /** A new night. The weathers still to come are carried over, so that all five are seen. */
-export function newWorld(night: number, bag: readonly WeatherKind[] = [], last: WeatherKind | null = null): World {
+export function newWorld(night: number, bag: readonly WeatherKind[] = [], last: WeatherKind | null = null, memory: Kept = newKept()): World {
   const weather = newWeather(bag, last);
   return {
     night,
@@ -176,7 +192,8 @@ export function newWorld(night: number, bag: readonly WeatherKind[] = [], last: 
     boat: newBoat(PLACES.mooring),
     lantern: newLantern(),
     sharks: [newShark(), newShark()],
-    director: { atSea: 0, arrival: 1, extra: 0, keen: false, side: 1, struck: Number.NEGATIVE_INFINITY },
+    course: newCourse(),
+    director: { arrival: 1, extra: 0, keen: false, side: 1, struck: Number.NEGATIVE_INFINITY },
     blood: Array.from({ length: 6 }, () => ({ x: 0, y: 0, age: -1 })),
     star: newStar(),
     tower: newTower(),
@@ -185,8 +202,15 @@ export function newWorld(night: number, bag: readonly WeatherKind[] = [], last: 
     // The ridges of big waves are the weather's own, rolling on the sea.
     sea: { ...stillSea(), ridges: weather.waves },
     weather,
-    dive: newDive(),
     paper: newPaper(),
+    rescue: newRescue(),
+    aboard: noneAboard(),
+    sight: newSight(),
+    crab: newCrab(PLACES.mooring),
+    memory,
+    cue: newCue(),
+    dare: null,
+    barked: -9,
     veil: null,
   };
 }
@@ -194,7 +218,7 @@ export function newWorld(night: number, bag: readonly WeatherKind[] = [], last: 
 /** Where the lantern hangs, on the mast of the boat. */
 export function lanternAt(world: World): Point {
   const { boat, time, sea } = world;
-  return { x: boat.x + boat.facing * 0.45, y: waveHeight(boat.x, 0, time, sea) + boat.air + 2.25 };
+  return { x: boat.x + boat.facing * 0.45, y: waveHeight(boat.x, 0, time, sea) + boat.air + boat.lift + 2.25 };
 }
 
 export function goTo(world: World, phase: Phase): void {

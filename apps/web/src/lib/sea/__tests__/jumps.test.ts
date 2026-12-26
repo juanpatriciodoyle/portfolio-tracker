@@ -65,7 +65,10 @@ function unseen(name: string, before: Map<string, number>, after: Map<string, nu
   if (name === 'mate.x' || name === 'mate.y' || name === 'mate.z') return faded('mate.shown');
   if (name.startsWith('mate.pot')) return faded('mate.flask');
   if (name === 'cycle') return faded('props.axe') && faded('props.shirt');
-  if (/^tower\.(kind|floor|from|to|pieces|glow)/.test(name)) return faded('tower.shown');
+  if (/^tower\.(kind|floor|pieces|working|turns|layout|focus|glow)/.test(name)) return faded('tower.shown');
+  // The friends, sights, crab and key cue: nothing of one is seen while its alpha is gone.
+  const thing = /^(friends\.\w+|sights\.\w+|crab|cue)\.(?!alpha)/.exec(name);
+  if (thing) return faded(`${thing[1]}.alpha`);
   if (name === 'tower.lantern.x' || name === 'tower.lantern.y' || name === 'tower.lantern.z') return faded('tower.lantern.shown');
   return false;
 }
@@ -78,6 +81,8 @@ function check(before: Pose, after: Pose): void {
   const was = leaves(before as unknown as Node, '', new Map());
   const is = leaves(after as unknown as Node, '', new Map());
   for (const [name, value] of is) {
+    // A number that is not one passes every comparison below, so it is caught here.
+    if (!Number.isFinite(value)) expect.fail(`${name} is ${value} at ${after.time.toFixed(2)} s`);
     if (unseen(name, was, is)) continue;
     const key = name.split('.').pop()!;
     let change: number;

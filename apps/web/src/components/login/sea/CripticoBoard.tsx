@@ -16,9 +16,11 @@ interface Props {
   onSolved: (helps: number) => void;
   /** Read and done with. */
   onDone: () => void;
+  /** A letter typed. */
+  onType?: () => void;
 }
 
-export function CripticoBoard({ clue, onSolved, onDone }: Props) {
+export function CripticoBoard({ clue, onSolved, onDone, onType }: Props) {
   const { t } = useTranslation();
   const [helps, setHelps] = useState(0);
   const [typed, setTyped] = useState('');
@@ -87,7 +89,11 @@ export function CripticoBoard({ clue, onSolved, onDone }: Props) {
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          onChange={(event) => settle(helps, lettersOf(event.target.value).slice(0, answer.length - shown.letters))}
+          onChange={(event) => {
+            const next = lettersOf(event.target.value).slice(0, answer.length - shown.letters);
+            if (next.length > typed.length) onType?.();
+            settle(helps, next);
+          }}
           // The boxes show no caret to move: typing always goes on at the end.
           onKeyDown={(event) => event.key.startsWith('Arrow') && event.preventDefault()}
         />

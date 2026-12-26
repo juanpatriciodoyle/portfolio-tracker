@@ -57,6 +57,7 @@ export const shell: Translated<typeof english> = {
   'login.sea.answer': 'Respuesta, {count} letras',
   'login.sea.by': 'de {author}',
   'login.sea.solved': '¡Resuelto!',
+  'login.sea.sound': 'Sonido',
   'login.backToSignIn': 'Volver al ingreso',
 
   'period.label': 'Período del informe',

@@ -89,10 +89,10 @@ export function makePerson(kind: Kind, palette: Palette, clothes: THREE.Color): 
   // Ears, so a head reads as a head without a face.
   for (const side of [-1, 1]) neck.add(mesh(new THREE.SphereGeometry(h * 0.2, 8, 8), skin, -h * 0.08, h * 0.98, side * h * 0.9));
 
-  // Hair: a cap over the crown and the back of the head.
-  const cap = mesh(new THREE.SphereGeometry(h * 1.08, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), hairColor, -0.006, h * 1.07, 0);
+  // Hair: a cap over the crown and the back of the head. The girls' sits level, with their nape covered below it.
+  const cap = mesh(new THREE.SphereGeometry(h * 1.08, 22, 16, 0, Math.PI * 2, 0, Math.PI * (kind === 'twin' ? 0.45 : 0.56)), hairColor, -0.006, h * 1.07, 0);
   cap.scale.set(1.02, 1.12, 0.99);
-  cap.rotation.z = 0.42;
+  cap.rotation.z = kind === 'twin' ? 0.08 : 0.42;
   neck.add(cap);
   const tail = new THREE.Group();
   tail.position.set(-h * 0.62, h * 1.25, 0);
@@ -104,8 +104,10 @@ export function makePerson(kind: Kind, palette: Palette, clothes: THREE.Color): 
   }
   if (kind === 'twin') {
     for (const side of [-1, 1]) {
-      neck.add(mesh(new THREE.SphereGeometry(h * 0.42, 14, 12), hairColor, -h * 0.34, h * 2.12, side * h * 0.66));
-      neck.add(mesh(new THREE.TorusGeometry(h * 0.26, h * 0.07, 6, 16), tone(clothes), -h * 0.3, h * 1.93, side * h * 0.58)).rotation.x = Math.PI / 2;
+      neck.add(mesh(new THREE.SphereGeometry(h * 0.42, 14, 12), hairColor, -h * 0.34, h * 1.95, side * h * 0.66));
+      const tie = mesh(new THREE.TorusGeometry(h * 0.26, h * 0.07, 6, 16), tone(clothes), -h * 0.3, h * 1.77, side * h * 0.58);
+      tie.rotation.x = Math.PI / 2;
+      neck.add(tie);
     }
     const nape = mesh(new THREE.SphereGeometry(h * 0.78, 16, 12), hairColor, h * 0.12, -h * 0.18, 0);
     nape.scale.set(0.8, 0.95, 1.02);
@@ -197,6 +199,12 @@ export function makePerson(kind: Kind, palette: Palette, clothes: THREE.Color): 
     wound = { stain, cloth: bandage };
   }
 
+  // The head stays level: it takes back the body's lean (only part of a deep bend) and the boat's tilt.
+  const upright = new THREE.Vector3(0, 0, 1);
+  const axis = new THREE.Vector3();
+  const tilt = new THREE.Quaternion();
+  const nod = new THREE.Quaternion();
+
   return {
     root,
     hands: { left: armL.hand, right: armR.hand },
@@ -212,7 +220,9 @@ export function makePerson(kind: Kind, palette: Palette, clothes: THREE.Color): 
       hips.position.y = hipY - pose.drop;
       // Leaning forward takes the top towards +x, which is a negative turn about z.
       spine.rotation.z = -pose.lean;
-      neck.rotation.z = -pose.nod + pose.lean * 0.45;
+      neck.quaternion.setFromAxisAngle(upright, THREE.MathUtils.clamp(pose.lean, -0.45, 0.45));
+      neck.quaternion.multiply(tilt.setFromAxisAngle(axis.set(-Math.sin(pose.yaw), 0, Math.cos(pose.yaw)), -pose.roll));
+      neck.quaternion.multiply(nod.setFromAxisAngle(upright, -pose.nod));
       left.joint.rotation.z = pose.legL;
       left.knee.rotation.z = pose.kneeL;
       right.joint.rotation.z = pose.legR;

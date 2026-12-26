@@ -3,13 +3,11 @@
  * physics or a spring, never set. The drawing only reads it.
  */
 import { cameraGoal, type View } from './camera';
-import { DIVE, snagAt } from './diver';
+import { newCreatureLook, stepCreatureLook, type CreatureLook } from './creatureLook';
 import { homeHeight } from './ground';
 import { boatToWorld, type BoatFrame } from './hull';
 import { LIGHT } from './light';
-import { piecesOf, type Lock } from './locks/lock';
-import { GRID } from './locks/mirrors';
-import { STOPS } from './locks/rings';
+import { focusOf, layoutOf, LAYOUT, PIECES, piecesOf, settingOf, workingOf, type Lock } from './locks/lock';
 import { blinking } from './locks/shutters';
 import { clamp, feel, lerp, pull, smooth, spring, TAU, towards, wrapAngle, type Spring } from './math';
 import type { Moon } from './moon';
@@ -91,13 +89,19 @@ export interface TowerLook {
   /** How much of him moves as on a stair (1), not standing or walking (0); and whether the rail is on his right. */
   gait: Spring;
   rail: Spring;
-  /** The lock's panel: how much of it shows, which lock it is (1 shutters, 2 rings, 3 mirrors) and on which floor. */
+  /** The lock's panel: how much of it shows, which lock it is (1 shutters, 2 gears, 3 candles) and on which floor. */
   shown: Spring;
   kind: number;
   floor: number;
-  /** The lock last before him, still drawn as its panel fades. */
+  /** The lock last before him, still drawn as its panel fades, and the seconds it stays up once solved. */
   lock: Lock | null;
+  solved: number;
   pieces: Spring[];
+  /** Each piece at work (a gear turning, a candle alight), how far it has turned, and what never changes. */
+  working: Spring[];
+  turns: number[];
+  layout: number[];
+  focus: { x: Spring; y: Spring };
   glow: Spring[];
   /** The lamp over the shutters, blinking. */
   lamp: Spring;
@@ -129,6 +133,7 @@ export interface Look {
   mate: Mate;
   star: StarLook;
   moon: Moon & { side: 1 | -1 };
+  creatures: CreatureLook;
   lighthouse: { lit: Spring; crank: number; glow: Spring; beam: number };
   tower: TowerLook;
   dawn: Spring;
@@ -145,15 +150,16 @@ export interface Look {
     won: Spring;
     asado: Spring;
     attic: Spring;
-    shutters: Spring;
+    /** The kitchen's shutters, open (1) while she bakes at the window. */
+    hatch: Spring;
     snow: Spring;
     board: Spring;
     pot: Spring;
     /** A shirt the gale takes from the line, and how long it has flown. */
     flyer: { x: number; y: number; turn: number; alpha: Spring; time: number };
   };
-  /** How far out of the boat and into the water he is, and into his diving gear; the torch, the rope, the skis, hats. */
-  gear: { away: Spring; diving: Spring; torch: Spring; tether: Spring; skis: Spring; hats: Spring; around: Spring; level: Spring };
+  /** The skis, the hats against the cold, and how far round the front of the hull he is on the ice. */
+  gear: { skis: Spring; hats: Spring; around: Spring };
   /** How far down onto the bare sand she has stepped. */
   wade: Spring;
   /** The round window on her: how long it is still open for, what it was last opened for, and where it looks. */
@@ -186,9 +192,6 @@ const ZOOM = 75;
 const SLIDE = 200;
 const CRANE = 700;
 const SINK = 8;
-/** The most pieces a lock has. */
-export const PIECES = GRID * GRID;
-
 /** Seconds a shark takes to fall back from the hull after a strike. */
 const RELEASE_SECONDS = 0.9;
 
@@ -212,8 +215,9 @@ export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 })
     mate: { time: -1, served: false, shown: spring(), flask: spring(), passed: spring(), at: { x: 0, y: 0, z: 0 }, pot: { x: 0, y: 0, z: 0 } },
     star: { x: 0, y: 0, glow: spring(), sky: spring(), streak: 0, held: spring() },
     moon,
+    creatures: newCreatureLook(),
     lighthouse: { lit: spring(), crank: 0, glow: spring(), beam: PLACES.lighthouse },
-    gear: { away: spring(), diving: spring(), torch: spring(), tether: spring(), skis: spring(), hats: spring(), around: spring(), level: spring() },
+    gear: { skis: spring(), hats: spring(), around: spring() },
     wade: spring(),
     window: { shown: spring(), left: 0, about: null, x: 0, y: 0 },
     weather: newWeatherLook(),
@@ -225,7 +229,12 @@ export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 })
       kind: 0,
       floor: 0,
       lock: null,
+      solved: 0,
       pieces: Array.from({ length: PIECES }, () => spring()),
+      working: Array.from({ length: PIECES }, () => spring()),
+      turns: Array.from({ length: PIECES }, () => 0),
+      layout: Array.from({ length: LAYOUT }, () => 0),
+      focus: { x: spring(), y: spring() },
       glow: Array.from({ length: PIECES }, () => spring()),
       lamp: spring(),
       flame: spring(),
@@ -246,7 +255,7 @@ export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 })
       won: spring(),
       asado: spring(1),
       attic: spring(),
-      shutters: spring(),
+      hatch: spring(),
       snow: spring(),
       board: spring(),
       pot: spring(),
@@ -268,8 +277,11 @@ const afloat = (look: Look, boatX: number): BoatFrame => ({ x: boatX, y: look.bo
 /** A place in the boat, as a place in the world. */
 export const onBoard = (look: Look, boatX: number, x: number, y: number, z: number): { x: number; y: number; z: number } => boatToWorld({ ...afloat(look, boatX), y: look.boat.y }, x, y, z);
 
-/** Moves a person between their place aboard and their place on land, with a hop between. */
-function place(look: Look, world: World, who: Person, seat: { x: number; y: number; z: number }, land: { x: number; y: number } | null, pace: number, seconds: number): { moving: boolean; dir: number } {
+/**
+ * Moves a person between their place aboard and their place on land, with a hop between. On land they step off only once
+ * turned the way they go, so that nobody is ever seen walking backwards; `towing` skis, the boat takes him.
+ */
+function place(look: Look, world: World, who: Person, seat: { x: number; y: number; z: number }, land: { x: number; y: number } | null, pace: number, seconds: number, towing = false): { moving: boolean; dir: number } {
   pull(who.seat.x, seat.x, feel(0.7, 0.9), seconds);
   pull(who.seat.y, seat.y, feel(0.7, 0.9), seconds);
   pull(who.seat.z, seat.z, feel(0.7, 0.9), seconds);
@@ -283,7 +295,8 @@ function place(look: Look, world: World, who: Person, seat: { x: number; y: numb
     who.y = aboard.y;
   }
   const before = who.x;
-  if (land) {
+  const turned = towing || !land || Math.abs(land.x - who.x) <= 0.05 || Math.cos(who.figure.yaw.x) * Math.sign(land.x - who.x) > 0.2 || part < 0.98;
+  if (land && turned) {
     who.x = towards(who.x, land.x, pace * seconds);
     who.y = towards(who.y, land.y, pace * seconds);
   }
@@ -309,14 +322,12 @@ function stepBoatLook(look: Look, world: World, playing: boolean, seconds: numbe
   const aground = phase === 'ashore';
   pull(view.buoy, aground ? -0.14 + sea.tide : waveHeight(boat.x, 0, time, sea), feel(0.5, 0.6), seconds);
   pull(view.dip, boat.hop === 'crouch' || boat.hop === 'settle' ? -0.2 : 0, feel(0.26, 0.45), seconds);
-  view.y = view.buoy.x + boat.air + view.dip.x;
+  view.y = view.buoy.x + boat.air + boat.lift + view.dip.x;
 
-  // Caught on the chain, it is dragged down by the bow.
-  const dragged = world.weather.wreck.caught ? -0.07 * boat.facing : 0;
-  const slope = aground ? 0.09 : Math.atan(waveSlope(boat.x, time, sea)) * 0.85 + clamp(view.accel * 0.011, -0.07, 0.07) + (boat.hop === 'air' ? boat.facing * boat.vy * 0.022 : 0) + dragged;
+  const slope = aground ? 0.09 : Math.atan(waveSlope(boat.x, time, sea)) * 0.85 + clamp(view.accel * 0.011, -0.07, 0.07) + (boat.hop === 'air' ? boat.facing * boat.vy * 0.022 : 0);
   pull(view.tilt, slope, feel(0.55, 0.5), seconds);
   // Heeled by a shark at the rail, and springing back when it lets go.
-  const weight = world.sharks.reduce((most, shark) => Math.max(most, shark.prey !== 'boat' ? 0 : shark.mode === 'bite' ? 1 : shark.mode === 'lunge' ? smooth(0.75, 1, shark.time / shark.lunge) * 0.4 : 0), 0);
+  const weight = world.sharks.reduce((most, shark) => Math.max(most, shark.mode === 'bite' ? 1 : shark.mode === 'lunge' ? smooth(0.75, 1, shark.time / shark.lunge) * 0.4 : 0), 0);
   pull(view.roll, heelOf(view.yaw.x, weight), feel(0.55, 0.4), seconds);
   pull(view.yaw, boat.facing === 1 ? 0 : Math.PI, feel(1, 0.9), seconds);
   pull(view.sail, boat.lowered && phase !== 'dawn' && phase !== 'morning' ? 0.14 : 1, feel(0.5, 0.8), seconds);
@@ -324,7 +335,7 @@ function stepBoatLook(look: Look, world: World, playing: boolean, seconds: numbe
   pull(view.swing, clamp(-view.accel * 0.06, -0.55, 0.55), feel(1.15, 0.18), seconds);
   pull(view.glow, lantern.dark > 0 ? 0 : 0.5 + (0.5 * lantern.charge) / LIGHT.full, feel(0.4, 1), seconds);
   // A night left half way waits without its lights held out.
-  pull(view.beam, playing && lantern.shining && world.dive.stage === 'none' ? 1 : 0, feel(0.18, 1), seconds);
+  pull(view.beam, playing && lantern.shining ? 1 : 0, feel(0.18, 1), seconds);
   // The ring round the lantern: its charge, or how long until it relights.
   pull(view.ring, lantern.dark > 0 ? 1 - lantern.dark / LIGHT.dark : lantern.charge / LIGHT.full, feel(0.35, 1), seconds);
   pull(view.cold, lantern.dark > 0 ? 1 : 0, feel(0.35, 1), seconds);
@@ -366,7 +377,6 @@ function stepSharkLook(look: Look, world: World, scene: Scene, index: number, se
   // Only light shows what is under the water: the lantern's, the lighthouse's or a fallen star's.
   const swept = world.lighthouse.beam !== null && Math.abs(shark.x - world.lighthouse.beam) < 3;
   const starlit = world.star.state === 'held' && Math.abs(shark.x - world.boat.x) < STAR.light + 3;
-  const below = shark.prey === 'diver';
   const { tide } = look.weather.sea;
   pull(view.seen, scene.playing && !gone && (shark.inLight || swept || starlit || shark.mode === 'bite') ? 1 : 0, feel(0.22, 1), seconds);
   pull(view.eyes, scene.playing && shark.inLight ? 1 : 0, feel(0.2, 1), seconds);
@@ -379,7 +389,7 @@ function stepSharkLook(look: Look, world: World, scene: Scene, index: number, se
   if (view.alpha.x < 0.02 && shark.mode === 'approach') {
     view.yaw.x = shark.side === 1 ? Math.PI : 0;
     view.pitch.x = view.roll.x = view.off.x.x = view.off.y.x = 0;
-    view.z.x = below ? 0.2 : lane(index);
+    view.z.x = lane(index);
     view.strike = view.release = null;
   }
   view.swim += (4.2 + Math.min(Math.hypot(shark.vx, shark.vy), 9) * 1.2) * seconds;
@@ -387,9 +397,7 @@ function stepSharkLook(look: Look, world: World, scene: Scene, index: number, se
   const frame = afloat(look, world.boat.x);
   const drawn = (): SharkPlace => ({ x: view.x, y: view.y, z: view.z.x, yaw: view.yaw.x, pitch: view.pitch.x, roll: view.roll.x, jaw: view.jaw.x });
   let path: SharkPlace | null = null;
-  if (below) {
-    view.strike = view.release = null;
-  } else if (shark.mode === 'lunge' || shark.mode === 'bite') {
+  if (shark.mode === 'lunge' || shark.mode === 'bite') {
     view.strike ??= newStrike(frame, drawn(), shark.side);
     view.release = null;
     const biting = shark.mode === 'bite';
@@ -422,17 +430,17 @@ function stepSharkLook(look: Look, world: World, scene: Scene, index: number, se
   pull(view.off.x, 0, feel(0.95, 1), seconds);
   pull(view.off.y, 0, feel(0.95, 1), seconds);
   view.x = shark.x + view.off.x.x;
-  view.y = shark.y + (below ? 0 : tide) + view.off.y.x;
+  view.y = shark.y + tide + view.off.y.x;
   const swim = Math.abs(shark.vx) > 0.7 ? (shark.vx > 0 ? 0 : Math.PI) : Math.round(view.yaw.x / Math.PI) * Math.PI;
   pull(view.yaw, turnTo(view.yaw.x, swim, view.z.x > 0.2 ? 1 : -1), feel(0.6, 0.95), seconds);
   const climb = Math.atan2(shark.vy, Math.abs(shark.vx) + 0.6);
-  const pitch = shark.mode === 'fall' ? clamp(climb, -1.15, 0.45) : below ? clamp(Math.atan2(shark.vy, Math.abs(shark.vx) + 0.6), -0.9, 0.9) : clamp(Math.atan2(shark.vy, Math.abs(shark.vx) + 3) * 0.8, -0.5, 0.5);
+  const pitch = shark.mode === 'fall' ? clamp(climb, -1.15, 0.45) : clamp(Math.atan2(shark.vy, Math.abs(shark.vx) + 3) * 0.8, -0.5, 0.5);
   pull(view.pitch, pitch, feel(0.3, 0.9), seconds);
   pull(view.roll, shark.mode === 'fall' ? 0.5 : 0, feel(0.45, 0.8), seconds);
-  const open = below && shark.mode === 'lunge' ? smooth(0.45, 0.85, shark.time / shark.lunge) * 0.9 : below && shark.mode === 'bite' ? 0.3 : shark.mode === 'stalk' ? 0.14 : shark.mode === 'circle' ? 0.08 : 0;
+  const open = shark.mode === 'stalk' ? 0.14 : shark.mode === 'circle' ? 0.08 : 0;
   pull(view.jaw, open, feel(shark.mode === 'fall' ? 0.16 : 0.22, 0.85), seconds);
   // Still near the surface on our side, it stays out there until it is deep enough to pass under the boat.
-  pull(view.z, below ? 0.2 : view.z.x > 0.2 && view.y > -3 ? 1.75 : lane(index), feel(0.8, 1), seconds);
+  pull(view.z, view.z.x > 0.2 && view.y > -3 ? 1.75 : lane(index), feel(0.8, 1), seconds);
 }
 
 /** What calls the mother from her work. */
@@ -472,8 +480,7 @@ function taskPose(task: Task, time: number, into: number): pose.Angles {
   if (task === 'indoors') return pose.kneading(time);
   if (task === 'shovel') return pose.shovelling((into / 1.5) % 1);
   if (task === 'feed') return pose.kneeling(0.34);
-  if (task === 'brew') return pose.stirring(time);
-  return pose.closing(time);
+  return pose.stirring(time);
 }
 
 function stepMum(look: Look, world: World, scene: Scene, seconds: number, random: () => number): void {
@@ -491,7 +498,12 @@ function stepMum(look: Look, world: World, scene: Scene, seconds: number, random
 
   const busy = mum.errand === null && !mum.walking && !task;
   // Held where it was while she is away from the block or the line, so nothing on them jumps.
-  if (busy && (mum.chore === 'washing' || mum.chore === 'chopping')) look.cycle = (t / (mum.chore === 'washing' ? PEG_SECONDS : CHOP_SECONDS)) % 1;
+  if (busy && (mum.chore === 'washing' || mum.chore === 'chopping')) {
+    const due = (t / (mum.chore === 'washing' ? PEG_SECONDS : CHOP_SECONDS)) % 1;
+    // A chore begun where she already stands starts over: it catches up going forward, never leaping.
+    const ahead = (due - look.cycle + 1) % 1;
+    look.cycle = ahead < 0.02 ? due : (look.cycle + Math.min(ahead, 0.04)) % 1;
+  }
   const turning = busy && mum.chore === 'asado' && t % TURNING.every > TURNING.every - TURNING.taking;
   if (turning && earlier % TURNING.every <= TURNING.every - TURNING.taking) look.home.turned += 1;
 
@@ -584,12 +596,13 @@ function stepHomeLook(look: Look, world: World, seconds: number): void {
   // The salteñas appear one by one as she folds them, and are eaten slowly after.
   home.saltenas = towards(home.saltenas, baking ? 5 : 0, seconds * (baking ? 0.55 : 0.07));
   home.shirts.forEach((shirt, index) => pull(shirt, mum.shirts > index ? 1 : 0, feel(0.45, 0.7), seconds));
-  home.porch.forEach((lamp, index) => pull(lamp, mum.lamps > index && !mum.shut ? 1 : 0, feel(0.6, 1), seconds));
+  home.porch.forEach((lamp, index) => pull(lamp, mum.lamps > index ? 1 : 0, feel(0.6, 1), seconds));
   // A lantern stands on the jetty for every trip won.
   pull(home.won, world.night - 1, feel(1.2, 1), seconds);
   pull(home.asado, mum.asadoIn ? 0 : 1, feel(0.6, 1), seconds);
   pull(home.attic, mum.routine && task === 'indoors' && !mum.walking ? 1 : 0, feel(0.9, 1), seconds);
-  pull(home.shutters, mum.shut ? 1 : 0, feel(0.7, 0.8), seconds);
+  // She opens the kitchen's from inside once she is at the window to bake, and closes them as she leaves.
+  pull(home.hatch, mum.indoor >= KITCHEN_METRES - 0.05 && !task && mum.errand === null && mum.chore === 'baking' ? 1 : 0, feel(0.7, 0.8), seconds);
   pull(home.snow, ice, feel(2, 1), seconds);
   pull(home.board, mum.sheltered ? 1 : 0, feel(0.5, 0.8), seconds);
   pull(home.pot, mum.routine === 'ice' && (mum.step === 2 || home.pot.x > 0.5) ? 1 : 0, feel(0.6, 1), seconds);
@@ -635,7 +648,7 @@ function stepMate(look: Look, world: World, seconds: number): void {
   if (!playable(world.phase)) mate.served = false;
   if (mate.time < 0) {
     // Once on each crossing, in the calm after leaving.
-    if (!mate.served && !busy && atSea(world.boat.x) && world.director.atSea > 0.6 && world.director.atSea < 2.5) {
+    if (!mate.served && !busy && atSea(world.boat.x) && world.course.scene === 'calm' && world.course.far > 1.5) {
       mate.time = 0;
       mate.served = true;
     }
@@ -690,14 +703,11 @@ function towerPlace(climb: number): Place {
   return { x: lerp(DOOR.x, foot.x, part), y: lerp(groundAt(DOOR.x), foot.y, smooth(0.2, 0.8, part)), z: lerp(DOOR.z, foot.z, part), yaw };
 }
 
-/** A piece's setting as a number to spring to: a shutter or a mirror is one way or the other, a ring turns the short way. */
-function pieceTarget(lock: Lock, piece: number, from: number): number {
-  if (piece >= piecesOf(lock.kind)) return 0;
-  if (lock.kind === 'shutters') return lock.set[piece] ? 1 : 0;
-  if (lock.kind === 'mirrors') return lock.leaning[piece] ? 1 : 0;
-  // Clockwise as seen is the way round that the stops are counted.
-  return from + wrapAngle((-lock.at[piece]! * TAU) / STOPS - from);
-}
+/** A piece's setting as a number to spring to. */
+const pieceTarget = (lock: Lock, piece: number, from: number): number => (piece < piecesOf(lock) ? settingOf(lock, piece, from) : 0);
+/** Radians a working piece turns each second, and the seconds a solved lock stays up. */
+const TURN_RATE = 2;
+const SOLVED_SECONDS = 1.1;
 
 function stepTowerLook(look: Look, world: World, scene: Scene, seconds: number): void {
   const { tower, phase } = world;
@@ -711,37 +721,49 @@ function stepTowerLook(look: Look, world: World, scene: Scene, seconds: number):
   if (lock && lock !== view.lock) {
     // A new one comes up behind a panel that cannot be seen yet: it starts as it is.
     view.lock = lock;
-    view.kind = lock.kind === 'shutters' ? 1 : lock.kind === 'rings' ? 2 : 3;
+    view.kind = lock.kind === 'shutters' ? 1 : lock.kind === 'gears' ? 2 : 3;
     view.floor = tower.open;
     view.pieces.forEach((piece, index) => Object.assign(piece, { x: pieceTarget(lock, index, 0), v: 0 }));
+    view.working.forEach((piece, index) => Object.assign(piece, { x: index < piecesOf(lock) ? workingOf(lock, index) : 0, v: 0 }));
+    view.turns.fill(0);
+    view.layout = layoutOf(lock);
+    const at = focusOf(lock, tower.chosen);
+    Object.assign(view.focus.x, { x: at.x, v: 0 });
+    Object.assign(view.focus.y, { x: at.y, v: 0 });
     for (const glow of view.glow) Object.assign(glow, { x: 0, v: 0 });
   }
   const held = view.lock;
-  if (held) view.pieces.forEach((piece, index) => pull(piece, pieceTarget(held, index, piece.x), feel(0.45, 0.85), seconds));
+  if (held) {
+    view.pieces.forEach((piece, index) => pull(piece, pieceTarget(held, index, piece.x), feel(0.45, 0.85), seconds));
+    view.working.forEach((piece, index) => {
+      pull(piece, index < piecesOf(held) ? workingOf(held, index) : 0, feel(0.5, 1), seconds);
+      view.turns[index]! += Math.max(0, piece.x) * TURN_RATE * seconds;
+    });
+  }
+  if (lock) {
+    const at = focusOf(lock, tower.chosen);
+    pull(view.focus.x, at.x, feel(0.3, 1), seconds);
+    pull(view.focus.y, at.y, feel(0.3, 1), seconds);
+  }
   view.glow.forEach((glow, index) => {
-    const on = !lock || index >= piecesOf(lock.kind) ? 0 : tower.glimmer === index ? 0.6 + 0.4 * Math.sin(world.time * 6) : tower.chosen === index ? 0.55 : 0;
+    const on = !lock || index >= piecesOf(lock) ? 0 : tower.glimmer === index ? 0.6 + 0.4 * Math.sin(world.time * 6) : tower.chosen === index ? 0.55 : 0;
     pull(glow, on, feel(0.25, 1), seconds);
   });
-  pull(view.shown, lock ? 1 : 0, feel(0.5, 1), seconds);
+  // Opened, the lock stays up a moment as it was solved, while he steps on up the stair.
+  view.solved = lock ? SOLVED_SECONDS : Math.max(0, view.solved - seconds);
+  pull(view.shown, lock || (open && view.solved > 0) ? 1 : 0, feel(0.5, 1), seconds);
   pull(view.lamp, lock?.kind === 'shutters' && blinking(lock.signal, world.time) ? 1 : 0, feel(0.2, 1), seconds);
 }
 
 function stepFamily(look: Look, world: World, scene: Scene, seconds: number): void {
   const { phase, boat, time, since, tower } = world;
   const { father, twinA, twinB, wound, lighthouse, gear } = look;
-  const { dive, weather } = world;
+  const { weather } = world;
   const { sea } = look.weather;
-  const diving = dive.stage !== 'none';
-  const inWater = dive.stage === 'over' || dive.stage === 'swim' || dive.stage === 'haul';
-  const skiing = playable(phase) && !diving && iceOf(weather) > 0.5;
+  const skiing = playable(phase) && iceOf(weather) > 0.5;
   const storm = raging(weather) && (weather.kind === 'waves' || weather.kind === 'hurricane');
   const squid = weather.squid.mode === 'arms' || weather.squid.mode === 'eye';
   const menaced = squid || weather.orca.mode === 'warn' || weather.orca.mode === 'breach' || (weather.spout.on && Math.abs(weather.spout.x - boat.x) < 4);
-  pull(gear.away, inWater ? 1 : 0, feel(0.45, 1), seconds);
-  pull(gear.diving, diving ? 1 : 0, feel(0.6, 1), seconds);
-  // Its last second dims, so that it is never gone without warning.
-  pull(gear.torch, dive.stage === 'swim' && world.lantern.shining ? 0.35 + 0.65 * Math.min(1, world.lantern.charge) : 0, feel(0.18, 1), seconds);
-  pull(gear.tether, inWater ? 1 : 0, feel(0.3, 1), seconds);
   pull(gear.skis, skiing ? 1 : 0, feel(0.5, 1), seconds);
   pull(gear.hats, iceOf(weather) > 0.3 ? 1 : 0, feel(0.5, 0.8), seconds);
   // Inside the tower: from the step in at its door until he is out of it again.
@@ -749,7 +771,7 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   /** On his way up the stair. Down, he goes where nobody sees. */
   const climbing = phase === 'lamp' && tower.climb < tower.open;
   const hopStage = boat.hop;
-  const boats = world.sharks.filter((shark) => shark.prey === 'boat');
+  const boats = world.sharks;
   const biting = boats.some((shark) => shark.mode === 'bite');
   // What is coming up beside them: he keeps it off with his arm over the side, and the girls pull away from it.
   const coming = biting || boats.some((shark) => shark.mode === 'lunge' && shark.time / shark.lunge > 0.3);
@@ -757,8 +779,8 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   const side = Math.cos(look.boat.yaw.x) >= 0 ? 1 : -1;
   const { mate } = look;
   const sharing = mate.time >= 0 && !coming;
-  const bitten = world.wound.hits > 0 && time - world.wound.since < 3.2 && (playable(phase) || phase === 'lamp') && !diving;
-  const tended = world.wound.hits > 0 && time - world.wound.since > 0.6 && time - world.wound.since < 3.2 && playable(phase) && !diving && !skiing;
+  const bitten = world.wound.hits > 0 && time - world.wound.since < 3.2 && (playable(phase) || phase === 'lamp');
+  const tended = world.wound.hits > 0 && time - world.wound.since > 0.6 && time - world.wound.since < 3.2 && playable(phase) && !skiing;
   const hunted = menaced || boats.some((shark) => shark.mode === 'lunge' || shark.mode === 'bite' || shark.mode === 'stalk' || shark.mode === 'dive');
   const facing = facingYaw(boat.facing);
 
@@ -801,31 +823,16 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   }
 
   const walker = (who: Person, seat: { x: number; y: number; z: number }, land: { x: number; y: number } | null) =>
-    place(look, world, who, seat, land, skiing && who === father ? 12 : phase === 'dawn' ? 3 : 6, seconds);
+    place(look, world, who, seat, land, skiing && who === father ? 12 : phase === 'dawn' ? 3 : 6, seconds, skiing && who === father);
   const back = coming && playable(phase) ? -side * 0.2 : null;
-  // Pulling on his gear, he sits up on the side.
-  const dad = walker(father, dive.stage === 'gear' ? { x: -0.55, y: 0.34, z: 0.5 } : fending && playable(phase) ? { x: SEATS.father.x + 0.12, y: 0, z: side * 0.36 } : SEATS.father, fatherLand);
+  const dad = walker(father, fending && playable(phase) ? { x: SEATS.father.x + 0.12, y: 0, z: side * 0.36 } : SEATS.father, fatherLand);
   const green = walker(twinA, back === null ? SEATS.twinA : { ...SEATS.twinA, z: back }, twinALand);
   // To take the mate she scoots along the thwart towards him.
-  const amberSeat = diving ? { x: 0.1, y: 0.04, z: 0.42 } : tended ? { ...SEATS.tend, z: side * SEATS.tend.z } : back !== null ? { ...SEATS.twinB, z: back } : sharing && mate.time > MATE.pour ? { ...SEATS.twinB, x: 0.68 } : SEATS.twinB;
+  const amberSeat = tended ? { ...SEATS.tend, z: side * SEATS.tend.z } : back !== null ? { ...SEATS.twinB, z: back } : sharing && mate.time > MATE.pour ? { ...SEATS.twinB, x: 0.68 } : SEATS.twinB;
   const amber = walker(twinB, amberSeat, twinBLand);
   // Passing in front of the hull, not through it, as the skis come round.
   pull(gear.around, skiing && Math.abs(father.at.x - boat.x) < 2.6 ? 1 : 0, feel(0.5, 1), seconds);
   father.at.z += clamp(gear.around.x, 0, 1) * 1.1;
-  // Over the side and under the water, his place is the dive's: his hips where the rules have him.
-  const away = clamp(gear.away.x, 0, 1);
-  const swimSpeed = Math.hypot(dive.vx, dive.vy);
-  // How level he lies in the water: head first as he swims, more upright working, going in and being pulled up.
-  const upright = dive.stage === 'haul' || (dive.stage === 'swim' && dive.freeing > 0.05 && swimSpeed < 0.6) ? 0.3 : dive.stage === 'over' ? 0.5 : 1;
-  pull(gear.level, inWater ? (Math.PI / 2 - clamp(Math.atan2(dive.vy, Math.abs(dive.vx) + 0.8), -1, 1)) * upright : 0, feel(0.6, 1), seconds);
-  if (away > 0.001) {
-    const roll = -gear.level.x * Math.cos(father.figure.yaw.x);
-    const hip = pose.hipHeight('father');
-    father.at.x = lerp(father.at.x, dive.x + Math.sin(roll) * hip, away);
-    father.at.y = lerp(father.at.y, dive.y - Math.cos(roll) * hip, away);
-    father.at.z = lerp(father.at.z, 0.35, away);
-    father.at.roll = lerp(father.at.roll, roll, away);
-  }
   // In the tower his place is the stair's, not the ground's.
   const onTower = towerPlace(tower.climb);
   if (inside) {
@@ -868,11 +875,6 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   } else if (phase === 'ashore') {
     angles = dad.moving ? pose.walking(father.stride * 3.4) : pose.onSand(0.74);
     yaw = Math.PI;
-  } else if (diving) {
-    const speed = Math.hypot(dive.vx, dive.vy);
-    const working = dive.stage === 'swim' && dive.freeing > 0.05 && speed < 0.6 && Math.hypot(dive.x - snagAt(weather.wreck, dive.way).x, dive.y - snagAt(weather.wreck, dive.way).y) < DIVE.reach;
-    angles = dive.stage === 'gear' ? pose.gearing(time) : working ? pose.tugging(time) : pose.swimming(time, dive.stage === 'haul' ? 0.2 : clamp(speed / DIVE.speed, 0.25, 1));
-    yaw = dive.stage === 'gear' ? -Math.PI / 2 : Math.abs(dive.vx) > 0.25 ? facingYaw(dive.vx) : Math.round(father.figure.yaw.x / Math.PI) * Math.PI;
   } else if (skiing) {
     angles = boat.hop === 'air' ? pose.jumped : pose.skiing(time, clamp(Math.abs(boat.vx) / 3, 0, 1));
     yaw = facing;
@@ -930,10 +932,6 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
     } else if (phase === 'ashore') {
       form = walk.moving ? pose.walking(who.stride * 4.4) : pose.onSand(0.42);
       turned = Math.PI;
-    } else if (diving) {
-      // Hauling him up, or watching the water where he went.
-      form = dive.stage === 'haul' ? pose.hauling(time + lag, 0.1) : dive.stage === 'gear' && lag === 1 ? pose.receiving(0.14) : pose.peering(0.1);
-      turned = dive.x >= who.at.x ? 0 : Math.PI;
     } else if (phase === 'morning' && since > 2.5) {
       form = walk.moving ? pose.walking(who.stride * 4.4) : pose.eating(time + lag * 2, 0.3);
       turned = walk.moving ? facingYaw(walk.dir) : who.at.x < PLACES.fire ? 0 : Math.PI;
@@ -1020,6 +1018,7 @@ export function stepLook(look: Look, world: World, scene: Scene, seconds: number
 
   stepMum(look, world, scene, seconds, random);
   stepFamily(look, world, scene, seconds);
+  stepCreatureLook(look.creatures, world, scene.playing, { y: look.boat.y, tilt: look.boat.tilt.x, yaw: look.boat.yaw.x, roll: look.boat.roll.x }, look.weather.sea, seconds);
   stepTowerLook(look, world, scene, seconds);
   // After the family: the jaws and the mate go to where their hands are.
   stepMate(look, world, seconds);
@@ -1057,14 +1056,14 @@ function resetBehindVeil(look: Look, world: World): void {
   for (const value of [tower.cut, tower.shown, tower.gait, tower.flame, tower.beam, tower.lantern.shown]) put(value, 0);
   put(tower.rail, 1);
   put(look.dawn, 0);
-  Object.assign(look, { weather: newWeatherLook() });
+  Object.assign(look, { weather: newWeatherLook(), creatures: newCreatureLook() });
   for (const value of Object.values(look.gear)) put(value, 0);
   put(look.wade, 0);
   put(look.window.shown, 0);
   Object.assign(look.window, { left: 0, about: null });
   const { home } = look;
   put(home.asado, 1);
-  for (const value of [home.attic, home.shutters, home.snow, home.board, home.pot, home.flyer.alpha]) put(value, 0);
+  for (const value of [home.attic, home.hatch, home.snow, home.board, home.pot, home.flyer.alpha]) put(value, 0);
   look.ready = false;
 }
 

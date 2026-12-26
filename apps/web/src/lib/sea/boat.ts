@@ -16,6 +16,8 @@ export const BOAT = {
   settle: 0.22,
   /** How high the hull must be to pass over a pair of jaws, in metres. */
   clear: 0.75,
+  /** A move made at the last instant carries it on this much faster, for this long. */
+  surge: { speed: 1.8, seconds: 1 },
 } as const;
 
 export type HopStage = 'none' | 'crouch' | 'air' | 'settle';
@@ -26,6 +28,9 @@ export interface Boat {
   /** Height above the water from a hop, and how fast that changes. */
   air: number;
   vy: number;
+  /** How high something has lifted it besides (a whale), and the seconds a surge still carries it on. */
+  lift: number;
+  surge: number;
   hop: HopStage;
   hopTime: number;
   /** 1 faces the island, -1 faces home. */
@@ -44,7 +49,7 @@ export interface Helm {
   lower: boolean;
 }
 
-export const newBoat = (x: number): Boat => ({ x, vx: 0, air: 0, vy: 0, hop: 'none', hopTime: 0, facing: 1, lowered: false });
+export const newBoat = (x: number): Boat => ({ x, vx: 0, air: 0, vy: 0, lift: 0, surge: 0, hop: 'none', hopTime: 0, facing: 1, lowered: false });
 
 export interface BoatNews {
   leapt: boolean;
@@ -75,7 +80,9 @@ export function stepBoat(boat: Boat, helm: Helm, seconds: number, from: number, 
   const wanted = helm.target === null ? helm.drive * top : clamp((helm.target - boat.x) * 1.7, -top, top);
   // In the air there is nothing to push against.
   if (boat.hop !== 'air') boat.vx += clamp((wanted - boat.vx) * 3.2, -accel, accel) * seconds;
-  boat.x += (boat.vx + going.push) * seconds;
+  const surging = boat.surge > 0 ? BOAT.surge.speed * boat.facing : 0;
+  boat.surge = Math.max(0, boat.surge - seconds);
+  boat.x += (boat.vx + going.push + surging) * seconds;
   if (boat.x <= from) {
     boat.x = from;
     boat.vx = Math.max(0, boat.vx);

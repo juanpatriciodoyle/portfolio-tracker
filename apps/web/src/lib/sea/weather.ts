@@ -1,16 +1,14 @@
 /**
- * The weather: one on every crossing, a different one out and home, all five before any comes round again. It begins
- * calm, shows a sign, and then rages until a shore is near: the harbours are always safe. Pure: the boat, the dice and
- * the time are given.
+ * The weather: one on every crossing, a different one out and home, all five before any comes round again. It waits for
+ * the course to reach its sign, shows it, and then rages until a shore is near: the harbours are always safe. Pure: the
+ * boat, the dice and the time are given.
  */
-import { newWreck, WRECK, type Wreck } from './diver';
-import { lerp, towards } from './math';
+import { lerp, smooth, towards } from './math';
 import { newCracks, split, CRACK, SKI, stepCracks, type Crack } from './threats/crack';
 import { newJellies, stepJellies, swarm, JELLY, type Jelly } from './threats/jelly';
-import { floatLog, LOG, newLogs, stepLogs, type Log } from './threats/log';
 import { leave, newOrca, stepOrca, type Orca } from './threats/orca';
 import { interval, retire, type Passing } from './threats/passing';
-import { layReefs, newReefs, stepReefs, type Reef } from './threats/reef';
+import { layReefs, newReefs, REEF, stepReefs, type Reef } from './threats/reef';
 import { newSpout, SPOUT, stepSpout, twist, type Spout } from './threats/spout';
 import { armAt, banish, newSquid, SQUID, stepSquid, type Squid } from './threats/squid';
 import { newWaves, raise, stepWaves, WAVE, type Wave } from './threats/wave';
@@ -19,21 +17,20 @@ export type WeatherKind = 'waves' | 'low' | 'high' | 'ice' | 'hurricane';
 export const WEATHERS: readonly WeatherKind[] = ['waves', 'low', 'high', 'ice', 'hurricane'];
 export type WeatherStage = 'calm' | 'sign' | 'on';
 
-/** Seconds at sea before the sign, and seconds of the sign. */
-export const CALM_SECONDS = 8;
+/** Seconds of the sign before it comes. */
 export const SIGN_SECONDS = 2;
 /** How much of it a sign shows, and how fast it comes on and dies away. */
 const SIGN_STRENGTH = 0.35;
 const EASE = 0.7;
 
-const TIDE: Record<WeatherKind, number> = { waves: 0, low: -0.85, high: 0.55, ice: 0, hurricane: 0 };
+const TIDE: Record<WeatherKind, number> = { waves: 0, low: -0.8, high: 0.55, ice: 0, hurricane: 0 };
+/** Low tide: the sea breathes this far above and below its low, once in `period` seconds, with a short turn between. */
+export const BREATH = { period: 7, swing: 0.4, soft: 0.3 } as const;
 const SWELL: Record<WeatherKind, number> = { waves: 1.5, low: 0.6, high: 1.2, ice: 0, hurricane: 1.9 };
 /** The current of a high tide, always against them, and the push of a gust with the sail up and down. In m/s. */
 export const CURRENT = 0.8;
 export const GUST = { seconds: 3.4, sail: 1.6, lowered: 0.45 } as const;
 export const LIGHTNING = { first: 1.5, every: 4.5, spread: 3.5 } as const;
-/** Logs and jellyfish come by turns. */
-const DRIFT = { every: 7.2, spread: 2 } as const;
 /** Nothing new rises this close to a harbour. */
 const OFFSHORE = 3;
 
@@ -52,11 +49,8 @@ export interface Weather {
   last: WeatherKind | null;
   /** Seconds until its next danger, and how many it has sent. */
   next: number;
-  turn: number;
   waves: Wave[];
   reefs: Reef[];
-  wreck: Wreck;
-  logs: Log[];
   jellies: Jelly[];
   cracks: Crack[];
   orca: Orca;
@@ -78,11 +72,8 @@ export const newWeather = (bag: readonly WeatherKind[] = [], last: WeatherKind |
   bag: [...bag],
   last,
   next: 0,
-  turn: 0,
   waves: newWaves(),
   reefs: newReefs(),
-  wreck: newWreck(),
-  logs: newLogs(),
   jellies: newJellies(),
   cracks: newCracks(),
   orca: newOrca(),
@@ -109,7 +100,15 @@ export function drawWeather(weather: Weather, random: () => number): WeatherKind
   return weather.last;
 }
 
-export const tideOf = ({ kind, strength }: Weather): number => (kind ? TIDE[kind] * strength : 0);
+/** -1 while the sea draws back off the rocks of a low tide, 1 while the swell covers them. It begins drawn back. */
+export const breathOf = (seconds: number): number => smooth(-BREATH.soft, BREATH.soft, -Math.cos((2 * Math.PI * seconds) / BREATH.period)) * 2 - 1;
+export const tideOf = ({ kind, strength, stage, time }: Weather): number => (kind ? (TIDE[kind] + (kind === 'low' && stage === 'on' ? BREATH.swing * breathOf(time) : 0)) * strength : 0);
+/** Seconds the swell, at its full, will still cover the rocks; 0 while they show. */
+export function coveredFor(weather: Weather): number {
+  let ahead = 0;
+  while (ahead < BREATH.period && tideOf({ ...weather, strength: 1, time: weather.time + ahead }) >= REEF.shows) ahead += 0.05;
+  return ahead;
+}
 export const swellOf = ({ kind, strength }: Weather): number => (kind ? lerp(1, SWELL[kind], strength) : 1);
 /** How frozen the sea is, 0 to 1. */
 export const iceOf = ({ kind, strength }: Weather): number => (kind === 'ice' ? strength : 0);
@@ -126,19 +125,15 @@ export const raging = (weather: Weather): boolean => weather.leg !== 0 && weathe
 export const stirring = (weather: Weather): boolean => weather.leg !== 0 && weather.stage !== 'calm';
 
 function clear(weather: Weather): void {
-  for (const slot of [...weather.reefs, ...weather.logs, ...weather.jellies, ...weather.cracks, weather.spout, weather.wreck]) retire(slot);
+  for (const slot of [...weather.reefs, ...weather.jellies, ...weather.cracks, weather.spout]) retire(slot);
   for (const wave of weather.waves) wave.on = false;
   banish(weather.squid);
 }
 
 function begin(weather: Weather, passing: Passing): void {
   const { x, way, random } = passing;
-  weather.turn = 0;
   weather.next = 0.6;
-  if (weather.kind === 'low') {
-    layReefs(weather.reefs, x, way, random);
-    Object.assign(weather.wreck, { x: x + way * WRECK.after, on: true, off: 0, spent: false, caught: false, freed: false, way });
-  }
+  if (weather.kind === 'low') layReefs(weather.reefs, x, way, random);
   if (weather.kind === 'ice') Object.assign(weather.orca, newOrca());
   if (weather.kind === 'hurricane') {
     weather.next = SPOUT.first;
@@ -165,17 +160,12 @@ function dangersAt(weather: Weather, passing: Passing, sea: Waters): void {
     }
   } else if (weather.kind === 'low') {
     stepReefs(weather.reefs, passing);
-    weather.wreck.lit = passing.lit(weather.wreck.x, -4.5, 1.4);
   } else if (weather.kind === 'high') {
-    const jellies = weather.turn % 2 === 1;
-    const x = due(jellies ? JELLY.ahead : LOG.ahead);
+    const x = due(JELLY.ahead);
     if (x !== null) {
-      if (jellies) swarm(weather.jellies, x);
-      else floatLog(weather.logs, x);
-      weather.turn += 1;
-      weather.next = interval(DRIFT.every, DRIFT.spread, passing);
+      swarm(weather.jellies, x);
+      weather.next = interval(JELLY.every, JELLY.spread, passing);
     }
-    stepLogs(weather.logs, passing);
     stepJellies(weather.jellies, passing);
   } else if (weather.kind === 'ice') {
     const x = due(CRACK.ahead);
@@ -200,6 +190,8 @@ function dangersAt(weather: Weather, passing: Passing, sea: Waters): void {
 /** The sea the crossing is made on: where it is between the harbours. */
 export interface Waters {
   atSea: boolean;
+  /** The crossing has come as far as the sign. */
+  signal: boolean;
   /** Seconds on the sea's clock: the gusts run on it. */
   time: number;
   /** The harbours' mouths, and how near one the weather has died down, 0 to 1. */
@@ -221,7 +213,7 @@ export function stepWeather(weather: Weather, leg: 1 | -1 | 0, passing: Passing,
     weather.leg = leg;
   }
   if (leg !== 0 && sea.atSea) weather.time += seconds;
-  if (leg !== 0 && weather.stage === 'calm' && weather.time >= CALM_SECONDS) {
+  if (leg !== 0 && weather.stage === 'calm' && sea.signal) {
     Object.assign(weather, { stage: 'sign', time: 0 });
     news = 'sign';
   } else if (leg !== 0 && weather.stage === 'sign' && weather.time >= SIGN_SECONDS) {
@@ -237,7 +229,6 @@ export function stepWeather(weather: Weather, leg: 1 | -1 | 0, passing: Passing,
     clear(weather);
     // Still fading: what is out of use waits to be used again.
     stepReefs(weather.reefs, passing);
-    stepLogs(weather.logs, passing);
     stepJellies(weather.jellies, passing);
     stepCracks(weather.cracks, passing);
     stepSpout(weather.spout, passing);
@@ -298,10 +289,9 @@ export function dangers(weather: Weather, boat: { x: number; facing: 1 | -1 }, g
       if (wave.on && !wave.spent && wave.breaking) add(`wave${i}`, wave.x, wave.height, eta(wave.x, wave.face * WAVE.speed), { hop: true, dim: true }, wave.lit);
     });
   }
-  weather.reefs.forEach((reef, i) => reef.on && !reef.spent && add(`reef${i}`, reef.x, -0.6, eta(reef.x), { hop: true, dim: true }, reef.lit));
-  weather.logs.forEach((log, i) => log.on && !log.spent && add(`log${i}`, log.x, 0, eta(log.x, -weather.leg * LOG.drift), { hop: true, dim: true }, log.lit));
+  weather.reefs.forEach((reef, i) => reef.on && !reef.spent && add(`reef${i}`, reef.x, REEF.tip, eta(reef.x), { wait: true, dim: true }, reef.lit));
   // Unless light has sent it down, a column may be up by the time they reach it.
-  weather.jellies.forEach((jelly, i) => jelly.on && !jelly.spent && jelly.time >= 0 && add(`jelly${i}`, jelly.x, Math.min(jelly.y, -0.3), eta(jelly.x), { hop: true, light: true }, jelly.lit));
+  weather.jellies.forEach((jelly, i) => jelly.on && !jelly.spent && jelly.time >= 0 && add(`jelly${i}`, jelly.x, Math.min(jelly.y, -0.3), eta(jelly.x), { light: true, wait: true }, jelly.lit));
   // On the ice it is the skier, ahead of the boat, who meets the cracks.
   const skier = boat.x + leadOf(weather, boat);
   weather.cracks.forEach((crack, i) => crack.on && !crack.spent && add(`crack${i}`, crack.x, 0, eta(crack.x, 0, skier), { hop: true, dim: true }, crack.lit));
@@ -309,7 +299,7 @@ export function dangers(weather: Weather, boat: { x: number; facing: 1 | -1 }, g
   if (orca.mode === 'stalk' || orca.mode === 'warn') add('orca', orca.x, -0.3, eta(orca.x), { light: true }, orca.lit);
   if (spout.on && !spout.spent) add('spout', spout.x, 0.4, eta(spout.x, -weather.leg * SPOUT.speed), { wait: true, dim: true }, spout.lit);
   squid.arms.forEach((arm, i) => {
-    if (arm.mode === 'rise') add(`arm${i}`, armAt(squid, arm), 1.1, SQUID.rise - arm.time + SQUID.slap * 0.6, { hop: true, light: true }, arm.lit);
+    if (arm.mode === 'rise') add(`arm${i}`, armAt(squid, arm), 1.1, SQUID.rise - arm.time + SQUID.slap * 0.6, { light: true }, arm.lit);
   });
   if (squid.mode === 'eye') add('eye', squid.x, SQUID.depth, 1, { light: true }, squid.lit);
   return list;

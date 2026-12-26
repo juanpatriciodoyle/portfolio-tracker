@@ -81,7 +81,7 @@ export interface Build {
 export const BUILDS: Record<Kind, Build> = {
   father: { thigh: 0.45, shin: 0.43, torso: 0.57, head: 0.125, upper: 0.31, fore: 0.29, shoulder: 0.2, hip: 0.1, girth: 1 },
   // Five years old: a big head and short legs, about six tenths of his height.
-  twin: { thigh: 0.282, shin: 0.27, torso: 0.37, head: 0.115, upper: 0.18, fore: 0.17, shoulder: 0.125, hip: 0.07, girth: 0.68 },
+  twin: { thigh: 0.262, shin: 0.25, torso: 0.34, head: 0.112, upper: 0.175, fore: 0.165, shoulder: 0.122, hip: 0.068, girth: 0.68 },
   mother: { thigh: 0.43, shin: 0.42, torso: 0.52, head: 0.118, upper: 0.29, fore: 0.27, shoulder: 0.17, hip: 0.095, girth: 0.9 },
 };
 
@@ -148,11 +148,11 @@ export const cheering = (time: number): Angles => ({ ...STAND, armL: 2.9 + Math.
 /** Sat on a bench or a thwart, with the hips `drop` metres down. */
 export const seated = (drop: number): Angles => ({ lean: 0.04, legL: 1.45, kneeL: -1.4, legR: 1.38, kneeR: -1.5, armL: 0.45, elbowL: 0.7, armR: 0.3, elbowR: 0.85, drop });
 
-/** Holding on to the gunwale, leaning away from what is below. */
-export const gripping = (drop: number): Angles => ({ ...seated(drop), lean: -0.16, nod: 0.3, armL: 1.15, elbowL: 0.35, armR: 1.35, elbowR: 0.25 });
+/** Holding on to the gunwale, leaning a little away from what is below, head up and watching. */
+export const gripping = (drop: number): Angles => ({ ...seated(drop), lean: -0.1, armL: 1.15, elbowL: 0.35, armR: 1.35, elbowR: 0.25 });
 
-/** Pulling away from what comes over the side, hands up to their chins. */
-export const cowering = (drop: number): Angles => ({ ...seated(drop + 0.04), lean: -0.34, nod: 0.45, armL: 1.15, elbowL: 2.15, armR: 1.0, elbowR: 2.25 });
+/** Pulling away from what comes over the side, hands up to their chins, eyes still on it. */
+export const cowering = (drop: number): Angles => ({ ...seated(drop + 0.04), lean: -0.34, armL: 1.15, elbowL: 2.15, armR: 1.0, elbowR: 2.25 });
 
 export const leaping = (drop: number): Angles => ({ lean: -0.04, legL: 1.7, kneeL: -1.3, legR: 1.3, kneeR: -1.1, armL: 2.5, elbowL: 0.3, armR: 2.2, elbowR: 0.45, drop: drop - 0.05 });
 
@@ -315,32 +315,6 @@ export const carrying = (phase: number): Angles => ({ ...walking(phase, true), a
 
 // The weathers.
 
-/** Sat on the gunwale, bent over, pulling on his fins and tank. */
-export const gearing = (time: number): Angles => ({ ...seated(0.14), lean: 0.62, nod: 0.3, armL: 0.95, elbowL: 0.5 + Math.sin(time * 7) * 0.25, armR: 1.1, elbowR: 0.45 - Math.sin(time * 7) * 0.25 });
-
-/** Under the water: flutter kicks, one arm ahead with the torch. `kicking` 0 to 1 is how hard. */
-export const swimming = (time: number, kicking: number): Angles => ({
-  lean: 0.12,
-  nod: -0.55,
-  legL: -0.12 + Math.sin(time * 8) * 0.34 * kicking,
-  legR: -0.12 - Math.sin(time * 8) * 0.34 * kicking,
-  kneeL: -0.25 - Math.max(0, Math.sin(time * 8 + 1)) * 0.3 * kicking,
-  kneeR: -0.25 - Math.max(0, -Math.sin(time * 8 + 1)) * 0.3 * kicking,
-  armR: 2.5,
-  elbowR: 0.25,
-  armL: 0.35 + Math.sin(time * 4) * 0.35 * kicking,
-  elbowL: 0.45,
-});
-
-/** Working the chain free: both hands on it, pulling. */
-export const tugging = (time: number): Angles => ({ lean: 0.5, nod: 0.2, legL: 0.6, kneeL: -0.9, legR: 0.2, kneeR: -0.8, armL: 1.45 + Math.sin(time * 9) * 0.3, elbowL: 0.6, armR: 1.55 - Math.sin(time * 9) * 0.3, elbowR: 0.5 });
-
-/** A girl braced at the side, hauling him up hand over hand. */
-export const hauling = (time: number, drop: number): Angles => ({ ...kneeling(drop), lean: 0.12 + Math.sin(time * 5) * 0.16, armL: 1.35 + Math.sin(time * 5) * 0.55, elbowL: 0.7, armR: 1.35 - Math.sin(time * 5) * 0.55, elbowR: 0.7 });
-
-/** Leaning over the side, watching the water. */
-export const peering = (drop: number): Angles => ({ ...kneeling(drop), lean: 0.55, nod: 0.35, armL: 1.1, elbowL: 0.3, armR: 1.2, elbowR: 0.25 });
-
 /** On skis, towing: knees bent, leaning into it, the rope in both hands behind him. `time` sets his stride. */
 export const skiing = (time: number, going: number): Angles => ({
   lean: 0.34,
@@ -375,9 +349,6 @@ export const gathering = (time: number): Angles => ({ lean: 1.05, nod: 0.2, legL
 
 /** Stirring the pot on the fire. */
 export const stirring = (time: number): Angles => ({ ...STAND, lean: 0.4, nod: 0.25, legL: 0.3, kneeL: -0.5, legR: -0.1, kneeR: -0.35, drop: 0.14, armR: 1.1 + Math.sin(time * 3.4) * 0.22, elbowR: 0.55 + Math.cos(time * 3.4) * 0.3, armL: 0.5, elbowL: 1.1 });
-
-/** Reaching to close a shutter. */
-export const closing = (time: number): Angles => ({ ...STAND, lean: 0.06, nod: -0.1, armR: 1.85 + Math.sin(time * 6) * 0.12, elbowR: 0.35, armL: 1.6, elbowL: 0.5 });
 
 /** The lamp held out high, looking to sea. */
 export const lampHigh: Angles = { ...STAND, lean: 0.05, nod: -0.1, armR: 1.75, elbowR: 0.55 };

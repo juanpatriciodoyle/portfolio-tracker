@@ -40,8 +40,8 @@ export interface Lantern {
 
 export const newLantern = (): Lantern => ({ charge: LIGHT.full, dark: 0, shining: false, spent: false, sincePress: LIGHT.pause, sinceFlash: Number.POSITIVE_INFINITY, aim: -0.4 });
 
-/** One step of the lantern. `free` is true in a harbour, where the light costs nothing. Returns true when it lights again. */
-export function stepLantern(lantern: Lantern, held: boolean, pressed: boolean, free: boolean, seconds: number): boolean {
+/** One step of the lantern. `free` is true in a harbour, where the light costs nothing; `fill` speeds its refill. Returns true when it lights again. */
+export function stepLantern(lantern: Lantern, held: boolean, pressed: boolean, free: boolean, seconds: number, fill = 1): boolean {
   if (pressed) {
     lantern.sinceFlash = lantern.sincePress >= LIGHT.pause ? 0 : Number.POSITIVE_INFINITY;
     lantern.sincePress = 0;
@@ -61,7 +61,7 @@ export function stepLantern(lantern: Lantern, held: boolean, pressed: boolean, f
     lantern.charge = Math.max(0, lantern.charge - seconds);
     if (lantern.charge === 0) lantern.spent = true;
   } else if (!lantern.shining) {
-    lantern.charge = Math.min(LIGHT.full, lantern.charge + (seconds * LIGHT.full) / LIGHT.refill);
+    lantern.charge = Math.min(LIGHT.full, lantern.charge + (fill * seconds * LIGHT.full) / LIGHT.refill);
   }
   return false;
 }

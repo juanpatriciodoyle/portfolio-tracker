@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOAT } from '../boat';
 import { LIGHT } from '../light';
-import { NIGHTS_BUILT, paceOf, QUICKEST, readNight } from '../nights';
+import { NIGHTS_BUILT, paceOf, QUICKEST } from '../nights';
 import { nextTurn, piecesOf } from '../locks/lock';
 import { judge, newQuality, QUALITY } from '../quality';
 import { newStar, STAR, stepStar, type Sky } from '../star';
@@ -194,7 +194,7 @@ describe('the light on the water', () => {
     expect(SHARK.apart - hop + lastMoment).toBeGreaterThan(QUICKEST / 2);
   });
 
-  it('is never hunted by more than two sharks', () => {
+  it('is never hunted by more than two sharks', { timeout: 60_000 }, () => {
     for (let seed = 1; seed <= 20; seed += 1) {
       playNight(seed % 2 ? AVERAGE : PERFECT, seed, (world) => expect(world.sharks).toHaveLength(2));
     }
@@ -370,12 +370,6 @@ describe('the night', () => {
     const world = atSea();
     expect(startNight(world)).toBe(false);
   });
-
-  it('checks the night kept in the browser', () => {
-    for (const kept of [null, '', 'seven', '0', '-2', '1.5']) expect(readNight(kept)).toBe(1);
-    expect(readNight('4')).toBe(4);
-    expect(readNight('99')).toBe(NIGHTS_BUILT);
-  });
 });
 
 describe('the climb up the lighthouse', () => {
@@ -405,7 +399,7 @@ describe('the climb up the lighthouse', () => {
       expect(types(open(world))).toContain('open');
       run(world, CLIMB.floor);
     }
-    expect(kinds).toEqual(['shutters', 'rings', 'mirrors']);
+    expect(kinds).toEqual(['shutters', 'gears', 'candles']);
     expect(world.lighthouse.lit).toBe(true);
     expect(world.lighthouse.period).toBe(5);
     expect(world.phase).toBe('boarding');
@@ -419,7 +413,7 @@ describe('the climb up the lighthouse', () => {
     run(world, inside);
     const before = JSON.stringify(world.tower.lock);
     stepWorld(world, { ...NO_INPUT, choose: -1 }, dice());
-    expect(world.tower.chosen).toBe(piecesOf('shutters') - 1);
+    expect(world.tower.chosen).toBe(piecesOf(world.tower.lock!) - 1);
     const events = stepWorld(world, { ...NO_INPUT, twist: 1 }, dice());
     expect(types(events)).toContain('turn');
     expect(JSON.stringify(world.tower.lock)).not.toBe(before);

@@ -11,7 +11,7 @@ export interface Spout extends Slot {
   lift: number;
 }
 
-export const SPOUT = { first: 1.5, every: 11, spread: 4, ahead: 13, speed: 0.6, down: 2.2, up: 2.4, ease: 0.3, reach: 0.9 } as const;
+export const SPOUT = { first: 1.5, every: 7.5, spread: 3, ahead: 13, speed: 0.6, down: 2.2, up: 2.4, ease: 0.3, reach: 0.9 } as const;
 
 export const newSpout = (): Spout => ({ ...emptySlot(), time: 0, lift: 0 });
 

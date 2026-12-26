@@ -74,7 +74,8 @@ const atPier = (view: View): Goal => ({ x: PLACES.lighthouse - 4.2, ppm: Math.mi
 /** Close on the tower where he is, or the floor whose lock is before him. */
 function onStairs(world: World, view: View): Goal {
   const { tower } = world;
-  const ppm = Math.min(view.width / 8.5, view.height / 5.4);
+  // Closer for a lock, whose small pieces must read; further for the day's word, which is written beside the tower.
+  const ppm = tower.bar === 'word' ? Math.min(view.width / 8.5, view.height / 5.4) : Math.min(view.width / 7, view.height / 4.6);
   // The day's word is written beside the tower: the tower makes room for it.
   const aside = tower.bar === 'word' && tower.open === 0 ? (0.19 * view.width) / ppm : 0;
   return { x: PLACES.lighthouse + aside, ppm, line: view.height * 0.52, eye: 0.3, focus: floorY(clamp(tower.climb, 0, 3)) + PANEL.above };
@@ -83,10 +84,8 @@ function onStairs(world: World, view: View): Goal {
 /** Where the camera wants to be: the springs take it there. */
 export function cameraGoal(world: World, view: View, playing: boolean): Goal {
   if (!playing) return restFrame(view);
-  const { boat, phase, tower, dive, weather } = world;
+  const { boat, phase, tower, weather } = world;
   const wide = Math.min(view.width / 26, view.height / 15);
-  // Down with him under the water: the surface near the top, the sea bed in view.
-  if (dive.stage !== 'none' && phase !== 'washing' && phase !== 'ashore') return { x: boat.x + dive.way * 0.9, ppm: Math.min(view.width / 17, view.height / 9.6), line: view.height * 0.2, eye: 0.9, focus: 0 };
   switch (phase) {
     case 'lamp':
       // With him up the tower once he is in; until then, from the pier.
@@ -110,7 +109,7 @@ export function cameraGoal(world: World, view: View, playing: boolean): Goal {
         frame.line = view.height * 0.47;
       }
       // Leaning in on danger.
-      const lunge = world.sharks.find((shark) => shark.mode === 'lunge' && shark.prey === 'boat');
+      const lunge = world.sharks.find((shark) => shark.mode === 'lunge');
       if (lunge) {
         frame.x += (boat.x + lunge.x) / 2 - frame.x > 0 ? 0.6 : -0.6;
         frame.ppm *= 1.09;

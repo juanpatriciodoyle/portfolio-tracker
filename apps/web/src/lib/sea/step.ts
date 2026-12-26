@@ -3,18 +3,23 @@
  * the island, light the lighthouse, sail home to the dawn. Each hit, a bite or a blow from the sea, takes one of the
  * father's lives and puts the lantern out for a while; the third ends the trip, and the sea carries them safely home.
  */
-import { hopLeft, OPEN_WATER, stepBoat, type Helm } from './boat';
-import { haul, snagAt, startDive, stepDive, type Swim } from './diver';
+import { BOAT, hopLeft, OPEN_WATER, stepBoat, type Helm } from './boat';
+import { stepCourse } from './course';
+import { CRAB, stepCrab } from './crab';
+import { stepCue } from './cues';
+import { bedHeight } from './ground';
 import { inBeam, LIGHT, putOut, stepLantern, swing, type Point } from './light';
-import { isOpen, newLock, nextTurn, piecesOf, scoreOf, turnPiece } from './locks/lock';
+import { drag, isOpen, newLock, nextTurn, piecesOf, press, scoreOf, turnPiece } from './locks/lock';
 import { bleed, NIGHTS_BUILT, paceOf, stepBlood, stepDirector } from './nights';
 import { stepPaper } from './paper';
+import { friendFor, RESCUE, stepRescue } from './rescue';
+import { carried, stepSight } from './sight';
 import { newStar, STAR, stepStar } from './star';
-import { passed, type Passing } from './threats/passing';
-import { driveBack, flee, hunt as huntBelow, hunting, prowl, SHARK, stepShark, type Hunt } from './threats/shark';
+import type { Passing } from './threats/passing';
+import { driveBack, flee, hunting, SHARK, stepShark, type Hunt } from './threats/shark';
 import { FLOORS } from './tower';
 import { clamp, smooth, towards } from './math';
-import { dangers, iceOf, leadOf, pushOf, stepWeather, stirring, swellOf, tideOf } from './weather';
+import { dangers, iceOf, leadOf, pushOf, raging, stepWeather, swellOf, tideOf } from './weather';
 import { atSea, goTo, lanternAt, LIVES, newWorld, PLACES, playable, STEP, type Input, type SeaEvent, type SeaEventType, type World } from './world';
 
 /** Seconds of the family getting ashore. */
@@ -36,11 +41,14 @@ const VEIL_SECONDS = 0.6;
 export const GRACE = 2;
 /** How far out from a harbour the weather comes to its full strength, in metres. */
 const SHELTER = 7;
-/** How many times longer the torch burns under the water than the lantern above it. */
-export const TORCH_LASTS = 3;
-/** How much later than planned a bite can come, slowed by the light on it, and the moment it takes to hop again. */
-const LATE = 0.5;
+/** The moment it takes to hop again. */
 const READY = 0.3;
+/** A hop this near before a bite or a blow (seconds) is at the last instant; any sooner and it is only early. */
+const LAST = { shark: [0.24, 0.45], sea: [0.18, 0.4] } as const;
+/** How long after a last-instant hop, unhurt, it pays off. */
+const DARE_SECONDS = 0.85;
+/** How long before a danger the dog barks at it, and the least between two barks. */
+const BARK = { ahead: 1.1, rest: 2.5 } as const;
 
 type Tell = (type: SeaEventType, x: number, y: number) => void;
 
@@ -65,7 +73,7 @@ function stepVeil(world: World, seconds: number): void {
   if (world.veil === null) return;
   const before = world.veil;
   world.veil += seconds;
-  if (before < VEIL_SECONDS && world.veil >= VEIL_SECONDS) Object.assign(world, newWorld(world.night, world.weather.bag, world.weather.last), { time: world.time, veil: world.veil, phase: 'out' });
+  if (before < VEIL_SECONDS && world.veil >= VEIL_SECONDS) Object.assign(world, newWorld(world.night, world.weather.bag, world.weather.last, world.memory), { time: world.time, veil: world.veil, phase: 'out' });
   if (world.veil !== null && world.veil >= 2 * VEIL_SECONDS) world.veil = null;
 }
 
@@ -82,29 +90,27 @@ function autoAim(world: World): number {
   };
   const far = (x: number, y: number) => Math.hypot(x - lamp.x, y + sea.tide - lamp.y);
   for (const shark of world.sharks) {
-    if (shark.prey === 'boat' && hunting(shark.mode)) weigh(shark.x, shark.y, shark.mode === 'lunge' ? shark.lunge - shark.time : 10 + far(shark.x, shark.y));
+    if (hunting(shark.mode)) weigh(shark.x, shark.y, shark.mode === 'lunge' ? shark.lunge - shark.time : 10 + far(shark.x, shark.y));
   }
   for (const danger of dangers(weather, boat, boat.vx + pushOf(weather, boat.lowered))) {
     const soon = danger.eta < 4 ? (danger.light ? danger.eta : 3 + danger.eta) : 10 + far(danger.x, danger.y);
     weigh(danger.x, danger.y, soon);
   }
+  // A friend whose help takes the light, a ghost ship to answer, and with nothing else about, the crab below.
+  const { rescue, sight, crab } = world;
+  if (rescue.state === 'adrift' && rescue.who !== 'dog' && Math.abs(rescue.x - boat.x) < RESCUE.seen) weigh(rescue.x, RESCUE.height[rescue.who!], 8);
+  if (sight.kind === 'ghost' && sight.state === 'on') weigh(sight.x, 1.8, 9);
+  if (!best && atSea(boat.x)) weigh(crab.x, bedHeight(crab.x, CRAB.z) - sea.tide, 100);
   if (best) return Math.atan2((best as Point).y - lamp.y, (best as Point).x - lamp.x);
   return boat.facing === 1 ? -0.5 : Math.PI + 0.5;
 }
 
-/** Under the water the torch finds the shark; else it follows the pointer, or points to the chain. */
-function torchAim(world: World, input: Input): number {
-  const { dive, weather } = world;
-  const shark = world.sharks.find((each) => each.prey === 'diver' && hunting(each.mode));
-  const at = shark ?? input.aim ?? snagAt(weather.wreck, dive.way);
-  return Math.atan2(at.y - dive.y, at.x - dive.x);
-}
-
-/** How the keys or the pointer swim him. */
-function swimOf(input: Input): Swim {
-  const rise = ((input.rise ? 1 : 0) - (input.lower ? 1 : 0)) as -1 | 0 | 1;
-  const keys = input.drive !== 0 || rise !== 0;
-  return { drive: input.drive, rise, to: keys || input.target === null || !input.aim ? null : { x: input.target, y: input.aim.y }, kick: input.hop };
+/** Whether something is so near that only a hop made now would still clear it, and none sooner was needed. */
+function lastInstant(world: World): boolean {
+  const { boat, weather, sharks } = world;
+  const within = (value: number, [low, high]: readonly [number, number]) => value >= low && value <= high;
+  if (sharks.some((shark) => shark.mode === 'lunge' && within((shark.lunge - shark.time) / (shark.inLight ? SHARK.slowed : 1), LAST.shark))) return true;
+  return dangers(weather, boat, boat.vx + pushOf(weather, boat.lowered)).some((danger) => danger.hop && within(danger.eta, LAST.sea));
 }
 
 /** Where the tiller is put when nobody has it. */
@@ -122,15 +128,26 @@ function stepLock(world: World, input: Input, random: () => number, seconds: num
     Object.assign(tower, { chosen: 0, stuck: 0, best: scoreOf(tower.lock), glimmer: null });
   }
   const { lock } = tower;
-  const count = piecesOf(lock.kind);
-  if (input.choose !== 0) tower.chosen = (tower.chosen + input.choose + count) % count;
-  const turn = input.pick ?? (input.twist === 0 ? null : { piece: tower.chosen, way: input.twist });
-  if (turn && turn.piece >= 0 && turn.piece < count) {
-    tower.chosen = turn.piece;
-    turnPiece(lock, turn);
+  const count = piecesOf(lock);
+  /** The piece a click, the held pointer or the arrows turned on this step. */
+  let turned: number | null = null;
+  if (input.pick && input.pick.piece >= 0 && input.pick.piece < count) {
+    tower.chosen = input.pick.piece;
+    if (turnPiece(lock, input.pick)) turned = input.pick.piece;
+  } else if (input.drag !== null && input.drag >= 0 && input.drag < count && drag(lock, input.drag)) {
+    turned = tower.chosen = input.drag;
+  } else if (input.choose !== 0 || input.twist !== 0) {
+    const pressed = press(lock, tower.chosen, input.choose, input.twist);
+    tower.chosen = pressed.chosen;
+    if (pressed.turned) turned = pressed.chosen;
+  }
+  if (turned !== null) {
     tell('turn', PLACES.lighthouse, 3);
     const score = scoreOf(lock);
-    if (score > tower.best || tower.glimmer === turn.piece) Object.assign(tower, { stuck: 0, glimmer: null });
+    const followed = tower.glimmer === turned;
+    // Following the glimmer back out of a candles' dead end, it keeps showing the way until there is something gained.
+    if (score > tower.best) Object.assign(tower, { stuck: 0, glimmer: null });
+    else if (followed) Object.assign(tower, { stuck: 0, glimmer: lock.kind === 'candles' ? (nextTurn(lock)?.piece ?? null) : null });
     tower.best = Math.max(tower.best, score);
     if (isOpen(lock)) {
       Object.assign(tower, { open: tower.open + 1, lock: null, glimmer: null });
@@ -182,7 +199,7 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
   stepVeil(world, seconds);
   world.time += seconds;
   world.since += seconds;
-  const { boat, lantern, lighthouse, sea, weather, dive } = world;
+  const { boat, lantern, lighthouse, sea, weather, course } = world;
   const control = playable(world.phase);
   const { bore } = sea;
 
@@ -190,6 +207,13 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
   const hurt = (kind: 'bite' | 'blow', x: number, y: number) => {
     // Only one can end the night, and a blow just after another finds them already down.
     if (!playable(world.phase) || (kind === 'blow' && world.time - world.wound.since < GRACE)) return;
+    // The turtle they saved takes one on its shell, and swims away.
+    if (world.aboard.turtle) {
+      world.aboard.turtle = false;
+      world.wound.since = world.time;
+      tell('shield', x, y);
+      return;
+    }
     tell(kind, x, y);
     world.wound.hits += 1;
     world.wound.since = world.time;
@@ -199,7 +223,6 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
     }
     if (world.wound.hits >= LIVES) {
       Object.assign(bore, { x: boat.x + 8, height: 0 });
-      haul(dive);
       goTo(world, 'washing');
       tell('lost', boat.x, 0);
     } else {
@@ -208,10 +231,8 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
     }
   };
 
-  // The boat. A lost trip rides the wave home; beached, it stays where it lies. Caught on the chain, or with him still in
-  // the water, it is held.
+  // The boat. A lost trip rides the wave home; beached, it stays where it lies.
   const was = boat.x;
-  const caught = weather.wreck.caught || dive.stage !== 'none';
   let splashed = false;
   if (world.phase === 'washing') {
     bore.height = Math.min(BORE.height, bore.height + (BORE.height / 0.7) * seconds);
@@ -231,10 +252,11 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
     bore.height = Math.max(0, bore.height - BORE.height * seconds);
     if (bore.height > 0) bore.x -= BORE.speed * 0.4 * seconds;
     if (world.phase !== 'ashore') {
-      const helm: Helm = caught ? { drive: 0, target: null, hop: false, lower: true } : control ? input : scripted(world);
-      const going = control && !caught ? { push: pushOf(weather, input.lower), ice: iceOf(weather) } : OPEN_WATER;
+      const helm: Helm = control ? input : scripted(world);
+      const going = control ? { push: pushOf(weather, input.lower) + carried(world.sight).push, ice: iceOf(weather) } : OPEN_WATER;
+      // A hop at the very last instant, unhurt, pays off.
+      if (control && input.hop && boat.hop === 'none' && lastInstant(world)) world.dare = { at: world.time, hits: world.wound.hits };
       const news = stepBoat(boat, helm, seconds, PLACES.mooring, PLACES.dock, going);
-      if (caught) Object.assign(boat, { x: was, vx: 0 });
       splashed = news.splashed;
       if (news.leapt) tell('leap', boat.x, 0);
       if (news.splashed) tell('splash', boat.x, 0);
@@ -255,69 +277,54 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
   const starlit = control && world.star.state === 'held';
   if (starlit) lantern.charge = LIGHT.full;
 
-  // The light, on the mast or in his hand under the water. It costs nothing in harbour, nor by starlight.
-  const swimming = dive.stage === 'swim';
-  const busy = dive.stage !== 'none' && !swimming;
-  const held = (control || world.phase === 'lamp') && input.light && !busy;
-  if (stepLantern(lantern, held, control && input.press && !busy, !control || starlit || !atSea(boat.x), seconds)) tell('relit', boat.x, 2);
-  // His torch lasts three times as long as the lantern: the ring shows his air, not its charge.
-  if (swimming && lantern.shining && !starlit) lantern.charge = Math.min(LIGHT.full, lantern.charge + seconds * (1 - 1 / TORCH_LASTS));
+  // The light. It costs nothing in harbour, nor by starlight; with the fisherman beside them it fills twice as fast.
+  const held = (control || world.phase === 'lamp') && input.light;
+  if (stepLantern(lantern, held, control && input.press, !control || starlit || !atSea(boat.x), seconds, world.aboard.fisher ? 2 : 1)) tell('relit', boat.x, 2);
   const lamp = lanternAt(world);
-  const goal = swimming ? torchAim(world, input) : input.aim && (control || world.phase === 'lamp') ? Math.atan2(input.aim.y - lamp.y, input.aim.x - lamp.x) : autoAim(world);
+  const goal = input.aim && (control || world.phase === 'lamp') ? Math.atan2(input.aim.y - lamp.y, input.aim.x - lamp.x) : autoAim(world);
   lantern.aim = swing(lantern.aim, goal, seconds);
 
-  // The weather, and what it brings.
-  const source: Point = swimming ? { x: dive.x, y: dive.y } : lamp;
+  // Where the crossing has got to, then the weather and what it brings.
   const litAt = (x: number, y: number, radius: number) =>
-    (starlit && Math.abs(x - boat.x) < STAR.light) || (lighthouse.beam !== null && Math.abs(x - lighthouse.beam) < BEAM.width) || (lantern.shining && inBeam(source, lantern.aim, { x, y: y + sea.tide }, radius));
+    (starlit && Math.abs(x - boat.x) < STAR.light) || (lighthouse.beam !== null && Math.abs(x - lighthouse.beam) < BEAM.width) || (lantern.shining && inBeam(lamp, lantern.aim, { x, y: y + sea.tide }, radius));
   const leg = world.phase === 'out' ? 1 : world.phase === 'back' ? -1 : 0;
-  const passing: Passing = { was, x: boat.x, vx: boat.vx, air: boat.air, lowered: boat.lowered, way: leg || weather.leg || 1, lead: leadOf(weather, boat), seconds, random, level: world.night, lit: litAt, hurt };
+  stepCourse(course, leg, boat.x, weather.leg === leg && weather.stage === 'on', random);
+  if (control) {
+    const found = stepRescue(world.rescue, { course, boatX: boat.x, vx: boat.vx, lit: litAt, shining: lantern.shining, due: () => friendFor(world.memory.turn, world.memory.saved) }, seconds);
+    if (found === 'found') world.memory.turn += 1;
+    if (found === 'saved') {
+      const who = world.rescue.who!;
+      world.aboard[who] = true;
+      if (!world.memory.saved.includes(who)) world.memory.saved.push(who);
+      tell('rescued', world.rescue.x, 1);
+    }
+    const sighted = stepSight(world.sight, { course, boatX: boat.x, lit: litAt, random }, seconds);
+    if (sighted) tell(sighted, world.sight.x, 2);
+  }
+  boat.lift = control ? carried(world.sight).lift : towards(boat.lift, 0, 2 * seconds);
+  // The crab walks the bed after them, and lifts its claws when a light finds it.
+  const bed = bedHeight(world.crab.x, CRAB.z);
+  const spotted = control && ((starlit && Math.abs(world.crab.x - boat.x) < STAR.light) || (lantern.shining && inBeam(lamp, lantern.aim, { x: world.crab.x, y: bed }, CRAB.radius)));
+  stepCrab(world.crab, atSea(boat.x) ? boat.x : world.crab.x + CRAB.lag, spotted, seconds);
+  const passing: Passing = { was, x: boat.x, vx: boat.vx, air: boat.air, lowered: boat.lowered, way: leg || weather.leg || 1, lead: leadOf(weather, boat), tide: sea.tide, dark: lantern.dark > 0, seconds, random, level: world.night, lit: litAt, hurt };
   const shelter = smooth(PLACES.homeHarbour, PLACES.homeHarbour + SHELTER, boat.x) * (1 - smooth(PLACES.islandHarbour - SHELTER, PLACES.islandHarbour, boat.x));
   const breaching = weather.orca.mode === 'breach';
-  const change = stepWeather(weather, leg, passing, { atSea: control && atSea(boat.x), time: world.time, from: PLACES.homeHarbour, to: PLACES.islandHarbour, shelter });
+  const change = stepWeather(weather, leg, passing, { atSea: control && atSea(boat.x), signal: course.scene === 'sign', time: world.time, from: PLACES.homeHarbour, to: PLACES.islandHarbour, shelter });
   if (change === 'sign') tell('sign', boat.x, 0);
   if (change === 'thunder') tell('thunder', weather.bolt, 0);
   if (!breaching && weather.orca.mode === 'breach') tell('breach', weather.orca.x, 0);
   sea.tide = tideOf(weather);
   sea.swell = swellOf(weather);
 
-  // The wreck's chain catches the boat, and he goes down to free it.
-  const { wreck } = weather;
-  if (control && leg !== 0 && wreck.on && !wreck.caught && !wreck.freed && passed(wreck.x, wreck.x, was, boat.x)) {
-    Object.assign(boat, { x: wreck.x, vx: 0 });
-    wreck.caught = true;
-    startDive(dive, { boatX: boat.x, way: leg, tide: sea.tide });
-    world.sharks.forEach((shark) => flee(shark, boat.x));
-    tell('chain', boat.x, 0);
-  }
-  if (dive.stage !== 'none') {
-    const swim = control ? swimOf(input) : { drive: 0 as const, rise: 0 as const, to: null, kick: false };
-    const news = stepDive(dive, wreck, swim, { boatX: boat.x, way: dive.way, tide: sea.tide }, seconds);
-    if (news === 'splash') tell('dive', dive.x, sea.tide);
-    if (news === 'freed' || news === 'gasp') Object.assign(wreck, { caught: false, freed: true });
-    if (news === 'freed') tell('freed', dive.x, dive.y);
-    if (news === 'gasp') hurt('blow', dive.x, dive.y);
-    if (news === 'surface') tell('surface', boat.x, sea.tide);
-  }
-
   // What hunts.
-  if (dive.stage === 'none') stepDirector(world, seconds, random);
-  else if (dive.stage === 'swim') {
-    dive.prowl -= seconds;
-    const free = world.sharks.find((shark) => shark.mode === 'gone');
-    if (dive.prowl <= 0 && free && !world.sharks.some((shark) => shark.prey === 'diver' && shark.mode !== 'gone')) huntBelow(free, dive, random() < 0.5 ? -1 : 1);
-  }
-  // Bites on their way, and the one just made: no two may come closer than can be answered. Nor may one come while
-  // something of the sea has to be hopped, or a spout let by: a bite in the light comes late, so before it too.
+  stepDirector(world, seconds, random);
+  // Bites on their way, and the one just made: no two may come closer than can be answered.
   const coming = world.sharks.flatMap((shark) => (shark.mode === 'lunge' ? [shark.lunge - shark.time] : []));
   if (world.time - world.director.struck < SHARK.apart) coming.push(world.director.struck - world.time);
-  for (const danger of dangers(weather, boat, boat.vx + pushOf(weather, boat.lowered))) {
-    if ((danger.hop || danger.wait) && danger.eta < 3.5) coming.push(danger.eta, danger.eta - LATE);
-  }
   // Nor before the boat is down from a hop, with a moment to make another.
   const busyFor = hopLeft(boat);
   if (busyFor > 0) coming.push(busyFor + READY - SHARK.apart);
-  const pace = paceOf(world.night, stirring(weather) ? 'storm' : lantern.dark > 0 ? 'frenzy' : world.phase === 'back' ? 'back' : 'out');
+  const pace = paceOf(world.night, lantern.dark > 0 ? 'frenzy' : world.phase === 'back' ? 'back' : 'out');
   // White and all round, starlight drives off whatever comes near.
   if (starlit) {
     for (const shark of world.sharks) {
@@ -330,7 +337,7 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
     boat,
     lantern,
     lamp,
-    atSea: control && atSea(boat.x) && dive.stage === 'none',
+    atSea: control && atSea(boat.x),
     pace,
     coming,
     splashed,
@@ -338,30 +345,48 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
     random,
   };
   for (const shark of world.sharks) {
-    if (shark.prey === 'diver') {
-      if (dive.stage !== 'swim') flee(shark, boat.x);
-      const news = prowl(shark, { x: dive.x, y: dive.y, torch: { on: lantern.shining, aim: lantern.aim }, random }, seconds);
-      if (news === 'bite') hurt('bite', dive.x, dive.y);
-      else if (news) tell(news, shark.x, shark.y);
-      continue;
-    }
     const news = stepShark(shark, hunt, seconds);
     if (news === null) continue;
     if (news === 'bite' || news === 'miss' || news === 'flash') {
       world.director.struck = world.time;
       coming.push(0);
     }
-    if (news === 'bite') hurt('bite', boat.x, -0.35);
-    else {
+    if (news === 'bite') {
+      // With the turtle beside them, the jaws meet its shell and not him, and the shark falls back.
+      if (world.aboard.turtle) Object.assign(shark, { mode: 'fall', time: 0, vy: 1.4 });
+      hurt('bite', boat.x, -0.35);
+    } else {
       if (news === 'struck') bleed(world, shark.x, -0.35);
       tell(news, shark.x, shark.y);
+      // A flash at the instant of the bite is a last instant too.
+      if (news === 'flash') {
+        boat.surge = BOAT.surge.seconds;
+        tell('perfect', boat.x, 1);
+      }
     }
   }
   stepBlood(world, seconds);
+  // The perfect hop, once it has clearly got them through.
+  if (world.dare && world.time - world.dare.at >= DARE_SECONDS) {
+    if (control && world.wound.hits === world.dare.hits) {
+      lantern.charge = Math.min(LIGHT.full, lantern.charge + LIGHT.reward);
+      boat.surge = BOAT.surge.seconds;
+      tell('perfect', boat.x, 1);
+    }
+    world.dare = null;
+  }
+  // The dog they saved barks towards the next danger before it shows.
+  if (control && world.aboard.dog && world.time - world.barked > BARK.rest) {
+    const soon = (course.scene === 'sharks' && world.director.arrival > 0 && world.director.arrival < BARK.ahead) || (raging(weather) && weather.next > 0 && weather.next < BARK.ahead);
+    if (soon) {
+      world.barked = world.time;
+      tell('bark', boat.x + (leg || 1) * 3, 1);
+    }
+  }
 
   // The paper lantern she sends when theirs goes out.
   if (control) {
-    const news = stepPaper(world.paper, { boatX: boat.x, dark: lantern.dark > 0, atSea: atSea(boat.x) && dive.stage === 'none' }, seconds);
+    const news = stepPaper(world.paper, { boatX: boat.x, dark: lantern.dark > 0, atSea: atSea(boat.x) }, seconds);
     if (news === 'sent') tell('sent', world.paper.x, world.paper.y);
     if (news === 'caught') {
       if (lantern.dark > 0) tell('relit', boat.x, 2);
@@ -384,6 +409,10 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
     }
   }
 
+  // The first time something shows, the key that answers it.
+  if (control || world.phase === 'lamp') stepCue(world.cue, world, input, seconds);
+  else world.cue.now = null;
+
   // How the night goes on.
   switch (world.phase) {
     case 'out':
@@ -405,6 +434,7 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
         goTo(world, 'dawn');
         // The next trip will be harder.
         world.night = Math.min(NIGHTS_BUILT, world.night + 1);
+        world.memory.trips += 1;
       }
       break;
     case 'dawn':

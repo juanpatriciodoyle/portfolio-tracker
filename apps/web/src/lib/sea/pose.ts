@@ -3,7 +3,9 @@
  * steps by mixing two of these, and a test walks them through whole nights to see that nothing in them ever jumps.
  */
 import { depthOf, type View } from './camera';
-import { motherAt, PIECES, PROPS, type Look, type Person, type Prop } from './look';
+import type { CreatureLook } from './creatureLook';
+import { LAYOUT, PIECES } from './locks/lock';
+import { motherAt, PROPS, type Look, type Person, type Prop } from './look';
 import { clamp } from './math';
 import { JOINTS, type Figure, type Joint } from './rig';
 import { NIGHTS_BUILT } from './nights';
@@ -12,6 +14,26 @@ import { captureWeather, newSeaPose, newWeatherPose, type SeaPose, type WeatherP
 import { BLOOD_SECONDS, type World } from './world';
 
 export type FigurePose = Record<Joint, number> & { x: number; y: number; z: number; yaw: number; roll: number; hair: number; skirt: number };
+
+/** A dog on a crate, a turtle in a net and a fisherman without a light: whichever this trip brings. */
+export interface FriendsPose {
+  /** `crate` 1 while it floats on one, `bark` how far it is barking. */
+  dog: { x: number; y: number; z: number; yaw: number; alpha: number; bark: number; crate: number };
+  /** `net` 1 while it is caught in one, `swim` the beat of its flippers. */
+  turtle: { x: number; y: number; z: number; yaw: number; alpha: number; net: number; swim: number };
+  /** `lamp` how brightly his burns. */
+  fisher: { x: number; y: number; z: number; yaw: number; alpha: number; lamp: number };
+}
+
+/** The rare sights: a whale that carries them, a ghost ship that answers lamp by lamp, a rain of shooting stars. */
+export interface SightsPose {
+  whale: { x: number; y: number; z: number; yaw: number; alpha: number; blow: number };
+  ghost: { x: number; y: number; z: number; alpha: number; lamps: number[] };
+  meteors: { x: number; alpha: number; time: number };
+}
+
+/** The lamps of the ghost ship. */
+export const GHOST_LAMPS = 5;
 
 export interface SharkPose {
   x: number;
@@ -52,18 +74,18 @@ export interface Pose {
     saltenas: number;
     turn: number;
     won: number;
-    /** The asado on its cross (1) or taken in (0), the attic lamp, the shutters, the snow, the board round the fire and the pot on it. */
+    /** The asado on its cross (1) or taken in (0), the attic lamp, the kitchen's shutters open (1), the snow, the board round the fire and the pot on it. */
     asado: number;
     attic: number;
-    shutters: number;
+    hatch: number;
     snow: number;
     board: number;
     pot: number;
     /** A shirt the wind takes. */
     flyer: { x: number; y: number; turn: number; alpha: number };
   };
-  /** The family's gear: fins, mask and tank; the torch in his hand and the rope he is held by; the skis; their hats. */
-  gear: { diving: number; torch: number; tether: number; skis: number; hats: number };
+  /** The family's gear: the skis and their hats. */
+  gear: { skis: number; hats: number };
   /** The round window on her, and where it looks. */
   window: { shown: number; x: number; y: number };
   sea: SeaPose;
@@ -73,21 +95,34 @@ export interface Pose {
   /** A shooting star: where it is once down, its streak across the sky and its light once caught. */
   star: { x: number; y: number; glow: number; sky: number; streak: number; held: number };
   island: { z: number; lit: number; crank: number; beam: number; glow: number };
-  /** Inside the lighthouse: its opening, the lock's panel and pieces, the lamp, the flame and his lantern. */
+  /**
+   * Inside the lighthouse: its opening, the lock's panel and pieces, the lamp, the flame and his lantern. `kind` is 0 for
+   * no lock, 1 the shutters, 2 the gears, 3 the candles; `pieces` what each piece is set to, `working` 1 while it works,
+   * `turns` the radians each has turned, `layout` what never changes while the lock is up, `focus` the chosen piece or
+   * the flame on the panel (metres from its middle), `glow` the piece chosen or glimmering.
+   */
   tower: {
     cut: number;
     shown: number;
     kind: number;
     floor: number;
-    from: number;
-    to: number;
     pieces: number[];
+    working: number[];
+    turns: number[];
+    layout: number[];
+    focus: { x: number; y: number };
     glow: number[];
     lamp: number;
     flame: number;
     beam: number;
     lantern: { x: number; y: number; z: number; shown: number };
   };
+  friends: FriendsPose;
+  sights: SightsPose;
+  /** The one crab on the sea bed: `claws` how high they are lifted, `stride` the beat of its legs. */
+  crab: { x: number; y: number; z: number; yaw: number; claws: number; stride: number; alpha: number };
+  /** The thing a key is being shown on, and how far the rest is darkened round it. */
+  cue: { x: number; y: number; z: number; alpha: number };
   blood: { x: number; y: number; age: number; alpha: number }[];
   dawn: number;
   moon: { lit: number; side: number };
@@ -109,15 +144,42 @@ export const newPose = (): Pose => ({
   props: Object.fromEntries(PROPS.map((prop) => [prop, 0])) as Record<Prop, number>,
   cycle: 0,
   wrap: 0,
-  home: { z: 0, shirts: [0, 0, 0], porch: [0, 0, 0], fire: 0, chimney: 0, door: 0, oven: 0, saltenas: 0, turn: 0, won: 0, asado: 1, attic: 0, shutters: 0, snow: 0, board: 0, pot: 0, flyer: { x: 0, y: 0, turn: 0, alpha: 0 } },
-  gear: { diving: 0, torch: 0, tether: 0, skis: 0, hats: 0 },
+  home: { z: 0, shirts: [0, 0, 0], porch: [0, 0, 0], fire: 0, chimney: 0, door: 0, oven: 0, saltenas: 0, turn: 0, won: 0, asado: 1, attic: 0, hatch: 0, snow: 0, board: 0, pot: 0, flyer: { x: 0, y: 0, turn: 0, alpha: 0 } },
+  gear: { skis: 0, hats: 0 },
   window: { shown: 0, x: 0, y: 0 },
   sea: newSeaPose(),
   weather: newWeatherPose(),
   mate: { x: 0, y: 0, z: 0, shown: 0, potX: 0, potY: 0, potZ: 0, flask: 0 },
   star: { x: 0, y: 0, glow: 0, sky: 0, streak: 0, held: 0 },
   island: { z: 0, lit: 0, crank: 0, beam: 0, glow: 0 },
-  tower: { cut: 0, shown: 0, kind: 0, floor: 0, from: 0, to: 0, pieces: Array.from({ length: PIECES }, () => 0), glow: Array.from({ length: PIECES }, () => 0), lamp: 0, flame: 0, beam: 0, lantern: { x: 0, y: 0, z: 0, shown: 0 } },
+  tower: {
+    cut: 0,
+    shown: 0,
+    kind: 0,
+    floor: 0,
+    pieces: Array.from({ length: PIECES }, () => 0),
+    working: Array.from({ length: PIECES }, () => 0),
+    turns: Array.from({ length: PIECES }, () => 0),
+    layout: Array.from({ length: LAYOUT }, () => 0),
+    focus: { x: 0, y: 0 },
+    glow: Array.from({ length: PIECES }, () => 0),
+    lamp: 0,
+    flame: 0,
+    beam: 0,
+    lantern: { x: 0, y: 0, z: 0, shown: 0 },
+  },
+  friends: {
+    dog: { x: 0, y: 0, z: 0, yaw: 0, alpha: 0, bark: 0, crate: 0 },
+    turtle: { x: 0, y: 0, z: 0, yaw: 0, alpha: 0, net: 0, swim: 0 },
+    fisher: { x: 0, y: 0, z: 0, yaw: 0, alpha: 0, lamp: 0 },
+  },
+  sights: {
+    whale: { x: 0, y: 0, z: 0, yaw: 0, alpha: 0, blow: 0 },
+    ghost: { x: 0, y: 0, z: 0, alpha: 0, lamps: Array.from({ length: GHOST_LAMPS }, () => 0) },
+    meteors: { x: 0, alpha: 0, time: 0 },
+  },
+  crab: { x: 0, y: 0, z: 0, yaw: 0, claws: 0, stride: 0, alpha: 0 },
+  cue: { x: 0, y: 0, z: 0, alpha: 0 },
   blood: Array.from({ length: 6 }, () => ({ x: 0, y: 0, age: 0, alpha: 0 })),
   dawn: 0,
   moon: { lit: 1, side: 1 },
@@ -195,19 +257,13 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   out.home.won = clamp(look.home.won.x, 0, NIGHTS_BUILT - 1);
   out.home.asado = clamp(look.home.asado.x, 0, 1);
   out.home.attic = clamp(look.home.attic.x, 0, 1);
-  out.home.shutters = clamp(look.home.shutters.x, 0, 1);
+  out.home.hatch = clamp(look.home.hatch.x, 0, 1);
   out.home.snow = clamp(look.home.snow.x, 0, 1);
   out.home.board = clamp(look.home.board.x, 0, 1);
   out.home.pot = clamp(look.home.pot.x, 0, 1);
   const { flyer } = look.home;
   Object.assign(out.home.flyer, { x: flyer.x, y: flyer.y, turn: flyer.turn, alpha: clamp(flyer.alpha.x, 0, 1) });
-  Object.assign(out.gear, {
-    diving: clamp(look.gear.diving.x, 0, 1),
-    torch: clamp(look.gear.torch.x, 0, 1),
-    tether: clamp(look.gear.tether.x, 0, 1),
-    skis: clamp(look.gear.skis.x, 0, 1),
-    hats: clamp(look.gear.hats.x, 0, 1),
-  });
+  Object.assign(out.gear, { skis: clamp(look.gear.skis.x, 0, 1), hats: clamp(look.gear.hats.x, 0, 1) });
   Object.assign(out.window, { shown: clamp(look.window.shown.x, 0, 1), x: look.window.x, y: look.window.y });
   captureWeather(world, look.weather, out.sea, out.weather);
   const { mate, star } = look;
@@ -224,9 +280,11 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   tower.shown = clamp(inner.shown.x, 0, 1);
   tower.kind = inner.kind;
   tower.floor = inner.floor;
-  tower.from = inner.lock?.kind === 'mirrors' ? inner.lock.from : 0;
-  tower.to = inner.lock?.kind === 'mirrors' ? inner.lock.to : 0;
   inner.pieces.forEach((piece, index) => (tower.pieces[index] = piece.x));
+  inner.working.forEach((piece, index) => (tower.working[index] = clamp(piece.x, 0, 1)));
+  inner.turns.forEach((turn, index) => (tower.turns[index] = turn));
+  inner.layout.forEach((value, index) => (tower.layout[index] = value));
+  Object.assign(tower.focus, { x: inner.focus.x.x, y: inner.focus.y.x });
   inner.glow.forEach((glow, index) => (tower.glow[index] = clamp(glow.x, 0, 1)));
   tower.lamp = clamp(inner.lamp.x, 0, 1);
   tower.flame = clamp(inner.flame.x, 0, 1);
@@ -239,11 +297,28 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
     into.age = Math.max(0, cloud.age);
     into.alpha = cloud.age < 0 ? 0 : Math.min(1, cloud.age * 2.5) * clamp(1 - cloud.age / BLOOD_SECONDS, 0, 1);
   });
+  captureCreatures(look.creatures, out);
+  // The cue on a lock stands where the panel does.
+  out.cue.z = look.creatures.cue.z + (world.cue.now === 'shutters' || world.cue.now === 'gears' || world.cue.now === 'candles' ? out.island.z : 0);
   out.dawn = clamp(look.dawn.x, 0, 1);
   out.moon.lit = look.moon.lit;
   out.moon.side = look.moon.side;
   out.veil = veilOf(world);
   return out;
+}
+
+function captureCreatures(look: CreatureLook, out: Pose): void {
+  const unit = (value: number) => clamp(value, 0, 1);
+  const { dog, turtle, fisher, whale, ghost, meteors, crab, cue } = look;
+  Object.assign(out.friends.dog, { x: dog.x, y: dog.y, z: dog.z + (dog.atHome ? out.home.z : 0), yaw: dog.yaw.x, alpha: unit(dog.alpha.x), bark: unit(dog.bark.x), crate: unit(dog.crate.x) });
+  Object.assign(out.friends.turtle, { x: turtle.x, y: turtle.y, z: turtle.z, yaw: turtle.yaw.x, alpha: unit(turtle.alpha.x), net: unit(turtle.net.x), swim: turtle.swim });
+  Object.assign(out.friends.fisher, { x: fisher.x, y: fisher.y, z: fisher.z, yaw: fisher.yaw.x, alpha: unit(fisher.alpha.x), lamp: unit(fisher.lamp.x) });
+  Object.assign(out.sights.whale, { x: whale.x, y: whale.y, z: whale.z, yaw: whale.yaw.x, alpha: unit(whale.alpha.x), blow: unit(whale.blow.x) });
+  Object.assign(out.sights.ghost, { x: ghost.x, y: ghost.y, z: ghost.z, alpha: unit(ghost.alpha.x) });
+  ghost.lamps.forEach((lamp, index) => (out.sights.ghost.lamps[index] = unit(lamp.x)));
+  Object.assign(out.sights.meteors, { x: meteors.x, alpha: unit(meteors.alpha.x), time: meteors.time });
+  Object.assign(out.crab, { x: crab.x, y: crab.y, z: crab.z, yaw: crab.yaw.x, claws: unit(crab.claws.x), stride: crab.stride, alpha: unit(crab.alpha.x) });
+  Object.assign(out.cue, { x: cue.x, y: cue.y, alpha: unit(cue.alpha.x) });
 }
 
 /** Values that go round, with how far round: mixed the short way. */

@@ -11,6 +11,9 @@ export interface Passing {
   way: 1 | -1;
   /** How far ahead of the boat he skis, on the ice; 0 aboard. */
   lead: number;
+  /** How high the water stands, and whether the lantern is out. */
+  tide: number;
+  dark: boolean;
   seconds: number;
   random: () => number;
   /** Trips won, one at least: harder ones bring their dangers closer together. */
@@ -56,4 +59,4 @@ export const passed = (was: number, at: number, boatWas: number, boat: number): 
 };
 
 /** Seconds until another comes, fewer as the trips get harder. */
-export const interval = (base: number, spread: number, { level, random }: Pick<Passing, 'level' | 'random'>): number => (base + random() * spread) * (1 - 0.05 * (level - 1));
+export const interval = (base: number, spread: number, { level, random }: Pick<Passing, 'level' | 'random'>): number => (base + random() * spread) * (1 - 0.09 * (level - 1));

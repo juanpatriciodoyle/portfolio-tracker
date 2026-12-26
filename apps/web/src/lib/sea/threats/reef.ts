@@ -1,12 +1,25 @@
 /**
- * Low tide: the sea drops and reefs stand just under it, seen only when a light falls on them. Sailing onto one hurts;
- * a hop takes the hull over, and creeping with the sail down only scrapes.
+ * Low tide: the sea breathes. The rocks stick out as it draws back and are covered as it swells again. Touching one
+ * anywhere along the hull while it shows hurts, so wait, then cross while they are under. No hop clears one: a hop is
+ * over long before the hull has passed it.
  */
-import { emptySlot, passed, release, type Passing, type Slot } from './passing';
+import { HULL } from '../hull';
+import { emptySlot, release, type Passing, type Slot } from './passing';
 
 export type Reef = Slot;
 
-export const REEF = { count: 3, first: 8, apart: 9, jitter: 1.6, clear: 0.45, creep: 1.4 } as const;
+export const REEF = {
+  count: 3,
+  first: 11,
+  apart: 9,
+  jitter: 1.6,
+  /** Where its tip stands, and the water under which it shows. */
+  tip: -0.85,
+  shows: -0.7,
+  /** How near its middle the hull must be to touch it, and the height a hop must have to be over it. */
+  reach: HULL.half + 0.25,
+  clear: 0.5,
+} as const;
 
 export const newReefs = (): Reef[] => Array.from({ length: REEF.count }, emptySlot);
 
@@ -20,9 +33,10 @@ export function stepReefs(reefs: Reef[], passing: Passing): void {
     release(reef, passing.seconds);
     if (!reef.on) continue;
     reef.lit = passing.lit(reef.x, -0.9, 0.8);
-    if (!reef.spent && passed(reef.x, reef.x, passing.was, passing.x)) {
+    if (reef.spent) continue;
+    if (passing.tide < REEF.shows && Math.abs(reef.x - passing.x) < REEF.reach && passing.air < REEF.clear) {
       reef.spent = true;
-      if (passing.air < REEF.clear && Math.abs(passing.vx) > REEF.creep) passing.hurt('blow', reef.x, -0.6);
-    }
+      passing.hurt('blow', reef.x, -0.6);
+    } else if ((reef.x - passing.x) * passing.way < -REEF.reach) reef.spent = true;
   }
 }

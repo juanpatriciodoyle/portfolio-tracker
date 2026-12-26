@@ -2,11 +2,9 @@
  * How the weather looks: each danger fades in as it comes and out as it goes, what the light falls on brightens, and
  * nothing is ever moved while it can be seen. Stepped with the rules; the drawing reads only the plain numbers.
  */
-import { DIVE } from './diver';
 import { clamp, feel, lerp, pull, smooth, spring, towards, wrapAngle, type Spring } from './math';
 import { CRACK } from './threats/crack';
 import { JELLY } from './threats/jelly';
-import { LOG } from './threats/log';
 import { REEF } from './threats/reef';
 import { SQUID } from './threats/squid';
 import { RIDGES, stillSea, type Sea } from './water';
@@ -26,8 +24,6 @@ export interface WeatherLook {
   sea: Sea;
   foam: Spring[];
   reefs: Shown[];
-  wreck: Shown & { chain: Spring };
-  logs: Shown[];
   jellies: Shown[];
   cracks: Shown[];
   orca: Shown & { x: number; y: number; yaw: Spring; pitch: Spring; jaw: Spring; swim: number };
@@ -44,8 +40,6 @@ export const newWeatherLook = (): WeatherLook => ({
   sea: stillSea(),
   foam: Array.from({ length: RIDGES }, () => spring()),
   reefs: Array.from({ length: REEF.count }, shown),
-  wreck: { ...shown(), chain: spring() },
-  logs: Array.from({ length: LOG.count }, shown),
   jellies: Array.from({ length: JELLY.count }, shown),
   cracks: Array.from({ length: CRACK.count }, shown),
   orca: { ...shown(), x: 0, y: -6, yaw: spring(), pitch: spring(), jaw: spring(), swim: 0 },
@@ -77,9 +71,6 @@ export function stepWeatherLook(look: WeatherLook, world: World, playing: boolea
     pull(look.foam[index]!, wave.on && wave.breaking ? (wave.lit || near ? 1 : 0.12) : 0, feel(0.35, 1), seconds);
   });
   weather.reefs.forEach((reef, index) => fade(look.reefs[index]!, playing && reef.on, reef.lit, seconds, 0.8));
-  fade(look.wreck, playing && weather.wreck.on, weather.wreck.lit, seconds, 0.8);
-  pull(look.wreck.chain, weather.wreck.caught ? 1 : 0, feel(0.5, 0.8), seconds);
-  weather.logs.forEach((log, index) => fade(look.logs[index]!, playing && log.on, log.lit, seconds));
   weather.jellies.forEach((jelly, index) => fade(look.jellies[index]!, playing && jelly.on, jelly.lit, seconds));
   weather.cracks.forEach((crack, index) => fade(look.cracks[index]!, playing && crack.on, crack.lit, seconds));
 
@@ -118,7 +109,7 @@ export function stepWeatherLook(look: WeatherLook, world: World, playing: boolea
     else view.x = towards(view.x, x, 9 * seconds);
     pull(view.rise, arm.mode === 'rise' ? smooth(0, SQUID.rise * 0.7, arm.time) : arm.mode === 'slap' ? 0.75 : 0, feel(0.35, 0.8), seconds);
     // It winds back, then comes down on the boat.
-    pull(view.bend, arm.mode === 'slap' ? 1 : arm.mode === 'rise' ? -0.3 * smooth(SQUID.rise * 0.6, SQUID.rise, arm.time) : 0, feel(arm.mode === 'slap' ? 0.18 : 0.4, 0.85), seconds);
+    pull(view.bend, arm.mode === 'slap' ? 1 : arm.mode === 'rise' ? -0.3 * smooth(SQUID.rise * 0.6, SQUID.rise, arm.time) : 0, feel(arm.mode === 'slap' ? 0.22 : 0.4, 0.85), seconds);
   });
 
   pull(look.paper, playing && (paper.mode === 'flying' || (paper.mode === 'caught' && paper.time < 0.2)) ? 1 : 0, feel(0.4, 1), seconds);
@@ -135,9 +126,6 @@ export interface WeatherPose {
   flash: number;
   bolt: number;
   reefs: { x: number; alpha: number; lit: number }[];
-  /** The wreck, and where on the sea bed its chain is snagged. */
-  wreck: { x: number; alpha: number; lit: number; chain: number; snag: number };
-  logs: { x: number; roll: number; alpha: number; lit: number }[];
   jellies: { x: number; y: number; alpha: number; lit: number }[];
   cracks: { x: number; open: number; alpha: number; lit: number }[];
   orca: { x: number; y: number; yaw: number; pitch: number; jaw: number; swim: number; alpha: number; lit: number };
@@ -162,8 +150,6 @@ export const newWeatherPose = (): WeatherPose => ({
   flash: 0,
   bolt: 0,
   reefs: Array.from({ length: REEF.count }, faded),
-  wreck: { ...faded(), chain: 0, snag: 0 },
-  logs: Array.from({ length: LOG.count }, () => ({ ...faded(), roll: 0 })),
   jellies: Array.from({ length: JELLY.count }, () => ({ ...faded(), y: -5 })),
   cracks: Array.from({ length: CRACK.count }, () => ({ ...faded(), open: 0 })),
   orca: { x: 0, y: -6, yaw: 0, pitch: 0, jaw: 0, swim: 0, alpha: 0, lit: 0 },
@@ -191,8 +177,6 @@ export function captureWeather(world: World, look: WeatherLook, sea: SeaPose, ou
   out.flash = unit(look.flash);
   out.bolt = look.bolt;
   weather.reefs.forEach((reef, index) => Object.assign(out.reefs[index]!, { x: reef.x, alpha: unit(look.reefs[index]!.alpha), lit: unit(look.reefs[index]!.lit) }));
-  Object.assign(out.wreck, { x: weather.wreck.x, alpha: unit(look.wreck.alpha), lit: unit(look.wreck.lit), chain: unit(look.wreck.chain), snag: weather.wreck.x + weather.wreck.way * DIVE.snag.dx });
-  weather.logs.forEach((log, index) => Object.assign(out.logs[index]!, { x: log.x, roll: world.time * 0.6 + index * 2, alpha: unit(look.logs[index]!.alpha), lit: unit(look.logs[index]!.lit) }));
   weather.jellies.forEach((jelly, index) => Object.assign(out.jellies[index]!, { x: jelly.x, y: jelly.y, alpha: unit(look.jellies[index]!.alpha), lit: unit(look.jellies[index]!.lit) }));
   weather.cracks.forEach((crack, index) => Object.assign(out.cracks[index]!, { x: crack.x, open: crack.open, alpha: unit(look.cracks[index]!.alpha), lit: unit(look.cracks[index]!.lit) }));
   const { orca } = look;

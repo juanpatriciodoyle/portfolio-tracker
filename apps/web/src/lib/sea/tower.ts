@@ -2,10 +2,10 @@
  * The inside of the lighthouse: the stair that winds up its back wall past three floors to the lamp, and the lock that
  * hangs before him on each floor. In world metres, as the rules, the drawing and a click on the screen all read them.
  */
-import { GRID } from './locks/mirrors';
-import { piecesOf, type Lock, type Turn } from './locks/lock';
+import { candleAt } from './locks/candles';
+import { gearAt } from './locks/gears';
+import type { Lock, Turn } from './locks/lock';
 import { SHUTTERS } from './locks/shutters';
-import { RINGS } from './locks/rings';
 import { clamp, lerp } from './math';
 import { PLACES, ROCK } from './world';
 
@@ -63,25 +63,18 @@ export const panelY = (floor: number): number => floorY(floor) + PANEL.above;
 
 export const SHUTTER = { apart: 0.205, y: -0.12, width: 0.15, height: 0.4, lamp: 0.36 } as const;
 export const shutterX = (piece: number): number => (piece - (SHUTTERS - 1) / 2) * SHUTTER.apart;
-/** The radius of each ring, the first the largest. */
-export const RING_RADII = [0.48, 0.355, 0.23] as const;
-export const MIRROR = { cell: 0.23 } as const;
-export const mirrorX = (column: number): number => (column - (GRID - 1) / 2) * MIRROR.cell;
-export const mirrorY = (row: number): number => (row - (GRID - 1) / 2) * MIRROR.cell;
+/** Where the pieces of the other two locks stand on the panel: their own locks know, for they differ from trip to trip. */
+export { CANDLE, candleSpot } from './locks/candles';
+export { GEAR, PEGS, readGears } from './locks/gears';
 
-/** What a click `dx` across and `dy` up from the middle of the panel turns, if anything. */
-export function pieceAt(kind: Lock['kind'], dx: number, dy: number): Turn | null {
-  if (kind === 'shutters') {
-    const piece = Math.round(dx / SHUTTER.apart + (SHUTTERS - 1) / 2);
-    return piece >= 0 && piece < piecesOf(kind) && Math.abs(dy - SHUTTER.y) < SHUTTER.height / 2 + 0.08 ? { piece, way: 1 } : null;
-  }
-  if (kind === 'rings') {
-    const out = Math.hypot(dx, dy);
-    const piece = RING_RADII.findIndex((radius) => Math.abs(out - radius) < (RING_RADII[0] - RING_RADII[1]) / 2);
-    // A ring turns towards the side it is clicked on: the right half with the clock, the left against it.
-    return piece >= 0 && piece < RINGS ? { piece, way: dx < 0 ? -1 : 1 } : null;
-  }
-  const column = Math.round(dx / MIRROR.cell + (GRID - 1) / 2);
-  const row = Math.round(dy / MIRROR.cell + (GRID - 1) / 2);
-  return column >= 0 && column < GRID && row >= 0 && row < GRID ? { piece: row * GRID + column, way: 1 } : null;
+/** The shutter a point of the panel is on: between two, the nearer. */
+function shutterAt(dx: number, dy: number): number | null {
+  const piece = Math.round(dx / SHUTTER.apart + (SHUTTERS - 1) / 2);
+  return piece >= 0 && piece < SHUTTERS && Math.abs(dy - SHUTTER.y) < SHUTTER.height / 2 + 0.08 ? piece : null;
+}
+
+/** What a click `dx` across and `dy` up from the middle of the panel turns, if anything. The held pointer asks the same. */
+export function pieceAt(lock: Lock, dx: number, dy: number): Turn | null {
+  const piece = lock.kind === 'shutters' ? shutterAt(dx, dy) : lock.kind === 'gears' ? gearAt(lock, dx, dy) : candleAt(lock, dx, dy);
+  return piece === null ? null : { piece, way: 1 };
 }

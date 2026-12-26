@@ -17,8 +17,8 @@ export interface Wave extends Ridge {
 
 export const WAVE = {
   /** Seconds between two, and how much longer the dice can make it. */
-  every: 5.2,
-  spread: 2,
+  every: 3.8,
+  spread: 1.4,
   /** How far ahead one rises, how fast it rolls and how long it takes to stand up. */
   ahead: 13,
   speed: 2.1,

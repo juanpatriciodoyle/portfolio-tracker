@@ -4,7 +4,7 @@
  * críptico is asked for once the boat has left, and shown on its board at the lighthouse.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronsDown, ChevronsUp, Crosshair, Flashlight, Heart, Mouse, MoveHorizontal, Play, RotateCcw, RotateCw, Sailboat, Waves, Zap } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronsDown, ChevronsUp, Cog, Crosshair, Flame, Flashlight, Heart, Mouse, MoveHorizontal, Play, RotateCcw, RotateCw, Sailboat, Volume2, VolumeX } from 'lucide-react';
 import { cancelFrame, frame } from 'motion/react';
 import { useAway } from '../../../hooks/useAway';
 import { useHover } from '../../../hooks/useHover';
@@ -13,18 +13,22 @@ import { useQuietZone } from '../../../hooks/useQuietZone';
 import type { Criptico } from '../../../contracts/criptico';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { cripticoSolved, dayCriptico } from '../../../lib/cripticoClient';
-import { thingAt, unproject, unprojectAt, type View } from '../../../lib/sea/camera';
+import { project, thingAt, unproject, unprojectAt, type View } from '../../../lib/sea/camera';
+import type { Cue } from '../../../lib/sea/cueState';
+import type { LockKind } from '../../../lib/sea/locks/lock';
+import { KEEP_KEY, levelOf, readKept, type Kept } from '../../../lib/sea/keep';
 import { newLook, settle, stepLook } from '../../../lib/sea/look';
 import { clamp, towards } from '../../../lib/sea/math';
-import { NIGHT_KEY, readNight } from '../../../lib/sea/nights';
 import { capture, mix, newPose, type Pose } from '../../../lib/sea/pose';
-import { DIVE } from '../../../lib/sea/diver';
 import { judge, newQuality } from '../../../lib/sea/quality';
+import { soundscape, soundsFor } from '../../../lib/sea/sound';
 import { startNight, stepWorld } from '../../../lib/sea/step';
 import { PANEL, panelY, pieceAt } from '../../../lib/sea/tower';
 import { groundAt, LIVES, newWorld, NO_INPUT, PLACES, playable, STEP, type Input, type World } from '../../../lib/sea/world';
 import { createControls } from './controls';
 import { CripticoBoard } from './CripticoBoard';
+import { CueKeys } from './CueKeys';
+import { createSound } from './sound/engine';
 import { createStage, type Marks } from './stage';
 import { tonight } from './tonight';
 import './sea.css';
@@ -33,22 +37,25 @@ export type SeaScreen = 'rest' | 'invited' | 'playing';
 
 /** Where keys and clicks are not for the game. Its own button is: a key pressed on it starts the night. */
 const NOT_FOR_THE_GAME = '.login__card, .login__language, .sea-board, button:not(.sea-ui__invite), a, input, select, textarea';
-/** How long a last-instant flash slows the world down, and by how much. */
-const SLOW = { seconds: 0.55, pace: 0.4 };
+/** How long a move at the last instant slows the world down, and by how much; and how slow while a key is shown. */
+const SLOW = { seconds: 0.45, pace: 0.4, cue: 0.3 };
+/** How far above its thing the keys are drawn, in pixels: on a lock, above its panel. */
+const CUE_ABOVE = 58;
+const ON_A_LOCK: readonly Cue[] = ['shutters', 'gears', 'candles'];
 
-function kept(): string | null {
+function kept(): Kept {
   try {
-    return localStorage.getItem(NIGHT_KEY);
+    return readKept(localStorage.getItem(KEEP_KEY));
   } catch {
-    return null;
+    return readKept(null);
   }
 }
 
-function keep(night: number): void {
+function keep(entry: string): void {
   try {
-    localStorage.setItem(NIGHT_KEY, String(night));
+    localStorage.setItem(KEEP_KEY, entry);
   } catch {
-    // Blocked storage: the night reached lasts until the page is left.
+    // Blocked storage: what was reached lasts until the page is left.
   }
 }
 
@@ -100,54 +107,46 @@ function Hints() {
   );
 }
 
-/** The keys before a lock: choose a piece and turn it, or click it. */
-function LockHints() {
+/** The keys before a lock: choose a piece and turn it, or click it. The candles' flame is moved, or dragged. */
+function LockHints({ lock }: { lock: LockKind }) {
+  // A shutter is turned over; a gear is put on larger or smaller.
+  const Turn = lock === 'gears' ? Cog : RotateCw;
   return (
     <div className="sea-hints" aria-hidden="true">
       <div className="sea-hints__row">
-        <span className="sea-hints__pair">
-          <kbd><ArrowLeft size={14} /></kbd>
-          <kbd><ArrowRight size={14} /></kbd>
-          <Crosshair size={18} />
-        </span>
-        <span className="sea-hints__pair">
-          <kbd><ArrowUp size={14} /></kbd>
-          <kbd><ArrowDown size={14} /></kbd>
-          <RotateCw size={18} />
-        </span>
-        <span className="sea-hints__pair">
-          <Mouse size={20} className="sea-hints__pressed" />
-          <RotateCw size={18} />
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** The keys under the water: swim, kick away and hold the torch. */
-function DiveHints() {
-  return (
-    <div className="sea-hints" aria-hidden="true">
-      <div className="sea-hints__row">
-        <span className="sea-hints__pair">
-          <kbd><ArrowLeft size={14} /></kbd>
-          <kbd><ArrowUp size={14} /></kbd>
-          <kbd><ArrowDown size={14} /></kbd>
-          <kbd><ArrowRight size={14} /></kbd>
-          <Waves size={18} />
-        </span>
-        <span className="sea-hints__pair">
-          <kbd><ArrowUp size={14} /></kbd>
-          <Zap size={18} />
-        </span>
-        <span className="sea-hints__pair">
-          <kbd className="sea-hints__space" />
-          <Flashlight size={18} />
-        </span>
-        <span className="sea-hints__pair">
-          <Mouse size={20} />
-          <Waves size={18} />
-        </span>
+        {lock === 'candles' ? (
+          <>
+            <span className="sea-hints__pair">
+              <kbd><ArrowLeft size={14} /></kbd>
+              <kbd><ArrowRight size={14} /></kbd>
+              <kbd><ArrowUp size={14} /></kbd>
+              <kbd><ArrowDown size={14} /></kbd>
+              <Flame size={18} />
+            </span>
+            <span className="sea-hints__pair">
+              <Mouse size={20} className="sea-hints__pressed" />
+              <MoveHorizontal size={16} />
+              <Flame size={18} />
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="sea-hints__pair">
+              <kbd><ArrowLeft size={14} /></kbd>
+              <kbd><ArrowRight size={14} /></kbd>
+              <Crosshair size={18} />
+            </span>
+            <span className="sea-hints__pair">
+              <kbd><ArrowUp size={14} /></kbd>
+              <kbd><ArrowDown size={14} /></kbd>
+              <Turn size={18} />
+            </span>
+            <span className="sea-hints__pair">
+              <Mouse size={20} className="sea-hints__pressed" />
+              <Turn size={18} />
+            </span>
+          </>
+        )}
       </div>
     </div>
   );
@@ -160,21 +159,27 @@ interface Running {
   leave: () => void;
   /** The word of the day was found, with that many helps. */
   solve: (id: string, helps: number) => void;
+  /** A letter typed on the board. */
+  typed: () => void;
+  toggleSound: () => void;
 }
 
 export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) => void }) {
   const { t, locale } = useTranslation();
   const spanish = useRef(locale === 'es-AR');
   const [screen, setScreenState] = useState<SeaScreen>('rest');
-  /** The clue on its board, and whether a lock is before him. */
+  /** The clue on its board, and the lock before him. */
   const [board, setBoard] = useState<Criptico | null>(null);
-  const [locked, setLocked] = useState(false);
-  /** He is under the water. */
-  const [diving, setDiving] = useState(false);
+  const [locked, setLocked] = useState<LockKind | null>(null);
   /** The night has ended and waits to be played again. */
   const [again, setAgain] = useState(false);
   /** The father's lives left on this trip. */
   const [lives, setLives] = useState(LIVES);
+  /** Whether the sound is on, as last left. */
+  const [audible, setAudible] = useState(() => kept().sound);
+  /** The key being shown on a thing for the first time, and where it is drawn. */
+  const [cue, setCue] = useState<Cue | null>(null);
+  const cueAt = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
   const screenRef = useRef<SeaScreen>('rest');
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -206,7 +211,12 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
   useEffect(() => {
     const element = canvas.current!;
     const stage = createStage(element);
-    const world = newWorld(readNight(kept()));
+    const memory = kept();
+    const world = newWorld(levelOf(memory.trips), [], null, memory);
+    const sound = createSound();
+    sound.mute(!memory.sound);
+    let written = JSON.stringify(memory);
+    let shownCue: Cue | null = null;
     const look = newLook(tonight());
     const quality = newQuality();
     let previous = newPose();
@@ -224,8 +234,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
     let clue: Criptico | null = null;
     let solved: Input['solved'] = null;
     let onBoard: Criptico | null = null;
-    let atLock = false;
-    let below = false;
+    let atLock: LockKind | null = null;
 
     const resize = () => {
       view.current.width = element.clientWidth || window.innerWidth;
@@ -242,26 +251,35 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
       // A night left half way goes on where it was.
       if (world.phase === 'moored' || ended()) startNight(world);
       setScreen('playing');
+      // On the click or the key itself, or the browser would keep it quiet.
+      sound.start();
       (document.activeElement as HTMLElement | null)?.blur();
       return true;
+    };
+    const toggleSound = () => {
+      memory.sound = !memory.sound;
+      sound.mute(!memory.sound);
+      setAudible(memory.sound);
     };
     const controls = createControls({
       playing: () => screenRef.current === 'playing',
       over: ended,
       onStart: start,
       onLeave: () => leave(),
+      onMute: toggleSound,
       ignores: (target) => target instanceof Element && target.closest(NOT_FOR_THE_GAME) !== null,
     });
     const leave = () => {
       if (screenRef.current === 'rest') return;
       controls.release();
+      sound.stop();
       setScreen('rest');
     };
     const solve = (id: string, helps: number) => {
       solved = { helps };
       cripticoSolved(id);
     };
-    running.current = { world, drawn, start, leave, solve };
+    running.current = { world, drawn, start, leave, solve, typed: () => sound.play('key'), toggleSound };
 
     const toWorld = (x: number, y: number) => unproject(drawn.camera, view.current, x, y);
     /** The piece of the lock under a place on the screen. */
@@ -269,12 +287,15 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
       const { lock, open } = world.tower;
       if (!lock) return null;
       const at = unprojectAt(drawn.camera, view.current, x, y, PANEL.z + drawn.island.z);
-      return pieceAt(lock.kind, at.x - PLACES.lighthouse, at.y - panelY(open));
+      return pieceAt(lock, at.x - PLACES.lighthouse, at.y - panelY(open));
     };
     const read = (): Input => {
       const input = controls.read(toWorld);
       const click = controls.clicked();
       if (click) input.pick = pieceUnder(click);
+      // Held over a candle, the pointer draws the flame on.
+      const held = world.tower.lock?.kind === 'candles' ? controls.holding() : null;
+      input.drag = held ? (pieceUnder(held)?.piece ?? null) : null;
       input.word = !spanish.current ? 'none' : asked !== 'answered' ? 'coming' : clue ? 'ready' : 'none';
       input.solved = solved;
       solved = null;
@@ -305,7 +326,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
       // While someone is signing in, the whole scene eases to a stop.
       calm = towards(calm, !playing && quietRef.current() ? 0 : 1, seconds * 1.6);
       slowFor = Math.max(0, slowFor - seconds);
-      pace = towards(pace, slowFor > 0 ? SLOW.pace : 1, seconds * 5);
+      pace = towards(pace, playing && world.cue.now !== null ? SLOW.cue : slowFor > 0 ? SLOW.pace : 1, seconds * 5);
       owed += seconds * calm * pace;
       while (owed >= STEP) {
         owed -= STEP;
@@ -314,17 +335,16 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
           const events = stepWorld(world, playing ? read() : NO_INPUT, Math.random);
           if (events.length > 0) {
             stage.burst(events);
-            for (const event of events) {
-              if (event.type === 'flash') slowFor = SLOW.seconds;
-              // The rules have already made the next trip harder.
-              if (event.type === 'won') keep(world.night);
-            }
+            for (const event of events) if (event.type === 'perfect') slowFor = SLOW.seconds;
+            // Read with the world as this step left it: which lock a turn was on.
+            for (const { cue: heard, n } of soundsFor(events, world)) sound.play(heard, n);
           }
         } else world.time += STEP;
         stepLook(look, world, { view: view.current, playing, invited: screenRef.current === 'invited' }, STEP, Math.random);
         [previous, next] = [next, previous];
         capture(world, look, view.current, groundAt(look.mum.x), next);
       }
+      sound.set(soundscape(world));
       const waiting = playing && ended();
       if (waiting !== over) {
         over = waiting;
@@ -336,6 +356,17 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
         setLives(left);
       }
       if (playing) askForTheWord();
+      // Trips won, friends saved and keys learnt are written down as they change.
+      const entry = JSON.stringify(world.memory);
+      if (entry !== written) {
+        written = entry;
+        keep(entry);
+      }
+      const nowCue = playing ? world.cue.now : null;
+      if (nowCue !== shownCue) {
+        shownCue = nowCue;
+        setCue(nowCue);
+      }
       // The board comes up as he stands at the foot of the stair; solved, it closes itself.
       const barred = world.phase === 'lamp' && world.tower.bar === 'word' && world.tower.open === 0 && world.tower.climb >= 0;
       const board = !playing || (world.phase !== 'lamp' && world.phase !== 'boarding') ? null : barred ? clue : onBoard;
@@ -343,28 +374,29 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
         onBoard = board;
         setBoard(board);
       }
-      const swimming = playing && world.dive.stage === 'swim';
-      if (swimming !== below) {
-        below = swimming;
-        setDiving(swimming);
-      }
-      const locked = playing && world.phase === 'lamp' && world.tower.lock !== null;
+      const locked = playing && world.phase === 'lamp' ? (world.tower.lock?.kind ?? null) : null;
       if (locked !== atLock) {
         atLock = locked;
         setLocked(locked);
       }
     };
 
-    const marks: Marks = { charge: false, air: null };
+    const marks: Marks = { charge: false };
 
     let shown = false;
     const render = ({ delta }: { delta: number }) => {
       if (shown) stage.quality(judge(quality, delta / 1000));
       mix(previous, next, owed / STEP, drawn);
+      if (cueAt.current) {
+        const at = project(drawn.camera, view.current, drawn.cue.x, drawn.cue.y, drawn.cue.z);
+        const x = clamp(at.sx, 80, view.current.width - 80);
+        const above = shownCue && ON_A_LOCK.includes(shownCue) ? (PANEL.size / 2) * drawn.camera.ppm + 30 : CUE_ABOVE;
+        const y = clamp(at.sy - above, 56, view.current.height - 56);
+        cueAt.current.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+      }
       const passed = clamp(drawn.time - seen, 0, 0.1);
       seen = drawn.time;
       marks.charge = screenRef.current === 'playing' && playable(world.phase) && (drawn.boat.cold > 0.01 || drawn.boat.ring < 0.995);
-      marks.air = screenRef.current === 'playing' && (world.dive.stage === 'swim' || world.dive.stage === 'over') ? world.dive.air / DIVE.air : null;
       if (stage.draw(drawn, view.current, passed, marks) && !shown) {
         shown = true;
         element.dataset.drawn = 'true';
@@ -383,6 +415,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', hidden);
       controls.dispose();
+      sound.dispose();
       stage.dispose();
       running.current = null;
     };
@@ -396,6 +429,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
 
   const onSolved = useCallback((helps: number) => board && running.current?.solve(board.id, helps), [board]);
   const onDone = useCallback(() => setBoard(null), []);
+  const onType = useCallback(() => running.current?.typed(), []);
 
   useHover(screen === 'rest', quiet, find, () => setScreen('invited'));
   useAway(screen === 'invited' && !focused, near, quiet, () => setScreen('rest'));
@@ -435,10 +469,25 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
           </button>
         )}
         {screen === 'playing' && (
-          <div className="sea-lives" aria-hidden="true">
-            {Array.from({ length: LIVES }, (_, index) => (
-              <Heart key={index} size={22} className="sea-lives__heart" data-lost={index >= lives ? '' : undefined} />
-            ))}
+          <div className="sea-ui__corner">
+            <button
+              type="button"
+              className="sea-ui__sound"
+              aria-label={t('login.sea.sound')}
+              aria-pressed={audible}
+              onClick={(event) => {
+                running.current?.toggleSound();
+                // Clicked, it gives the keys back to the game.
+                if (event.detail > 0) event.currentTarget.blur();
+              }}
+            >
+              {audible ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
+            </button>
+            <div className="sea-lives" aria-hidden="true">
+              {Array.from({ length: LIVES }, (_, index) => (
+                <Heart key={index} size={22} className="sea-lives__heart" data-lost={index >= lives ? '' : undefined} />
+              ))}
+            </div>
           </div>
         )}
         {screen === 'invited' && <Hints />}
@@ -449,9 +498,9 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
             <Mouse size={20} className="sea-hints__pressed" />
           </div>
         )}
-        {locked && <LockHints />}
-        {diving && <DiveHints />}
-        {board && <CripticoBoard key={board.id} clue={board} onSolved={onSolved} onDone={onDone} />}
+        {locked && !cue && <LockHints lock={locked} />}
+        {cue && <CueKeys key={cue} cue={cue} ref={cueAt} />}
+        {board && <CripticoBoard key={board.id} clue={board} onSolved={onSolved} onDone={onDone} onType={onType} />}
       </div>
     </>
   );

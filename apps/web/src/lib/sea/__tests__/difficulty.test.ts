@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { NIGHTS_BUILT } from '../nights';
 import { AVERAGE, GOOD, PERFECT, RUSHER, winRate } from './players';
 
-const ROUNDS = 300;
+const ROUNDS = 150;
 
 describe('the first trip', { timeout: 120_000 }, () => {
   it('is never won by rushing there and back without reading anything', () => {

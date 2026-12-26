@@ -1,8 +1,7 @@
 /**
  * The home shore: a timber house on posts with an attic and a kitchen window, its porch lamps, the jetty with a lantern
  * for every trip won, the washing line, the chopping block, the asado on its iron cross over the fire, and whatever the
- * mother has in her hands. For the weather: shutters, snow, a board round the fire, a pot of api and a shirt the wind
- * takes.
+ * mother has in her hands. For the weather: snow, a board round the fire, a pot of api and a shirt the wind takes.
  */
 import * as THREE from 'three';
 import { HOME_ROCKS, homeHeight, restingAt } from '../../../../lib/sea/ground';
@@ -533,21 +532,34 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
   const shawl = mesh(new THREE.LatheGeometry([new THREE.Vector2(0.24, 0.1), new THREE.Vector2(0.22, 0.3), new THREE.Vector2(0.17, 0.46), new THREE.Vector2(0.07, 0.55)], 18, Math.PI * 0.8, Math.PI * 1.4), weave);
   mother.chest.add(shawl);
 
-  // Shutters on the windows, folded back against the wall until a gale.
+  // Shutters on every window, closed, with light between their slats. She opens the kitchen's from inside while she
+  // bakes there.
   const paintwork = standard('#3f6b63', { map: planks('#8fb3a8', 6, 23), roughness: 0.8, side: THREE.DoubleSide });
   const shutters = (
     [
-      [-1.28, FLOOR + 1.12, 0.72, 0.78],
-      [(WINDOW.from + WINDOW.to) / 2, (WINDOW.sill + WINDOW.lintel) / 2, WINDOW.to - WINDOW.from, WINDOW.lintel - WINDOW.sill],
-      [0, FLOOR + 2.62, 0.46, 0.46],
+      [-1.28, FLOOR + 1.12, 0.72, 0.78, false],
+      [(WINDOW.from + WINDOW.to) / 2, (WINDOW.sill + WINDOW.lintel) / 2, WINDOW.to - WINDOW.from, WINDOW.lintel - WINDOW.sill, true],
+      [0, FLOOR + 2.62, 0.46, 0.46, false],
     ] as const
-  ).flatMap(([x, y, wide, tall]) =>
+  ).flatMap(([x, y, wide, tall, kitchen]) =>
     [-1, 1].map((side) => {
       const hinge = new THREE.Group();
       hinge.position.set(x + (side * wide) / 2, y, 0.27);
-      hinge.add(box(wide / 2, tall, 0.035, paintwork, (-side * wide) / 4, 0, 0), box(wide / 2 - 0.06, 0.04, 0.02, darkWood, (-side * wide) / 4, 0, 0.026));
+      const leaf = wide / 2;
+      const middle = (-side * leaf) / 2;
+      // Two stiles and two rails, and the slats between them.
+      for (const at of [-1, 1]) {
+        hinge.add(box(0.035, tall, 0.035, paintwork, middle + at * (leaf / 2 - 0.018), 0, 0));
+        hinge.add(box(leaf, 0.045, 0.035, paintwork, middle, at * (tall / 2 - 0.022), 0));
+      }
+      const slats = Math.round((tall - 0.1) / 0.085);
+      for (let k = 0; k < slats; k += 1) {
+        const slat = box(leaf - 0.07, 0.052, 0.016, paintwork, middle, -tall / 2 + 0.07 + k * ((tall - 0.14) / Math.max(1, slats - 1)), 0);
+        slat.rotation.x = -0.35;
+        hinge.add(slat);
+      }
       house.add(hinge);
-      return { hinge, side };
+      return { hinge, side, kitchen };
     }),
   );
   const atticShine = glowSprite(halo, palette.warm, 2.6);
@@ -651,7 +663,8 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
       porchLight.intensity = 3.2 * pose.home.porch.reduce((sum, lit) => sum + lit, 0);
       const candle = 0.94 + 0.06 * Math.sin(time * 2.3) * Math.sin(time * 5.1);
       windowLight.intensity = 7 * candle;
-      windowGlow.forEach((sprite) => shine(sprite, 0.2 * candle));
+      // Dim behind closed shutters; the kitchen's, open, lights the porch.
+      windowGlow.forEach((sprite, index) => shine(sprite, (0.1 + 0.12 * (index === 1 ? pose.home.hatch : 0)) * candle));
 
       // The kitchen: the door she goes in by, the oven and what comes out of it.
       door.rotation.y = pose.home.door * 1.5;
@@ -675,7 +688,7 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
       stake.scale.setScalar(Math.max(0.001, pose.home.asado));
       attic.emissiveIntensity = 1.25 + pose.home.attic * 2.4;
       shine(atticShine, pose.home.attic * 0.5 * (0.94 + 0.06 * Math.sin(time * 3)));
-      for (const { hinge, side } of shutters) hinge.rotation.y = side * (1 - pose.home.shutters) * 2.85;
+      for (const { hinge, side, kitchen } of shutters) hinge.rotation.y = side * (kitchen ? pose.home.hatch : 0) * 2.85;
       snowfall.opacity = pose.home.snow * 0.92;
       for (const layer of [...roofSnow, porchSnow, blanketOfSnow]) layer.visible = pose.home.snow > 0.02;
       screen.visible = pose.home.board > 0.02;

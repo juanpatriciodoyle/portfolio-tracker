@@ -1,6 +1,6 @@
 /**
  * Ice: an orca hunting under it. Its shadow follows the boat; then the ice cracks where they are and it breaks through.
- * Keeping speed leaves it behind, and light on its shadow drives it off for a while.
+ * Keeping speed leaves it behind, and light on its shadow drives it off for a while. No hop takes him out of its way.
  */
 import { towards } from '../math';
 import type { Passing } from './passing';
@@ -21,13 +21,12 @@ export interface Orca {
 
 export const ORCA = {
   first: 3,
-  every: 5.5,
-  spread: 2,
+  every: 4,
+  spread: 1.6,
   /** Seconds the ice cracks before it comes through, and seconds out of the water. */
   warn: 1.35,
   breach: 1.2,
   reach: 1.5,
-  clear: 0.6,
   light: 0.6,
   rest: 6,
   depth: -2.3,
@@ -90,7 +89,7 @@ export function stepOrca(orca: Orca, passing: Passing): void {
     orca.y = -1.2 + Math.sin(Math.PI * part) * 2.2 - part * 1.1;
     if (!orca.struck && part >= 0.28) {
       orca.struck = true;
-      if (Math.abs(passing.x - orca.x) < ORCA.reach && passing.air < ORCA.clear) passing.hurt('bite', passing.x, 0);
+      if (Math.abs(passing.x - orca.x) < ORCA.reach) passing.hurt('bite', passing.x, 0);
     }
     if (part >= 1) {
       enter(orca, 'stalk');

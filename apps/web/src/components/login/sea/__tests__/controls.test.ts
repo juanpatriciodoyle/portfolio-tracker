@@ -3,7 +3,7 @@ import { createControls } from '../controls';
 
 /** The controls of a game being played, with whatever is on the page. */
 function playing() {
-  return createControls({ playing: () => true, over: () => false, onStart: () => true, onLeave: vi.fn(), ignores: () => false });
+  return createControls({ playing: () => true, over: () => false, onStart: () => true, onLeave: vi.fn(), onMute: vi.fn(), ignores: () => false });
 }
 const flat = (x: number, y: number) => ({ x, y });
 

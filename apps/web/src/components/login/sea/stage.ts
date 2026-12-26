@@ -5,11 +5,13 @@ import * as THREE from 'three';
 import { distanceOf, FOV, type View } from '../../../lib/sea/camera';
 import { lerp, smooth } from '../../../lib/sea/math';
 import type { Pose } from '../../../lib/sea/pose';
-import { hipHeight } from '../../../lib/sea/rig';
 import { waveHeight } from '../../../lib/sea/water';
 import { PLACES, type SeaEvent } from '../../../lib/sea/world';
 import { makeBoat } from './models/boat';
-import { makeDiver } from './models/diver';
+import { makeCrab } from './models/crab';
+import { makeCue } from './models/cue';
+import { makeFriends } from './models/friends';
+import { makeSights } from './models/sights';
 import { makeDrift } from './models/drift';
 import { makeFx } from './models/fx';
 import { makeHome } from './models/home';
@@ -32,10 +34,9 @@ import { makePorthole } from './porthole';
 import { makeSky } from './sky';
 import { LAMPS, makeWater, type Lamp } from './water';
 
-/** Which of the game's marks to show: the lantern's charge, or under the water the air left in the tank (0 to 1). */
+/** Which of the game's marks to show: the lantern's charge. */
 export interface Marks {
   charge: boolean;
-  air: number | null;
 }
 
 export interface Stage {
@@ -111,9 +112,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const squid = makeSquid(halo);
   const fall = makeFall();
   const paper = makePaper(halo);
-  const gear = makeDiver(father, boat.root);
   const ice = makeIce(father, twinA, twinB, home.mother);
   const porthole = makePorthole();
+  const friends = makeFriends(colors, halo);
+  const sights = makeSights(halo);
+  const crab = makeCrab();
+  const cue = makeCue();
   // The water is murky: of a shore that stands far off, nothing under the surface can be seen.
   renderer.localClippingEnabled = true;
   const sunk: THREE.Plane[] = [];
@@ -156,8 +160,6 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const chargeRing = makeRing();
   const warm = new THREE.Color('#ffc374');
   const cold = new THREE.Color('#7f9cc4');
-  const breath = new THREE.Color('#7fd8ff');
-  const warning = new THREE.Color('#ff7a5c');
   const tint = new THREE.Color();
   const spot = new THREE.Vector3();
 
@@ -177,11 +179,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   veil.renderOrder = 100;
 
   scene.add(chargeRing.mesh, veil, sky.mesh, water.root, seabed.root, boat.root, boat.beam, father.root, twinA.root, twinB.root, ...sharks.map((shark) => shark.root), home.root, island.root, star.root, mate.root, fx.root, air, moon, moon.target, rim);
-  scene.add(lowTide.root, drift.root, orca.root, spout.root, squid.root, fall.root, paper.root, gear.root, ice.root, porthole.mesh);
+  scene.add(lowTide.root, drift.root, orca.root, spout.root, squid.root, fall.root, paper.root, ice.root, porthole.mesh);
+  scene.add(friends.root, sights.root, crab.root, cue.root);
   /** Under the sea or far out on it: nothing her window on the shore can see. None holds a light, whose going would rebuild shaders. */
-  const offshore = [seabed.root, lowTide.root, drift.root, orca.root, spout.root, squid.root, gear.root];
+  const offshore = [seabed.root, lowTide.root, drift.root, orca.root, spout.root, squid.root, friends.root, sights.root, crab.root, cue.root];
   /** What the water does not mirror. */
-  const unmirrored = [sky.mesh, water.root, seabed.root, fx.root, veil, chargeRing.mesh, boat.beam, lowTide.root, drift.root, orca.root, fall.root, porthole.mesh, ...sharks.map((shark) => shark.root)];
+  const unmirrored = [sky.mesh, water.root, seabed.root, fx.root, veil, chargeRing.mesh, boat.beam, lowTide.root, drift.root, orca.root, fall.root, porthole.mesh, crab.root, cue.root, ...sharks.map((shark) => shark.root)];
 
   // Every shader is built now, for the screen and for the mirrored picture, without holding up the page: compiling one
   // the first time a shark appears would stall the night. Nothing is drawn until they are ready.
@@ -236,15 +239,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   };
 
   // What the water shows of things that move in it: a wake, a fin, a star.
-  const owed = { wake: 0, fins: [0, 0], star: 0, logs: 0 };
+  const owed = { wake: 0, fins: [0, 0], star: 0 };
   let lastBoat = Number.NaN;
   let speed = 0;
-  /** Where his hips are under the water, which the water keeps clear of and the torch leaves from. */
-  const diver = (pose: Pose) => {
-    const dad = pose.father;
-    const hip = hipHeight('father');
-    return { x: dad.x - Math.sin(dad.roll) * hip, y: dad.y + Math.cos(dad.roll) * hip };
-  };
   const stir = (pose: Pose, seconds: number) => {
     speed = Number.isNaN(lastBoat) || seconds <= 0 ? speed : Math.abs(pose.boat.x - lastBoat) / seconds;
     lastBoat = pose.boat.x;
@@ -259,12 +256,6 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       owed.fins[index] = 0;
       water.ripple(shark.x - Math.cos(shark.yaw), shark.z, pose.time, 0.28);
     });
-    // A log adrift leaves white water behind it.
-    owed.logs += seconds;
-    if (owed.logs > 0.45) {
-      owed.logs = 0;
-      for (const log of pose.weather.logs) if (log.alpha > 0.5) water.ripple(log.x, 0.3, pose.time, 0.62);
-    }
     owed.star += seconds;
     if (pose.star.glow > 0.5 && pose.star.y < 0.6 && owed.star > 0.7) {
       owed.star = 0;
@@ -303,8 +294,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   let bursting: SeaEvent[] = [];
 
   /** What the water shows, for a view standing at `cameraX`. */
-  const seaValues = (pose: Pose, cameraX: number, reflection: THREE.Texture | null, moonDirection: THREE.Vector3, torch: boolean) => {
-    const under = diver(pose);
+  const seaValues = (pose: Pose, cameraX: number, reflection: THREE.Texture | null, moonDirection: THREE.Vector3) => {
     const { weather } = pose;
     return {
       time: pose.time,
@@ -317,7 +307,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       glow: pose.boat.glow,
       ratio,
       boat: { x: pose.boat.x, yaw: pose.boat.yaw, speed, air: pose.boat.y - waveHeight(pose.boat.x, 0, pose.time, pose.sea) },
-      beam: { aim: pose.boat.aim, power: torch ? pose.gear.torch : pose.boat.beam },
+      beam: { aim: pose.boat.aim, power: pose.boat.beam },
       sweep: { x: pose.island.beam, power: pose.island.glow * pose.island.lit },
       star: { x: pose.boat.x, y: pose.boat.y + 1.5, power: pose.star.held },
       shores: { home: 1 - smooth(0.4, 3, -pose.home.z), island: 1 - smooth(0.4, 3, -pose.island.z) },
@@ -328,7 +318,6 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       shadow: { x: weather.orca.x, alpha: weather.orca.alpha * (weather.orca.y < -0.3 ? 1 : 0), lit: weather.orca.lit },
       spout: weather.spout,
       rain: weather.rain,
-      diver: { x: under.x, y: under.y, power: pose.gear.tether },
     };
   };
 
@@ -357,7 +346,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const left = 0;
     sky.set({ time: pose.time, dawn: pose.dawn, moon: pose.moon, streak: { alpha: 0, along: 0 }, storm: pose.weather.rain, flash: pose.weather.flash, bolt: -999, horizon: side / 2, focal: side / 2 / half, width: side, height: side, ratio, pan: x * 40 });
     moonDirection.set(0.4, 0.3, -0.8).normalize();
-    water.set({ ...seaValues(pose, x, null, moonDirection, false), viewport: corner.set(side, side) });
+    water.set({ ...seaValues(pose, x, null, moonDirection), viewport: corner.set(side, side) });
     renderer.setViewport(left, 0, side / ratio, side / ratio);
     renderer.setScissor(left, 0, side / ratio, side / ratio);
     renderer.setScissorTest(true);
@@ -437,14 +426,17 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       squid.set(pose);
       fall.set(pose, frame.x, ratio);
       paper.set(pose);
-      gear.set(pose);
       ice.set(pose);
+      friends.set(pose);
+      sights.set(pose);
+      crab.set(pose);
+      cue.set(pose);
       sinkHome(pose.home.z);
       sinkIsland(pose.island.z);
       fx.update(pose, seconds, home);
       for (const event of bursting) {
         if (event.type === 'leap') water.ripple(event.x, 0.2, pose.time, 0.6);
-        if (event.type === 'splash' || event.type === 'bite' || event.type === 'blow' || event.type === 'miss' || event.type === 'struck' || event.type === 'flash' || event.type === 'breach' || event.type === 'dive' || event.type === 'surface') {
+        if (event.type === 'splash' || event.type === 'bite' || event.type === 'blow' || event.type === 'miss' || event.type === 'struck' || event.type === 'flash' || event.type === 'breach') {
           water.ripple(event.x + 0.9, 0.4, pose.time, 1);
           water.ripple(event.x - 0.9, 0.4, pose.time, 0.8);
         }
@@ -472,13 +464,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
       const reflecting = level < 2;
       if (reflecting) reflect(pose.sea.tide);
-      water.set(seaValues(pose, frame.x, reflecting ? mirror.texture : null, moonDirection, pose.gear.torch > 0.01));
+      water.set(seaValues(pose, frame.x, reflecting ? mirror.texture : null, moonDirection));
 
-      // A ring of a steady size on the screen, whatever the zoom: the lantern's charge, or the air left in his tank.
+      // A ring of a steady size on the screen, whatever the zoom: the lantern's charge.
       spot.set(pose.boat.x + Math.cos(pose.boat.yaw) * 0.46, pose.boat.y + 2.31, 0.5);
-      const left = marks.air;
-      if (left !== null) chargeRing.set(spot, 27 / frame.ppm, left, tint.copy(left < 0.25 ? warning : breath), true, seconds);
-      else chargeRing.set(spot, 27 / frame.ppm, pose.boat.ring, tint.copy(warm).lerp(cold, pose.boat.cold), marks.charge, seconds);
+      chargeRing.set(spot, 27 / frame.ppm, pose.boat.ring, tint.copy(warm).lerp(cold, pose.boat.cold), marks.charge, seconds);
 
       veil.visible = pose.veil > 0.001;
       veil.material.uniforms.uDark!.value = pose.veil;

@@ -1,33 +1,35 @@
 /** The five weathers: how they come, what each brings and what answers it. */
 import { describe, expect, it } from 'vitest';
-import { DIVE, snagAt } from '../diver';
-import { LIGHT } from '../light';
 import { newLook, stepLook } from '../look';
 import { KITCHEN_METRES } from '../mother';
 import { PAPER } from '../paper';
+import { COURSE } from '../course';
+import { HULL } from '../hull';
 import { GRACE, startNight, stepWorld } from '../step';
 import { JELLY } from '../threats/jelly';
+import { hunting } from '../threats/shark';
+import { REEF } from '../threats/reef';
 import { SPOUT } from '../threats/spout';
 import { SQUID } from '../threats/squid';
 import { WAVE } from '../threats/wave';
-import { CALM_SECONDS, dangers, drawWeather, newWeather, SIGN_SECONDS, WEATHERS, type WeatherKind } from '../weather';
+import { BREATH, breathOf, coveredFor, dangers, drawWeather, newWeather, SIGN_SECONDS, tideOf, WEATHERS, type WeatherKind } from '../weather';
 import { newWorld, NO_INPUT, PLACES, STEP, type Input, type SeaEvent, type World } from '../world';
 import { AVERAGE, PERFECT, playNight, seeded } from './players';
 
 const dice = seeded(5);
 
-/** Out at sea with that weather raging, and nothing else on its way. */
-function raging(kind: WeatherKind, x = 45): World {
-  const world = newWorld(1, [kind]);
+/** Out at sea, past the sign, with that weather raging on that crossing and nothing else on its way. */
+function raging(kind: WeatherKind, phase: 'out' | 'back' = 'out'): World {
+  const world = newWorld(1, [kind, kind]);
   startNight(world);
-  world.boat.x = x;
-  step(world);
-  world.weather.time = CALM_SECONDS;
+  world.phase = phase;
+  world.boat.x = phase === 'out' ? PLACES.homeHarbour + COURSE.sign + 4 : PLACES.islandHarbour - COURSE.sign - 4;
   step(world);
   world.weather.time = SIGN_SECONDS;
   step(world);
   world.weather.strength = 1;
-  world.director.arrival = Number.POSITIVE_INFINITY;
+  world.weather.next = Number.POSITIVE_INFINITY;
+  for (const reef of world.weather.reefs) reef.on = false;
   return world;
 }
 
@@ -67,15 +69,16 @@ describe('the weather of each crossing', () => {
     expect(world.weather.kind).toBe('ice');
   });
 
-  it('begins calm, shows a sign, and then comes', () => {
+  it('waits for the course, shows a sign, and then comes', () => {
     const world = newWorld(1, ['waves']);
     startNight(world);
-    world.boat.x = 30;
+    world.boat.x = PLACES.homeHarbour + 30;
     world.director.arrival = Number.POSITIVE_INFINITY;
-    run(world, CALM_SECONDS - 0.2);
+    run(world, 20);
     expect(world.weather.stage).toBe('calm');
     expect(world.sea.swell).toBe(1);
-    expect(types(run(world, 0.4))).toContain('sign');
+    world.boat.x = PLACES.homeHarbour + COURSE.sign;
+    expect(types(run(world, 0.1))).toContain('sign');
     expect(world.weather.stage).toBe('sign');
     run(world, SIGN_SECONDS);
     expect(world.weather.stage).toBe('on');
@@ -92,7 +95,6 @@ describe('the weather of each crossing', () => {
       startNight(world);
       Object.assign(world, { phase: leg });
       world.boat.x = x;
-      Object.assign(world.weather, { time: CALM_SECONDS });
       const events = run(world, 30, () => ({ drive: 0 }));
       expect(types(events)).not.toContain('blow');
       expect(types(events)).not.toContain('bite');
@@ -100,15 +102,14 @@ describe('the weather of each crossing', () => {
     }
   });
 
-  it.each(WEATHERS)('keeps to one shark at most, and none under the ice (%s)', (kind) => {
+  it.each(WEATHERS)('never has a shark hunting while it shows, nor in a rescue or a sight (%s)', (kind) => {
     for (let seed = 1; seed <= 6; seed += 1) {
       playNight(
         seed % 2 ? AVERAGE : PERFECT,
         seed,
         (world) => {
-          if (world.weather.leg === 0 || world.weather.stage === 'calm') return;
-          const boats = world.sharks.filter((shark) => shark.prey === 'boat' && shark.mode !== 'gone' && shark.mode !== 'flee' && shark.mode !== 'bite');
-          expect(boats.length).toBeLessThanOrEqual(kind === 'ice' ? 0 : 1);
+          if (world.course.scene === 'sharks') return;
+          expect(world.sharks.filter((shark) => hunting(shark.mode))).toHaveLength(0);
         },
         1,
         [kind, kind],
@@ -120,13 +121,13 @@ describe('the weather of each crossing', () => {
 describe('a blow from the sea', () => {
   it('takes a life but no blood, and another just after it passes them by', () => {
     const world = raging('high');
-    world.weather.next = 99;
-    Object.assign(world.weather.logs[0]!, { x: world.boat.x + 0.05, on: true, spent: false });
+    const [first, second] = world.weather.jellies;
+    Object.assign(first!, { x: world.boat.x + 1, on: true, spent: false, mode: 'up', time: 0, y: JELLY.top });
     const events = types(run(world, 0.2, () => ({ drive: 1 })));
     expect(events).toContain('blow');
     expect(events).toContain('dark');
     expect(world.wound).toMatchObject({ hits: 1, bled: false });
-    Object.assign(world.weather.logs[1]!, { x: world.boat.x + 0.3, on: true, spent: false });
+    Object.assign(second!, { x: world.boat.x + 1, on: true, spent: false, mode: 'up', time: 0, y: JELLY.top });
     expect(types(run(world, GRACE / 4, () => ({ drive: 1 })))).not.toContain('blow');
     expect(world.wound.hits).toBe(1);
   });
@@ -136,7 +137,6 @@ describe('big waves', () => {
   /** A breaking wave just about to reach them. */
   function breaking(): World {
     const world = raging('waves');
-    world.weather.next = 99;
     Object.assign(world.weather.waves[0]!, { x: world.boat.x + 1.5, on: true, age: WAVE.grow, height: WAVE.height, breaking: true, spent: false, face: -1 });
     return world;
   }
@@ -162,92 +162,54 @@ describe('big waves', () => {
 });
 
 describe('low tide', () => {
-  /** Held on the chain, below the water. */
-  function diving(): World {
+  /** With a reef `ahead` metres on from the boat, and the swell `into` seconds through its breath. */
+  function reef(ahead: number, into: number): World {
     const world = raging('low');
-    world.weather.reefs.forEach((reef) => Object.assign(reef, { spent: true }));
-    world.weather.wreck.x = world.boat.x + 0.05;
-    const events = types(run(world, 0.4, () => ({ drive: 1 })));
-    expect(events).toContain('chain');
-    run(world, DIVE.gear + DIVE.over + 0.1);
-    expect(world.dive.stage).toBe('swim');
+    world.weather.time = into;
+    step(world);
+    Object.assign(world.weather.reefs[0]!, { x: world.boat.x + ahead, on: true, spent: false, off: 0 });
     return world;
   }
+  const covered = BREATH.period / 2;
 
-  it('lays reefs that hurt unless hopped, or crept over', () => {
-    for (const [input, hurt] of [
-      [{ drive: 1 }, true],
-      [{ drive: 1, lower: true }, false],
-    ] as const) {
-      const world = raging('low');
-      world.boat.vx = input.lower ? 1.1 : 3.3;
-      Object.assign(world.weather.reefs[0]!, { x: world.boat.x + 0.4, on: true, spent: false });
-      expect(types(run(world, 0.5, () => input)).includes('blow')).toBe(hurt);
-    }
+  it('breathes: the rocks stick out as the sea draws back, and are covered as it swells', () => {
+    const world = raging('low');
+    expect(breathOf(0)).toBe(-1);
+    expect(breathOf(covered)).toBe(1);
+    expect(tideOf({ ...world.weather, time: 0 })).toBeLessThan(REEF.tip);
+    expect(tideOf({ ...world.weather, time: covered })).toBeGreaterThan(REEF.shows);
+    world.weather.time = 0;
+    expect(coveredFor(world.weather)).toBe(0);
+    world.weather.time = covered - 0.5;
+    expect(coveredFor(world.weather)).toBeGreaterThan(1.5);
   });
 
-  it('holds the boat on the chain until he has gone down and freed it', () => {
-    const world = diving();
-    const held = world.boat.x;
-    const snag = snagAt(world.weather.wreck, world.dive.way);
-    world.sharks.forEach((shark) => (shark.mode = 'gone'));
-    world.dive.prowl = 99;
-    const events: SeaEvent[] = [];
-    while (!types(events).includes('surface') && world.time < 60) {
-      expect(world.boat.x).toBe(held);
-      events.push(...step(world, { target: snag.x, aim: snag }));
-    }
-    expect(types(events)).toContain('freed');
-    expect(world.dive.stage).toBe('none');
-    expect(world.weather.wreck.freed).toBe(true);
-    run(world, 1, () => ({ drive: 1 }));
-    expect(world.boat.x).toBeGreaterThan(held + 1);
+  it('hurts whoever sails onto one while it shows, and nobody while it is covered', () => {
+    expect(types(run(reef(3, 0), 0.6, () => ({ drive: 1 })))).toContain('blow');
+    const events = types(run(reef(3, covered - 1.5), 1.8, () => ({ drive: 1 })));
+    expect(events).not.toContain('blow');
   });
 
-  it('costs a life when his air runs out, and the girls pull him up', () => {
-    const world = diving();
-    world.dive.prowl = 99;
-    world.dive.air = 0.5;
-    const events = types(run(world, 3.5));
-    expect(events).toContain('blow');
-    expect(events).toContain('surface');
-    expect(world.wound.hits).toBe(1);
+  it('is not cleared by a hop: it is over before the hull has passed', () => {
+    let hopped = false;
+    const events = run(reef(3, 0), 1.4, () => {
+      const hop = !hopped;
+      hopped = true;
+      return { drive: 1, hop };
+    });
+    expect(types(events)).toContain('blow');
   });
 
-  it('sends a shark down after him, which the torch drives off', () => {
-    const world = diving();
-    run(world, DIVE.prowl + 0.1);
-    const shark = world.sharks.find((each) => each.prey === 'diver')!;
-    expect(shark.mode).toBe('approach');
-    const events = types(run(world, 6, () => ({ light: true })));
-    expect(events).toContain('repel');
-    expect(events).not.toContain('bite');
-  });
-
-  it('has a torch that lasts three times as long as the lantern', () => {
-    const world = diving();
-    world.dive.prowl = 99;
-    run(world, LIGHT.full * 2, () => ({ light: true }));
-    expect(world.lantern.shining).toBe(true);
-    run(world, LIGHT.full + 0.3, () => ({ light: true }));
-    expect(world.lantern.shining).toBe(false);
-  });
-
-  it('keeps him between the surface and the bed, and on the girls’ rope', () => {
-    const world = diving();
-    world.dive.prowl = 99;
-    run(world, 5, () => ({ drive: 1, lower: true }));
-    expect(world.dive.x - world.boat.x).toBeLessThanOrEqual(DIVE.tether + 1e-6);
-    expect(world.dive.y).toBeGreaterThanOrEqual(DIVE.floor);
-    run(world, 5, () => ({ rise: true }));
-    expect(world.dive.y).toBeLessThanOrEqual(world.sea.tide - DIVE.shallow + 1e-6);
+  it('lets them wait short of it', () => {
+    const world = reef(HULL.half + 1.2, 0);
+    expect(types(run(world, 2, () => ({ drive: 0 })))).not.toContain('blow');
+    expect(world.wound.hits).toBe(0);
   });
 });
 
 describe('high tide', () => {
   it('pushes against them, and lifts the water', () => {
     const world = raging('high');
-    world.weather.next = 99;
     const from = world.boat.x;
     run(world, 2, () => ({ drive: 1 }));
     expect(world.boat.x - from).toBeLessThan(6);
@@ -256,34 +218,41 @@ describe('high tide', () => {
 
   it('has jellyfish that light sends down', () => {
     const world = raging('high');
-    world.weather.next = 99;
     const jelly = world.weather.jellies[0]!;
-    Object.assign(jelly, { x: world.boat.x + 4, on: true, mode: 'up', time: 0, y: JELLY.top, spent: false });
+    Object.assign(jelly, { x: world.boat.x + 6, on: true, mode: 'up', time: 0, y: JELLY.top, spent: false });
     run(world, 1, () => ({ light: true, aim: { x: jelly.x, y: world.sea.tide - 0.4 } }));
     expect(jelly.mode === 'sink' || jelly.mode === 'down').toBe(true);
     expect(dangers(world.weather, world.boat, 3.3).some((danger) => danger.id === 'jelly0')).toBe(false);
   });
+
+  it('has columns that sting at the bow and can be waited out', () => {
+    const world = raging('high');
+    const jelly = world.weather.jellies[0]!;
+    // Ahead of the bow, and about to sink.
+    Object.assign(jelly, { x: world.boat.x + HULL.half + 1.5, on: true, mode: 'up', time: JELLY.stay - 0.2, y: JELLY.top, spent: false });
+    expect(types(run(world, 1.6, () => ({ drive: 0 })))).not.toContain('blow');
+    expect(jelly.y).toBeLessThan(JELLY.stings);
+    expect(types(run(world, 1.4, () => ({ drive: 1 })))).not.toContain('blow');
+  });
 });
 
 describe('ice', () => {
+  const orca = (x: number, spot = x) => (world: World) => Object.assign(world.weather.orca, { mode: 'warn', time: 0, x, spot });
+
   it('has an orca that a boat keeping its speed leaves behind', () => {
     const world = raging('ice');
-    world.weather.next = 99;
-    Object.assign(world.weather.orca, { mode: 'warn', time: 0, x: world.boat.x, spot: world.boat.x });
-    const events = types(run(world, 2.2, () => ({ drive: 1 })));
-    expect(events).not.toContain('bite');
+    orca(world.boat.x)(world);
+    expect(types(run(world, 2.2, () => ({ drive: 1 })))).not.toContain('bite');
   });
 
-  it('is bitten by the orca standing still', () => {
+  it('is bitten by the orca standing still, hop or no hop', () => {
     const world = raging('ice');
-    world.weather.next = 99;
-    Object.assign(world.weather.orca, { mode: 'warn', time: 0, x: world.boat.x, spot: world.boat.x });
-    expect(types(run(world, 2.2))).toContain('bite');
+    orca(world.boat.x)(world);
+    expect(types(run(world, 2.2, (at) => ({ hop: at.weather.orca.mode === 'breach' })))).toContain('bite');
   });
 
   it('drives the orca off with light on its shadow', () => {
     const world = raging('ice');
-    world.weather.next = 99;
     Object.assign(world.weather.orca, { mode: 'stalk', time: 0, spot: 60, x: world.boat.x + 3, y: -2.3 });
     run(world, 0.9, () => ({ light: true, aim: { x: world.weather.orca.x, y: -0.3 } }));
     expect(world.weather.orca.mode).toBe('dive');
@@ -297,19 +266,13 @@ describe('a hurricane', () => {
       [0.2, true],
     ] as const) {
       const world = raging('hurricane');
-      world.weather.next = 99;
       Object.assign(world.weather.spout, { x: world.boat.x + 1.2, on: true, time, lift: time > SPOUT.down ? 1 : 0, spent: false, off: 0 });
       expect(types(run(world, 0.6, () => ({ drive: 1 }))).includes('blow')).toBe(hurt);
     }
   });
 
   /** On the way home, the squid beneath them. */
-  function squid(): World {
-    const world = raging('hurricane', 90);
-    Object.assign(world, { phase: 'back' });
-    world.weather.leg = -1;
-    return world;
-  }
+  const squid = (): World => raging('hurricane', 'back');
 
   it('has arms that light burns back, then an eye that light sends away', () => {
     const world = squid();
@@ -321,10 +284,22 @@ describe('a hurricane', () => {
     expect(['leave', 'gone']).toContain(world.weather.squid.mode);
   });
 
-  it('slaps at whoever neither lights an arm nor hops it', () => {
+  it('slaps whoever does not light an arm, hop or no hop', () => {
     const world = squid();
-    const events = types(run(world, SQUID.arrives + SQUID.deep + SQUID.rise + SQUID.slap + 0.2));
+    const events = types(run(world, SQUID.arrives + SQUID.deep + SQUID.rise + SQUID.slap + 0.2, (at) => ({ hop: at.weather.squid.arms.some((arm) => arm.mode === 'slap') })));
     expect(events).toContain('blow');
+  });
+
+  it('sends no arm while the lantern is out, and takes back one that was rising', () => {
+    const world = squid();
+    run(world, SQUID.arrives + SQUID.deep + 0.4);
+    expect(world.weather.squid.arms.some((arm) => arm.mode === 'rise')).toBe(true);
+    // Her paper lantern, which would relight it, has already had its turn.
+    world.paper.mode = 'caught';
+    world.lantern.dark = 4;
+    const events = types(run(world, 3.9));
+    expect(events).not.toContain('blow');
+    expect(world.weather.squid.arms.every((arm) => arm.mode === 'off' || arm.mode === 'back')).toBe(true);
   });
 });
 
@@ -332,7 +307,7 @@ describe('the paper lantern', () => {
   it('comes from home when theirs goes out at sea, once a trip, and relights it', () => {
     const world = newWorld(1, ['waves']);
     startNight(world);
-    world.boat.x = 40;
+    world.boat.x = PLACES.homeHarbour + 30;
     world.director.arrival = Number.POSITIVE_INFINITY;
     world.lantern.dark = 8;
     const events = types(run(world, PAPER.delay + 4));
@@ -347,7 +322,6 @@ describe('the paper lantern', () => {
 describe('at home in a high tide', () => {
   it('the mother takes the asado in, goes indoors, and there is no fire', () => {
     const world = raging('high');
-    world.weather.next = 99;
     const look = newLook();
     const random = seeded(4);
     for (let i = 0; i < 120 * 25; i += 1) {
@@ -359,5 +333,7 @@ describe('at home in a high tide', () => {
     expect(look.home.fire.x).toBeLessThan(0.05);
     expect(look.home.asado.x).toBeLessThan(0.05);
     expect(look.home.attic.x).toBeGreaterThan(0.9);
+    // Indoors, she keeps the shutters closed.
+    expect(look.home.hatch.x).toBeLessThan(0.05);
   });
 });

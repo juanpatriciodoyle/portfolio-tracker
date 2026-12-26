@@ -1,9 +1,10 @@
 /**
- * High tide: jellyfish rising in columns out of the deep. Their glow shows them coming; risen, they sting whoever sails
- * through them. A hop goes over, and light held on them sends them down again.
+ * High tide: jellyfish rising in columns out of the deep, barring the way. Their glow shows them coming; risen, they
+ * sting whoever sails into one, at the bow. Light held on them sends them down again, or they sink by themselves.
  */
+import { HULL } from '../hull';
 import { towards } from '../math';
-import { emptySlot, freeSlot, passed, release, retire, type Passing, type Slot } from './passing';
+import { emptySlot, freeSlot, release, retire, type Passing, type Slot } from './passing';
 
 export type JellyMode = 'down' | 'rise' | 'up' | 'sink';
 
@@ -19,8 +20,8 @@ export interface Jelly extends Slot {
 
 export const JELLY = {
   count: 3,
-  every: 5.2,
-  spread: 2,
+  every: 5.4,
+  spread: 1.8,
   ahead: 9.5,
   /** Seconds to rise, to stay up, to sink and to wait below; far longer once light has sent it down. */
   rise: 2.2,
@@ -33,7 +34,9 @@ export const JELLY = {
   /** The column reaches this high before it can sting. */
   stings: -0.8,
   light: 0.45,
-  clear: 0.45,
+  clear: 0.5,
+  /** How near its middle the hull must be to meet it. */
+  reach: HULL.half + 0.2,
 } as const;
 
 export const newJellies = (): Jelly[] => Array.from({ length: JELLY.count }, () => ({ ...emptySlot(), mode: 'down', time: 0, y: JELLY.deep, light: 0 }));
@@ -75,9 +78,9 @@ export function stepJellies(jellies: Jelly[], passing: Passing): void {
       jelly.y = towards(jelly.y, JELLY.deep, (span / JELLY.sink) * seconds);
       if (jelly.y <= JELLY.deep && jelly.time >= 0) enter(jelly, 'down');
     } else if (jelly.time >= JELLY.rest) enter(jelly, 'rise');
-    if (!jelly.spent && passed(jelly.x, jelly.x, passing.was, passing.x) && jelly.y > JELLY.stings) {
+    if (!jelly.spent && jelly.y > JELLY.stings && Math.abs(jelly.x - passing.x) < JELLY.reach && passing.air < JELLY.clear) {
       jelly.spent = true;
-      if (passing.air < JELLY.clear) passing.hurt('blow', jelly.x, 0);
+      passing.hurt('blow', jelly.x, 0);
     }
     if ((jelly.x - passing.x) * passing.way < -6) retire(jelly);
   }
