@@ -49,6 +49,9 @@ export const shell = {
   'login.demoEnded': 'Your demo session has ended. Start a new one whenever you like.',
   'login.captchaLoadFailed': 'The security check could not load. Check your connection and try again.',
   'login.captchaRetry': 'Try again',
+  'login.newBackground': 'New background',
+  'login.seaGame': 'Play the night sea game: sail to the lighthouse',
+  'login.backToSignIn': 'Back to sign in',
 
   'period.label': 'Reporting period',
   'period.all': 'All',

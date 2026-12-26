@@ -1,0 +1,683 @@
+/**
+ * How the night looks, stepped with the rules: every place, angle and glow that is drawn lives here and is moved by
+ * physics or a spring, never set. The drawing only reads it.
+ */
+import { cameraGoal, type View } from './camera';
+import { boatToWorld, type BoatFrame } from './hull';
+import { LIGHT } from './light';
+import { clamp, feel, lerp, pull, smooth, spring, TAU, towards, wrapAngle, type Spring } from './math';
+import type { Moon } from './moon';
+import { FISHING, KITCHEN_METRES, newMother, onTheWay, PEG_SECONDS, CHOP_SECONDS, SHIRTS, stepMother, type Errand, type Mother } from './mother';
+import * as pose from './rig';
+import { STAR } from './star';
+import { BEAM, DISEMBARK_SECONDS, veilOf } from './step';
+import { heelOf, newStrike, releaseAt, strikeAt, type SharkPlace, type Strike } from './strike';
+import { hunting, type Shark } from './threats/shark';
+import { waveHeight, waveSlope } from './water';
+import { atSea, groundAt, PLACES, playable, type World } from './world';
+
+/** A person: a skeleton, and whether it is aboard (0) or on its own feet ashore (1). */
+export interface Person {
+  figure: pose.Figure;
+  ashore: Spring;
+  /** Where it walks to on land. */
+  x: number;
+  y: number;
+  stride: number;
+  /** Where it sits or stands aboard, moved when it moves about the boat. */
+  seat: { x: Spring; y: Spring; z: Spring };
+  at: { x: number; y: number; z: number; roll: number };
+}
+
+export interface SharkLook {
+  yaw: Spring;
+  pitch: Spring;
+  roll: Spring;
+  jaw: Spring;
+  alpha: Spring;
+  z: Spring;
+  /** How much of it shows through the water, and how its eyes catch the lantern. */
+  seen: Spring;
+  eyes: Spring;
+  swim: number;
+  x: number;
+  y: number;
+  /** What a strike's path leaves behind, added to where the rules have it and let die away. */
+  off: { x: Spring; y: Spring };
+  strike: Strike | null;
+  release: { at: SharkPlace; seconds: number } | null;
+}
+
+export const PROPS = ['rod', 'axe', 'basket', 'shirt', 'taper', 'blanket', 'brush', 'dough', 'fish', 'cast'] as const;
+export type Prop = (typeof PROPS)[number];
+
+/** The mate, passed round on the way: its seconds, who holds it and where it is. */
+export interface Mate {
+  /** Seconds since he poured, or -1 while it is put away. */
+  time: number;
+  served: boolean;
+  shown: Spring;
+  flask: Spring;
+  /** From his hand (0) to hers (1). */
+  passed: Spring;
+  at: { x: number; y: number; z: number };
+  pot: { x: number; y: number; z: number };
+}
+
+export interface StarLook {
+  x: number;
+  y: number;
+  glow: Spring;
+  /** The streak across the sky, and how far along it has got. */
+  sky: Spring;
+  streak: number;
+  held: Spring;
+}
+
+export interface Look {
+  camera: { x: Spring; ppm: Spring; line: Spring; eye: Spring; toward: number };
+  boat: { buoy: Spring; dip: Spring; tilt: Spring; roll: Spring; yaw: Spring; sail: Spring; billow: Spring; swing: Spring; glow: Spring; beam: Spring; ring: Spring; cold: Spring; y: number; vx: number; accel: number };
+  sharks: SharkLook[];
+  father: Person;
+  twinA: Person;
+  twinB: Person;
+  mother: pose.Figure;
+  mum: Mother;
+  wound: { shirt: Spring; cloth: Spring };
+  props: Record<Prop, Spring>;
+  /** Where the chopping or the pegging has got to, from 0 to 1. */
+  cycle: number;
+  /** Blankets round the three of them, once she is there. */
+  wrap: Spring;
+  mate: Mate;
+  star: StarLook;
+  moon: Moon & { side: 1 | -1 };
+  lighthouse: { lit: Spring; climb: Spring; crank: number; glow: Spring; beam: number; progress: number };
+  dawn: Spring;
+  home: { shirts: Spring[]; porch: Spring[]; fire: Spring; chimney: Spring; door: Spring; oven: Spring; saltenas: number; turn: Spring; turned: number; won: Spring };
+  ready: boolean;
+}
+
+export interface Scene {
+  view: View;
+  /** The game has the window. */
+  playing: boolean;
+  /** Someone is over the family, the house or the lighthouse. */
+  invited: boolean;
+}
+
+const person = (ashore = 0): Person => ({ figure: pose.newFigure(), ashore: spring(ashore), x: 0, y: 0, stride: 0, seat: { x: spring(), y: spring(), z: spring() }, at: { x: 0, y: 0, z: 0, roll: 0 } });
+
+/** Where each sits or stands: along the boat, above its floor and across it. */
+export const SEATS = { father: { x: -0.18, y: 0, z: 0.04 }, twinA: { x: -1.42, y: 0.2, z: 0.02 }, twinB: { x: 1.02, y: 0.2, z: 0.08 }, tend: { x: -0.68, y: 0.12, z: 0.3 } } as const;
+/** The floor of the boat, in the boat's own metres. */
+export const FLOOR = -0.12;
+
+/** The fastest the camera crosses the sea, in metres a second. */
+const PAN = 24;
+
+/** Seconds a shark takes to fall back from the hull after a strike. */
+const RELEASE_SECONDS = 0.9;
+
+/** Where a shark keeps to as it hunts: behind the boat and clear of it. */
+const lane = (index: number) => -(1.45 + index * 0.4);
+
+export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 }): Look {
+  const look: Look = {
+    camera: { x: spring(), ppm: spring(40), line: spring(), eye: spring(2.3), toward: 0 },
+    boat: { buoy: spring(), dip: spring(), tilt: spring(), roll: spring(), yaw: spring(), sail: spring(1), billow: spring(0.5), swing: spring(), glow: spring(1), beam: spring(), ring: spring(1), cold: spring(), y: 0, vx: 0, accel: 0 },
+    sharks: [0, 1].map((index) => ({ yaw: spring(), pitch: spring(), roll: spring(), jaw: spring(), alpha: spring(), z: spring(lane(index)), seen: spring(), eyes: spring(), swim: index * 2, x: 0, y: -4, off: { x: spring(), y: spring() }, strike: null, release: null })),
+    father: person(),
+    twinA: person(),
+    twinB: person(),
+    mother: pose.newFigure(Math.PI),
+    mum: newMother(),
+    wound: { shirt: spring(), cloth: spring() },
+    props: Object.fromEntries(PROPS.map((prop) => [prop, spring()])) as Record<Prop, Spring>,
+    cycle: 0,
+    wrap: spring(),
+    mate: { time: -1, served: false, shown: spring(), flask: spring(), passed: spring(), at: { x: 0, y: 0, z: 0 }, pot: { x: 0, y: 0, z: 0 } },
+    star: { x: 0, y: 0, glow: spring(), sky: spring(), streak: 0, held: spring() },
+    moon,
+    lighthouse: { lit: spring(), climb: spring(), crank: 0, glow: spring(), beam: PLACES.lighthouse, progress: 0 },
+    dawn: spring(),
+    home: { shirts: Array.from({ length: SHIRTS }, (_, index) => spring(index === 0 ? 1 : 0)), porch: [spring(), spring(), spring()], fire: spring(0.65), chimney: spring(0.3), door: spring(), oven: spring(0.25), saltenas: 0, turn: spring(), turned: 0, won: spring() },
+    ready: false,
+  };
+  for (const who of ['father', 'twinA', 'twinB'] as const) {
+    look[who].seat.x.x = SEATS[who].x;
+    look[who].seat.y.x = SEATS[who].y;
+    look[who].seat.z.x = SEATS[who].z;
+  }
+  return look;
+}
+
+/** The boat as it lies on the water, without any hop: what a strike is aimed against. */
+const afloat = (look: Look, boatX: number): BoatFrame => ({ x: boatX, y: look.boat.buoy.x + look.boat.dip.x, tilt: look.boat.tilt.x, yaw: look.boat.yaw.x, roll: look.boat.roll.x });
+
+/** A place in the boat, as a place in the world. */
+export const onBoard = (look: Look, boatX: number, x: number, y: number, z: number): { x: number; y: number; z: number } => boatToWorld({ ...afloat(look, boatX), y: look.boat.y }, x, y, z);
+
+/** Moves a person between their place aboard and their place on land, with a hop between. */
+function place(look: Look, world: World, who: Person, seat: { x: number; y: number; z: number }, land: { x: number; y: number } | null, pace: number, seconds: number): { moving: boolean; dir: number } {
+  pull(who.seat.x, seat.x, feel(0.7, 0.9), seconds);
+  pull(who.seat.y, seat.y, feel(0.7, 0.9), seconds);
+  pull(who.seat.z, seat.z, feel(0.7, 0.9), seconds);
+  pull(who.ashore, land ? 1 : 0, feel(0.75, 1), seconds);
+  const aboard = onBoard(look, world.boat.x, who.seat.x.x, FLOOR + who.seat.y.x, who.seat.z.x);
+  const part = clamp(who.ashore.x, 0, 1);
+
+  // While aboard, the place on land waits under their feet; once off, they walk to it.
+  if (part < 0.02) {
+    who.x = aboard.x;
+    who.y = aboard.y;
+  }
+  const before = who.x;
+  if (land) {
+    who.x = towards(who.x, land.x, pace * seconds);
+    who.y = towards(who.y, land.y, pace * seconds);
+  }
+  const step = who.x - before;
+  who.stride += Math.abs(step);
+  who.at.x = lerp(aboard.x, who.x, part);
+  who.at.y = lerp(aboard.y, who.y, part) + Math.sin(Math.PI * part) * 0.7;
+  who.at.z = lerp(aboard.z, 0.25 + seat.z, part);
+  who.at.roll = look.boat.tilt.x * (1 - part);
+  return { moving: land !== null && Math.abs(land.x - who.x) > 0.05, dir: land && Math.abs(land.x - who.x) > 0.05 ? Math.sign(land.x - who.x) : 0 };
+}
+
+const facingYaw = (direction: number) => (direction >= 0 ? 0 : Math.PI);
+
+function stepBoatLook(look: Look, world: World, playing: boolean, seconds: number): void {
+  const { boat, time, bore, lantern, phase } = world;
+  const view = look.boat;
+  const accel = (boat.vx - view.vx) / seconds;
+  view.vx = boat.vx;
+  view.accel += (clamp(accel, -20, 20) - view.accel) * Math.min(1, 7 * seconds);
+
+  const aground = phase === 'ashore';
+  pull(view.buoy, aground ? -0.14 : waveHeight(boat.x, 0, time, bore), feel(0.5, 0.6), seconds);
+  pull(view.dip, boat.hop === 'crouch' || boat.hop === 'settle' ? -0.2 : 0, feel(0.26, 0.45), seconds);
+  view.y = view.buoy.x + boat.air + view.dip.x;
+
+  const slope = aground ? 0.09 : Math.atan(waveSlope(boat.x, time, bore)) * 0.85 + clamp(view.accel * 0.011, -0.07, 0.07) + (boat.hop === 'air' ? boat.facing * boat.vy * 0.022 : 0);
+  pull(view.tilt, slope, feel(0.55, 0.5), seconds);
+  // Heeled by a shark at the rail, and springing back when it lets go.
+  const weight = world.sharks.reduce((most, shark) => Math.max(most, shark.mode === 'bite' ? 1 : shark.mode === 'lunge' ? smooth(0.75, 1, shark.time / shark.lunge) * 0.4 : 0), 0);
+  pull(view.roll, heelOf(view.yaw.x, weight), feel(0.55, 0.4), seconds);
+  pull(view.yaw, boat.facing === 1 ? 0 : Math.PI, feel(1, 0.9), seconds);
+  pull(view.sail, boat.lowered && phase !== 'dawn' && phase !== 'morning' ? 0.14 : 1, feel(0.5, 0.8), seconds);
+  pull(view.billow, clamp(0.45 + Math.abs(boat.vx) * 0.13 + Math.sin(time * 1.3) * 0.08, 0, 1), feel(0.9, 0.3), seconds);
+  pull(view.swing, clamp(-view.accel * 0.06, -0.55, 0.55), feel(1.15, 0.18), seconds);
+  pull(view.glow, lantern.dark > 0 ? 0 : 0.5 + (0.5 * lantern.charge) / LIGHT.full, feel(0.4, 1), seconds);
+  // A night left half way waits without its lights held out.
+  pull(view.beam, playing && lantern.shining ? 1 : 0, feel(0.18, 1), seconds);
+  // The ring round the lantern: its charge, or how long until it relights.
+  pull(view.ring, lantern.dark > 0 ? 1 - lantern.dark / LIGHT.dark : lantern.charge / LIGHT.full, feel(0.35, 1), seconds);
+  pull(view.cold, lantern.dark > 0 ? 1 : 0, feel(0.35, 1), seconds);
+}
+
+/** Sets a spring to where a path has put it, keeping its speed for when it takes over again. */
+function follow(value: Spring, x: number, seconds: number): void {
+  value.v = clamp((x - value.x) / seconds, -10, 10);
+  value.x = x;
+}
+
+/** The angle reached the short way round from where it is. */
+const near = (from: number, to: number) => from + wrapAngle(to - from);
+
+/**
+ * The heading to turn to, going round so that the tail swings away from the boat: `beside` is 1 for a shark on our side
+ * of it, -1 for one behind.
+ */
+function turnTo(from: number, heading: number, beside: 1 | -1): number {
+  // Heading this way the tail would point at the hull: never turn through it.
+  const barred = (-beside * Math.PI) / 2;
+  const cut = (angle: number) => barred - ((((barred - angle) % TAU) + TAU) % TAU);
+  return from + cut(heading) - cut(from);
+}
+
+/** His right forearm, near the hand, where the jaws close. */
+function fatherArm(look: Look): { x: number; y: number; z: number } {
+  const { figure, at } = look.father;
+  return pose.armPoint('father', { x: at.x, y: at.y, z: at.z, yaw: figure.yaw.x, roll: at.roll, joints: (joint) => figure.joints[joint].x }, 1, 0.85);
+}
+
+function stepSharkLook(look: Look, world: World, scene: Scene, index: number, seconds: number): void {
+  const view = look.sharks[index]!;
+  const shark: Shark = world.sharks[index]!;
+  const gone = shark.mode === 'gone';
+  // One that flees only ever fades: caught by the light as it arrives, it is never seen at all.
+  const shown = gone ? 0 : shark.mode === 'flee' ? Math.min(view.alpha.x, clamp(1 - shark.time / 1.6, 0, 1)) : shark.mode === 'approach' ? Math.min(1, shark.time * 2) : 1;
+  pull(view.alpha, shown, feel(0.3, 1), seconds);
+  // Only light shows what is under the water: the lantern's, the lighthouse's or a fallen star's.
+  const swept = world.lighthouse.beam !== null && Math.abs(shark.x - world.lighthouse.beam) < 3;
+  const starlit = world.star.state === 'held' && Math.abs(shark.x - world.boat.x) < STAR.light + 3;
+  pull(view.seen, scene.playing && !gone && (shark.inLight || swept || starlit || shark.mode === 'bite') ? 1 : 0, feel(0.22, 1), seconds);
+  pull(view.eyes, scene.playing && shark.inLight ? 1 : 0, feel(0.2, 1), seconds);
+  if (gone) {
+    view.strike = view.release = null;
+    return;
+  }
+
+  // Unseen, it may be moved anywhere: seen, only by swimming.
+  if (view.alpha.x < 0.02 && shark.mode === 'approach') {
+    view.yaw.x = shark.side === 1 ? Math.PI : 0;
+    view.pitch.x = view.roll.x = view.off.x.x = view.off.y.x = 0;
+    view.z.x = lane(index);
+    view.strike = view.release = null;
+  }
+  view.swim += (4.2 + Math.min(Math.hypot(shark.vx, shark.vy), 9) * 1.2) * seconds;
+
+  const frame = afloat(look, world.boat.x);
+  const drawn = (): SharkPlace => ({ x: view.x, y: view.y, z: view.z.x, yaw: view.yaw.x, pitch: view.pitch.x, roll: view.roll.x, jaw: view.jaw.x });
+  let path: SharkPlace | null = null;
+  if (shark.mode === 'lunge' || shark.mode === 'bite') {
+    view.strike ??= newStrike(frame, drawn(), shark.side);
+    view.release = null;
+    const biting = shark.mode === 'bite';
+    path = strikeAt(view.strike, biting ? 1 : Math.min(1, shark.time / shark.lunge), frame, world.boat.air, biting ? fatherArm(look) : null, biting ? smooth(0, 0.12, shark.time) : 0);
+    // Jaws shut, it shakes its head.
+    if (biting) path = { ...path, yaw: path.yaw + Math.sin(shark.time * 34) * 0.07 * smooth(0, 0.1, shark.time), jaw: lerp(1, 0.3, smooth(0, 0.12, shark.time)) };
+  } else if (view.strike && (view.release?.seconds ?? 0) < RELEASE_SECONDS) {
+    // However it was sent away, it goes back out from the hull before it goes down.
+    view.release ??= { at: drawn(), seconds: 0 };
+    view.release.seconds += seconds;
+    path = releaseAt(view.release.at, view.release.seconds, view.strike.side, view.strike.near, frame);
+  } else {
+    view.strike = view.release = null;
+  }
+
+  if (path) {
+    view.x = path.x;
+    view.y = path.y;
+    follow(view.z, path.z, seconds);
+    follow(view.yaw, near(view.yaw.x, path.yaw), seconds);
+    follow(view.pitch, path.pitch, seconds);
+    follow(view.roll, path.roll, seconds);
+    follow(view.jaw, path.jaw, seconds);
+    view.off.x = { x: view.x - shark.x, v: 0 };
+    view.off.y = { x: view.y - shark.y, v: 0 };
+    return;
+  }
+
+  // Slowly enough that it swims back to where the rules have it, and never darts there.
+  pull(view.off.x, 0, feel(0.95, 1), seconds);
+  pull(view.off.y, 0, feel(0.95, 1), seconds);
+  view.x = shark.x + view.off.x.x;
+  view.y = shark.y + view.off.y.x;
+  const swim = Math.abs(shark.vx) > 0.7 ? (shark.vx > 0 ? 0 : Math.PI) : Math.round(view.yaw.x / Math.PI) * Math.PI;
+  pull(view.yaw, turnTo(view.yaw.x, swim, view.z.x > 0.2 ? 1 : -1), feel(0.6, 0.95), seconds);
+  const climb = Math.atan2(shark.vy, Math.abs(shark.vx) + 0.6);
+  const pitch = shark.mode === 'fall' ? clamp(climb, -1.15, 0.45) : clamp(Math.atan2(shark.vy, Math.abs(shark.vx) + 3) * 0.8, -0.5, 0.5);
+  pull(view.pitch, pitch, feel(0.3, 0.9), seconds);
+  pull(view.roll, shark.mode === 'fall' ? 0.5 : 0, feel(0.45, 0.8), seconds);
+  pull(view.jaw, shark.mode === 'stalk' ? 0.14 : shark.mode === 'circle' ? 0.08 : 0, feel(shark.mode === 'fall' ? 0.16 : 0.22, 0.85), seconds);
+  // Still near the surface on our side, it stays out there until it is deep enough to pass under the boat.
+  pull(view.z, view.z.x > 0.2 && view.y > -3 ? 1.75 : lane(index), feel(0.8, 1), seconds);
+}
+
+/** What calls the mother from her work. */
+function errandOf(world: World, scene: Scene): Errand {
+  if (world.phase === 'washing' || world.phase === 'ashore') return 'comfort';
+  if (world.phase === 'dawn' || world.phase === 'morning') return 'meet';
+  if (world.phase === 'out' && world.since < 3) return 'greet';
+  if (scene.invited) return 'wave';
+  return null;
+}
+
+/** Seconds between one turn of the asado and the next, and how long a turn takes. */
+const TURNING = { every: 4.2, taking: 1 };
+
+/** Where she stands: on the ground, or on her way in and out of the kitchen. */
+export const motherAt = (mum: Mother, ground: number): { x: number; y: number; z: number } => (mum.indoor > 0.001 ? onTheWay(mum.indoor) : { x: mum.x, y: ground, z: -0.1 });
+
+function stepMum(look: Look, world: World, scene: Scene, seconds: number, random: () => number): void {
+  const mum = look.mum;
+  const earlier = mum.time;
+  stepMother(mum, errandOf(world, scene), seconds, random);
+  const figure = look.mother;
+  const t = mum.time;
+  let angles: pose.Angles;
+  let yaw = facingYaw(mum.facing);
+  const phase = mum.stride * 3.6;
+
+  const busy = mum.errand === null && !mum.walking;
+  // Held where it was while she is away from the block or the line, so nothing on them jumps.
+  if (busy && (mum.chore === 'washing' || mum.chore === 'chopping')) look.cycle = (t / (mum.chore === 'washing' ? PEG_SECONDS : CHOP_SECONDS)) % 1;
+  const turning = busy && mum.chore === 'asado' && t % TURNING.every > TURNING.every - TURNING.taking;
+  if (turning && earlier % TURNING.every <= TURNING.every - TURNING.taking) look.home.turned += 1;
+
+  if (mum.errand === 'greet' || mum.errand === 'wave') {
+    const waving = mum.errand === 'greet' || mum.errandTime % 3.4 < 1.9;
+    angles = mum.walking ? pose.walking(phase) : waving ? pose.waving(world.time) : pose.STAND;
+    yaw = 0;
+  } else if (mum.errand === 'meet') {
+    angles = mum.walking ? pose.walking(phase, true) : pose.embracing;
+  } else if (mum.errand === 'comfort') {
+    angles = mum.walking ? pose.carrying(phase) : pose.embracing;
+  } else if (mum.chore === 'porch') {
+    angles = pose.lighting(phase, mum.walking);
+  } else if (mum.walking) {
+    angles = pose.walking(phase);
+  } else if (mum.chore === 'washing') angles = pose.pegging(look.cycle);
+  else if (mum.chore === 'chopping') angles = pose.chopping(look.cycle);
+  else if (mum.chore === 'asado') angles = turning ? pose.turningStake : pose.basting(t);
+  else if (mum.chore === 'baking') {
+    angles = pose.kneading(t);
+    // At the table under the window, turned our way.
+    yaw = -Math.PI / 2;
+  } else {
+    const strike = mum.length - FISHING.strike;
+    const reel = mum.length - FISHING.reel;
+    angles = t < FISHING.cast ? pose.casting(t) : t < strike ? pose.angling(t) : t < reel ? pose.striking : pose.reeling(t);
+  }
+  // Going in or coming out, she faces the way she walks.
+  if (mum.walking && mum.indoor > 0.001 && mum.indoor < KITCHEN_METRES - 0.001) yaw = onTheWay(mum.indoor).yaw + (mum.errand === null && mum.chore === 'baking' ? 0 : Math.PI);
+  pose.move(figure, angles, seconds);
+  pose.turn(figure, yaw, seconds);
+  const at = motherAt(mum, groundAt(mum.x));
+  pose.trail(figure, at.x, at.y, seconds);
+
+  const show = (prop: Prop, on: boolean) => pull(look.props[prop], on ? 1 : 0, feel(0.35, 1), seconds);
+  show('rod', busy && mum.chore === 'fishing');
+  show('axe', busy && mum.chore === 'chopping');
+  show('basket', mum.errand === null && mum.chore === 'washing');
+  show('shirt', busy && mum.chore === 'washing' && look.cycle > 0.25 && look.cycle < 0.72);
+  show('taper', mum.errand === null && mum.chore === 'porch');
+  show('blanket', mum.errand === 'comfort');
+  show('brush', busy && mum.chore === 'asado' && !turning);
+  show('dough', busy && mum.chore === 'baking');
+  const reeling = busy && mum.chore === 'fishing' && t > mum.length - FISHING.reel;
+  show('fish', reeling && mum.caught);
+  // The line runs out on the cast and comes back on the reel.
+  const out = busy && mum.chore === 'fishing' ? smooth(0.75, 1.5, t) * (1 - smooth(mum.length - FISHING.reel, mum.length - 0.1, t)) : 0;
+  pull(look.props.cast, out, feel(0.25, 1), seconds);
+
+  const { home } = look;
+  const baking = busy && mum.chore === 'baking';
+  pull(home.fire, mum.chore === 'asado' && busy ? 1 : 0.65, feel(1.6, 1), seconds);
+  pull(home.chimney, baking ? 1 : 0.3, feel(2.5, 1), seconds);
+  pull(home.turn, home.turned * Math.PI, feel(TURNING.taking, 0.9), seconds);
+  pull(home.door, mum.indoor > 0.3 && mum.indoor < KITCHEN_METRES - 1 ? 1 : 0, feel(0.5, 1), seconds);
+  pull(home.oven, baking ? 1 : 0.25, feel(1.5, 1), seconds);
+  // The salteñas appear one by one as she folds them, and are eaten slowly after.
+  home.saltenas = towards(home.saltenas, baking ? 5 : 0, seconds * (baking ? 0.55 : 0.07));
+  home.shirts.forEach((shirt, index) => pull(shirt, mum.shirts > index ? 1 : 0, feel(0.45, 0.7), seconds));
+  home.porch.forEach((lamp, index) => pull(lamp, mum.lamps > index ? 1 : 0, feel(0.6, 1), seconds));
+  // A lantern stands on the jetty for every trip won.
+  pull(home.won, world.night - 1, feel(1.2, 1), seconds);
+}
+
+/** Seconds from pouring the mate to putting it away, and when it changes hands. */
+const MATE = { length: 6.2, pour: 1.2, offer: 2.4, take: 3.1, back: 4.7, returned: 5.4 } as const;
+
+function stepMate(look: Look, world: World, seconds: number): void {
+  const { mate } = look;
+  const busy = !playable(world.phase) || world.boat.hop !== 'none' || world.sharks.some((shark) => hunting(shark.mode) || shark.mode === 'bite');
+  if (!playable(world.phase)) mate.served = false;
+  if (mate.time < 0) {
+    // Once on each crossing, in the calm after leaving.
+    if (!mate.served && !busy && atSea(world.boat.x) && world.director.atSea > 0.6 && world.director.atSea < 2.5) {
+      mate.time = 0;
+      mate.served = true;
+    }
+  } else {
+    mate.time += seconds;
+    // Anything that shows up, and it is put away.
+    if (mate.time > MATE.length || busy) mate.time = -1;
+  }
+  const t = mate.time;
+  pull(mate.shown, t >= 0 && t < MATE.length - 0.35 ? 1 : 0, feel(0.3, 1), seconds);
+  pull(mate.flask, t >= 0 && t < MATE.pour ? 1 : 0, feel(0.3, 1), seconds);
+  pull(mate.passed, t >= MATE.take && t < MATE.returned ? 1 : 0, feel(0.4, 1), seconds);
+  const hand = (who: Person, kind: 'father' | 'twin', side: 1 | -1) =>
+    pose.armPoint(kind, { x: who.at.x, y: who.at.y, z: who.at.z, yaw: who.figure.yaw.x, roll: who.at.roll, joints: (joint) => who.figure.joints[joint].x }, side);
+  const [his, hers] = [hand(look.father, 'father', 1), hand(look.twinB, 'twin', 1)];
+  const part = clamp(mate.passed.x, 0, 1);
+  mate.at = { x: lerp(his.x, hers.x, part), y: lerp(his.y, hers.y, part) + 0.02, z: lerp(his.z, hers.z, part) };
+  mate.pot = hand(look.father, 'father', -1);
+}
+
+function stepStarLook(look: Look, world: World, scene: Scene, seconds: number): void {
+  const { star } = world;
+  const view = look.star;
+  const on = scene.playing && playable(world.phase);
+  const water = waveHeight(star.x, 0, world.time, world.bore);
+  if (on && star.state === 'crossing') view.streak = star.time / STAR.crossing;
+  if (on && star.state === 'falling') {
+    const part = Math.min(1, star.time / STAR.falling) ** 1.6;
+    view.x = star.x + (1 - part) * 7;
+    view.y = lerp(12, water + 0.18, part);
+  }
+  if (on && star.state === 'floating') {
+    view.x = star.x;
+    view.y = water + 0.18;
+  }
+  // It brightens as it falls, so that it is never seen where it was not.
+  const glow = !on ? 0 : star.state === 'falling' ? smooth(0, 0.35, star.time) : star.state === 'floating' ? 1 - smooth(STAR.floating - 1.2, STAR.floating, star.time) * 0.85 : 0;
+  pull(view.sky, on && star.state === 'crossing' && star.time < STAR.crossing - 0.15 ? smooth(0, 0.2, star.time) : 0, feel(0.25, 1), seconds);
+  pull(view.glow, glow, feel(0.3, 1), seconds);
+  pull(view.held, on && star.state === 'held' ? 1 - smooth(STAR.held - 1.2, STAR.held, star.time) : 0, feel(0.35, 1), seconds);
+}
+
+function stepFamily(look: Look, world: World, scene: Scene, seconds: number): void {
+  const { phase, boat, time, since } = world;
+  const { father, twinA, twinB, wound, lighthouse } = look;
+  const hopStage = boat.hop;
+  const biting = world.sharks.some((shark) => shark.mode === 'bite');
+  // What is coming up beside them: he keeps it off with his arm over the side, and the girls pull away from it.
+  const coming = biting || world.sharks.some((shark) => shark.mode === 'lunge' && shark.time / shark.lunge > 0.3);
+  const fending = biting || (coming && hopStage === 'none');
+  const side = Math.cos(look.boat.yaw.x) >= 0 ? 1 : -1;
+  const { mate } = look;
+  const sharing = mate.time >= 0 && !coming;
+  const bitten = world.wound.bites > 0 && time - world.wound.since < 3.2 && (playable(phase) || phase === 'lamp');
+  const tended = world.wound.bites > 0 && time - world.wound.since > 0.6 && time - world.wound.since < 3.2 && playable(phase);
+  const hunted = world.sharks.some((shark) => shark.mode === 'lunge' || shark.mode === 'bite' || shark.mode === 'stalk' || shark.mode === 'dive');
+  const facing = facingYaw(boat.facing);
+
+  // Where each should be: aboard, or somewhere on land.
+  let fatherLand: { x: number; y: number } | null = null;
+  let twinALand: { x: number; y: number } | null = null;
+  let twinBLand: { x: number; y: number } | null = null;
+  let climbing = 0;
+  const off = (x: number) => ({ x, y: groundAt(x) });
+  if (phase === 'lamp') {
+    const door = PLACES.lighthouse - 0.95;
+    fatherLand = { x: door, y: groundAt(door) };
+    twinALand = off(PLACES.crank - 0.55);
+    twinBLand = off(PLACES.crank + 0.55);
+    if (Math.abs(father.x - door) < 0.4) climbing = lighthouse.progress;
+  } else if (phase === 'boarding') {
+    // Down first, then across, then aboard.
+    if (since < 1.7) {
+      fatherLand = off(since < 0.9 ? PLACES.lighthouse - 0.95 : PLACES.pier - 0.2);
+      twinALand = off(PLACES.pier + 0.2);
+      twinBLand = off(PLACES.pier + 0.7);
+    }
+  } else if (phase === 'morning' || (phase === 'dawn' && since > 1.6)) {
+    fatherLand = off(PLACES.jettyEnd - 0.1);
+    twinALand = off(PLACES.beach + 0.35);
+    twinBLand = off(PLACES.beach + 1.05);
+  } else if (phase === 'ashore') {
+    fatherLand = off(-0.9);
+    twinALand = off(-1.75);
+    twinBLand = off(-0.15);
+  }
+
+  // Up as fast as the light is set going; down hand over hand, never in a drop.
+  pull(lighthouse.climb, towards(lighthouse.climb.x, climbing, 1.3 * seconds), feel(0.2, 1), seconds);
+  const walker = (who: Person, seat: { x: number; y: number; z: number }, land: { x: number; y: number } | null) =>
+    place(look, world, who, seat, land, phase === 'dawn' ? 3 : 6, seconds);
+  const back = coming && playable(phase) ? -side * 0.2 : null;
+  const dad = walker(father, fending && playable(phase) ? { x: SEATS.father.x + 0.12, y: 0, z: side * 0.36 } : SEATS.father, fatherLand);
+  const green = walker(twinA, back === null ? SEATS.twinA : { ...SEATS.twinA, z: back }, twinALand);
+  // To take the mate she scoots along the thwart towards him.
+  const amberSeat = tended ? { ...SEATS.tend, z: side * SEATS.tend.z } : back !== null ? { ...SEATS.twinB, z: back } : sharing && mate.time > MATE.pour ? { ...SEATS.twinB, x: 0.68 } : SEATS.twinB;
+  const amber = walker(twinB, amberSeat, twinBLand);
+  // The stair up the lighthouse.
+  father.at.y += lighthouse.climb.x * 6.4;
+
+  // The father.
+  let angles: pose.Angles;
+  let yaw = facing;
+  if (phase === 'lamp') {
+    if (lighthouse.climb.x > 0.03) {
+      angles = pose.climbing(lighthouse.climb.x * 38);
+      yaw = Math.PI / 2;
+    } else if (dad.moving) {
+      angles = pose.walking(father.stride * 3.4, true);
+      yaw = facingYaw(dad.dir);
+    } else {
+      angles = pose.STAND;
+      yaw = 0;
+    }
+  } else if (phase === 'ashore') {
+    angles = dad.moving ? pose.walking(father.stride * 3.4) : pose.onSand(0.74);
+    yaw = Math.PI;
+  } else if (fatherLand) {
+    angles = dad.moving ? pose.walking(father.stride * 3.4) : phase === 'dawn' || phase === 'morning' ? pose.embracing : pose.STAND;
+    yaw = dad.moving ? facingYaw(dad.dir) : Math.PI;
+  } else if (biting) {
+    angles = pose.fending;
+    yaw = -Math.PI / 2;
+  } else if (bitten) {
+    angles = pose.hurt;
+  } else if (hopStage === 'crouch' || hopStage === 'settle') angles = pose.braced;
+  else if (hopStage === 'air') angles = pose.jumped;
+  else if (fending) {
+    angles = pose.fending;
+    yaw = -Math.PI / 2;
+  } else if (sharing) {
+    const t = mate.time;
+    angles = t < MATE.pour ? pose.pouring : t < MATE.offer ? pose.sipping : t < MATE.back + 0.7 ? pose.offering : pose.atMast;
+  } else angles = scene.invited ? pose.waving(time + 1) : pose.atMast;
+  pose.move(father.figure, angles, seconds);
+  pose.turn(father.figure, scene.invited && !scene.playing ? Math.PI : yaw, seconds);
+
+  // The girls.
+  const girl = (who: Person, walk: { moving: boolean; dir: number }, land: { x: number; y: number } | null, lag: number, tending: boolean) => {
+    let form: pose.Angles;
+    // Aboard, they sit turned a little towards us.
+    let turned = facing - 0.5 * Math.cos(facing);
+    if (phase === 'lamp') {
+      if (walk.moving) {
+        form = pose.walking(who.stride * 4.4, true);
+        turned = facingYaw(walk.dir);
+      } else {
+        form = pose.cranking(lighthouse.crank + lag * 3);
+        turned = lag > 0 ? Math.PI : 0;
+      }
+    } else if (phase === 'ashore') {
+      form = walk.moving ? pose.walking(who.stride * 4.4) : pose.onSand(0.42);
+      turned = Math.PI;
+    } else if (land) {
+      form = walk.moving ? pose.walking(who.stride * 4.4, true) : phase === 'dawn' || phase === 'morning' ? pose.cheering(time + lag) : pose.STAND;
+      turned = walk.moving ? facingYaw(walk.dir) : Math.PI;
+    } else if (tending) {
+      form = pose.tying(time, 0.22);
+      turned = who.at.x <= father.at.x ? 0 : Math.PI;
+    } else if (lag === 1 && sharing && mate.time > MATE.offer) {
+      form = mate.time < MATE.take + 0.4 || mate.time > MATE.back ? pose.receiving(0.14) : pose.supping(0.14);
+      // Round to face her father.
+      turned = facing + Math.PI;
+    } else if (hopStage === 'air') form = pose.leaping(0.14);
+    else if (coming) form = pose.cowering(0.14);
+    else if (hunted) form = pose.gripping(0.14);
+    else if (scene.invited) {
+      form = { ...pose.seated(0.14), armR: 2.6, elbowR: 0.4 + Math.sin(time * 9 + lag * 4) * 0.5 };
+      turned = Math.PI;
+    } else form = pose.seated(0.14);
+    pose.move(who.figure, form, seconds);
+    pose.turn(who.figure, turned, seconds);
+  };
+  girl(twinA, green, twinALand, 0, false);
+  girl(twinB, amber, twinBLand, 1, tended);
+  for (const who of [father, twinA, twinB]) pose.trail(who.figure, who.at.x, who.at.y, seconds);
+
+  pull(wound.shirt, world.wound.bites > 0 ? 1 : 0, feel(0.5, 1), seconds);
+  pull(wound.cloth, world.wound.bites > 0 && time - world.wound.since > 1.9 ? 1 : 0, feel(0.5, 0.9), seconds);
+  pull(look.wrap, phase === 'ashore' && look.mum.errand === 'comfort' && !look.mum.walking ? 1 : 0, feel(0.8, 1), seconds);
+}
+
+/** One step of everything that is drawn, after the rules have taken theirs. */
+export function stepLook(look: Look, world: World, scene: Scene, seconds: number, random: () => number): void {
+  // Between two nights, while nothing can be seen, everything goes back to the start.
+  if (veilOf(world) > 0.97) resetBehindVeil(look, world);
+  const goal = cameraGoal(world, scene.view, scene.playing);
+  if (!look.ready) {
+    // The first frame starts where it means to be.
+    Object.assign(look.camera.x, { x: goal.x });
+    Object.assign(look.camera.ppm, { x: goal.ppm });
+    Object.assign(look.camera.line, { x: goal.line });
+    Object.assign(look.camera.eye, { x: goal.eye });
+    look.camera.toward = goal.x;
+    look.boat.buoy.x = waveHeight(world.boat.x, 0, world.time);
+    look.boat.y = look.boat.buoy.x;
+    look.ready = true;
+  }
+  const follow = scene.playing && (playable(world.phase) || world.phase === 'washing');
+  // Crossing the whole sea, it travels and never whips round.
+  look.camera.toward = towards(look.camera.toward, goal.x, PAN * seconds);
+  pull(look.camera.x, look.camera.toward, feel(follow ? 0.8 : 1.5, 1), seconds);
+  pull(look.camera.ppm, goal.ppm, feel(1.6, 1), seconds);
+  pull(look.camera.line, goal.line, feel(1.6, 1), seconds);
+  pull(look.camera.eye, goal.eye, feel(1.6, 1), seconds);
+
+  stepBoatLook(look, world, scene.playing, seconds);
+
+  const { lighthouse } = look;
+  const holding = world.lighthouse.progress > lighthouse.progress + 1e-6 && world.since >= DISEMBARK_SECONDS;
+  lighthouse.crank += holding ? 7 * seconds : 0;
+  lighthouse.progress = world.lighthouse.progress;
+  pull(lighthouse.lit, world.lighthouse.lit ? 1 : 0, feel(1.4, 1), seconds);
+  const beam = scene.playing && (world.phase === 'back' || world.phase === 'boarding') ? world.lighthouse.beam : null;
+  // Slow enough that the first frame of a new sweep is still all but unseen.
+  pull(lighthouse.glow, beam === null ? 0 : 1, feel(0.46, 1), seconds);
+  // It sets off again from the lighthouse only once the last sweep has faded out.
+  if (beam !== null && (lighthouse.glow.x < 0.05 || Math.abs(beam - lighthouse.beam) < BEAM.speed * 0.1)) lighthouse.beam = beam;
+
+  stepMum(look, world, scene, seconds, random);
+  stepFamily(look, world, scene, seconds);
+  // After the family: the jaws and the mate go to where their hands are.
+  stepMate(look, world, seconds);
+  world.sharks.forEach((_, index) => stepSharkLook(look, world, scene, index, seconds));
+  stepStarLook(look, world, scene, seconds);
+  pull(look.dawn, world.phase === 'dawn' || world.phase === 'morning' ? 1 : 0, feel(6, 1), seconds);
+}
+
+/** Between two nights, while nothing can be seen, everyone and everything goes back to the start. */
+function resetBehindVeil(look: Look, world: World): void {
+  const put = (value: Spring, x: number) => Object.assign(value, { x, v: 0 });
+  for (const who of ['father', 'twinA', 'twinB'] as const) {
+    put(look[who].ashore, 0);
+    put(look[who].seat.x, SEATS[who].x);
+    put(look[who].seat.y, SEATS[who].y);
+    put(look[who].seat.z, SEATS[who].z);
+  }
+  put(look.boat.yaw, 0);
+  put(look.boat.tilt, 0);
+  put(look.boat.buoy, waveHeight(world.boat.x, 0, world.time));
+  put(look.boat.cold, 0);
+  put(look.boat.ring, 1);
+  put(look.boat.roll, 0);
+  for (const shark of look.sharks) put(shark.alpha, 0);
+  Object.assign(look.mate, { time: -1, served: false });
+  put(look.mate.shown, 0);
+  put(look.star.glow, 0);
+  put(look.star.held, 0);
+  put(look.wound.shirt, 0);
+  put(look.wound.cloth, 0);
+  put(look.wrap, 0);
+  put(look.lighthouse.lit, 0);
+  put(look.lighthouse.glow, 0);
+  put(look.lighthouse.climb, 0);
+  put(look.dawn, 0);
+  look.ready = false;
+}
+
+/** Runs the look on a still world, so that the first picture shows everyone already in their places. */
+export function settle(look: Look, world: World, scene: Scene, seconds: number, random: () => number): void {
+  for (let i = 0; i < 240; i += 1) stepLook(look, world, scene, seconds, random);
+}

@@ -51,6 +51,9 @@ export const shell: Translated<typeof english> = {
   'login.demoEnded': 'Tu sesión de demo terminó. Empezá una nueva cuando quieras.',
   'login.captchaLoadFailed': 'No se pudo cargar la verificación de seguridad. Revisá tu conexión y probá de nuevo.',
   'login.captchaRetry': 'Probar de nuevo',
+  'login.newBackground': 'Fondo nuevo',
+  'login.seaGame': 'Jugá el juego del mar de noche: navegá hasta el faro',
+  'login.backToSignIn': 'Volver al ingreso',
 
   'period.label': 'Período del informe',
   'period.all': 'Todo',

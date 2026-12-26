@@ -95,8 +95,16 @@ jobs:
           cache: 'npm'
           cache-dependency-path: apps/web/package-lock.json
 
+      # Motion+ comes from a private registry: the token is a repository secret (MOTION_TOKEN).
       - name: Install Frontend Dependencies
+        env:
+          MOTION_TOKEN: ${{ secrets.MOTION_TOKEN }}
         run: |
+          if [ -z "$MOTION_TOKEN" ]; then
+            echo "::error title=MOTION_TOKEN is missing::The web app needs a Motion+ token to install motion-plus. GitHub gives no secrets to pull requests from forks or from Dependabot. See the README, Motion+ token."
+            exit 1
+          fi
+          npm config set "//api.motion.dev/npm/:_authToken" "$MOTION_TOKEN" --location=user
           cd apps/web
           npm ci
 
@@ -130,7 +138,9 @@ jobs:
         run: docker build -t portfolio-api:ci apps/api
 
       - name: Build the web image
-        run: docker build --build-arg VITE_GOOGLE_CLIENT_ID=ci-client-id -t portfolio-web:ci apps/web
+        env:
+          MOTION_TOKEN: ${{ secrets.MOTION_TOKEN }}
+        run: docker build --secret id=motion_token,env=MOTION_TOKEN --build-arg VITE_GOOGLE_CLIENT_ID=ci-client-id -t portfolio-web:ci apps/web
 
       - name: Build the backup image
         run: docker build -t portfolio-backup:ci infrastructure/backup

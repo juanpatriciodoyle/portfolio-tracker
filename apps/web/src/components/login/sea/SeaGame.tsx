@@ -1,0 +1,347 @@
+/**
+ * The night itself, over the whole window. The rules step 120 times a second on Motion's frame loop and each frame is
+ * drawn between the last two steps; React renders only when the screen changes, never per frame.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronsDown, ChevronsUp, Flashlight, Heart, Mouse, MoveHorizontal, Play, RotateCcw, Sailboat } from 'lucide-react';
+import { cancelFrame, frame } from 'motion/react';
+import { useAway } from '../../../hooks/useAway';
+import { useHover } from '../../../hooks/useHover';
+import { useLoginRoom } from '../../../hooks/useLoginRoom';
+import { useQuietZone } from '../../../hooks/useQuietZone';
+import { useTranslation } from '../../../i18n/useTranslation';
+import { project, thingAt, unproject, type View } from '../../../lib/sea/camera';
+import { newLook, settle, stepLook } from '../../../lib/sea/look';
+import { clamp, towards } from '../../../lib/sea/math';
+import { NIGHT_KEY, readNight } from '../../../lib/sea/nights';
+import { capture, mix, newPose, type Pose } from '../../../lib/sea/pose';
+import { judge, newQuality } from '../../../lib/sea/quality';
+import { startNight, stepWorld } from '../../../lib/sea/step';
+import { groundAt, LIVES, newWorld, NO_INPUT, playable, STEP, type World } from '../../../lib/sea/world';
+import { createControls } from './controls';
+import { createStage, LAMP_RING, type Marks } from './stage';
+import { tonight } from './tonight';
+import './sea.css';
+
+export type SeaScreen = 'rest' | 'invited' | 'playing';
+
+/** Where keys and clicks are not for the game. Its own button is: a key pressed on it starts the night. */
+const NOT_FOR_THE_GAME = '.login__card, .login__language, button:not(.sea-ui__invite), a, input, select, textarea';
+/** How long a last-instant flash slows the world down, and by how much. */
+const SLOW = { seconds: 0.55, pace: 0.4 };
+
+function kept(): string | null {
+  try {
+    return localStorage.getItem(NIGHT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function keep(night: number): void {
+  try {
+    localStorage.setItem(NIGHT_KEY, String(night));
+  } catch {
+    // Blocked storage: the night reached lasts until the page is left.
+  }
+}
+
+/** The keys and the mouse, drawn: there are no words in the scene. */
+function Hints() {
+  return (
+    <div className="sea-hints" aria-hidden="true">
+      <div className="sea-hints__row">
+        <span className="sea-hints__pair">
+          <kbd><ArrowLeft size={14} /></kbd>
+          <kbd><ArrowRight size={14} /></kbd>
+          <Sailboat size={18} />
+        </span>
+        <span className="sea-hints__pair">
+          <kbd><ArrowUp size={14} /></kbd>
+          <ChevronsUp size={18} />
+        </span>
+        <span className="sea-hints__pair">
+          <kbd><ArrowDown size={14} /></kbd>
+          <ChevronsDown size={18} />
+        </span>
+        <span className="sea-hints__pair">
+          <kbd className="sea-hints__space" />
+          <Flashlight size={18} />
+        </span>
+      </div>
+      <div className="sea-hints__row">
+        <span className="sea-hints__pair">
+          <Mouse size={20} />
+          <MoveHorizontal size={16} />
+          <Sailboat size={18} />
+        </span>
+        <span className="sea-hints__pair">
+          <Mouse size={20} />
+          <ArrowUp size={14} />
+          <ChevronsUp size={18} />
+        </span>
+        <span className="sea-hints__pair">
+          <Mouse size={20} />
+          <ArrowDown size={14} />
+          <ChevronsDown size={18} />
+        </span>
+        <span className="sea-hints__pair">
+          <Mouse size={20} className="sea-hints__pressed" />
+          <Flashlight size={18} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+interface Running {
+  world: World;
+  drawn: Pose;
+  start: () => boolean;
+  leave: () => void;
+}
+
+export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) => void }) {
+  const { t } = useTranslation();
+  const [screen, setScreenState] = useState<SeaScreen>('rest');
+  /** The night has ended and waits to be played again. */
+  const [again, setAgain] = useState(false);
+  /** The father's lives left on this trip. */
+  const [lives, setLives] = useState(LIVES);
+  const [focused, setFocused] = useState(false);
+  const screenRef = useRef<SeaScreen>('rest');
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const lamp = useRef<HTMLDivElement>(null);
+  const view = useRef<View>({ width: window.innerWidth, height: window.innerHeight, bottom: window.innerHeight * 0.7 });
+  const running = useRef<Running | null>(null);
+  const quiet = useQuietZone();
+  const quietRef = useRef(quiet);
+
+  const setScreen = useCallback((next: SeaScreen) => {
+    screenRef.current = next;
+    setScreenState(next);
+  }, []);
+
+  const report = useRef(onScreen);
+  useEffect(() => {
+    report.current = onScreen;
+    quietRef.current = quiet;
+  });
+  useEffect(() => {
+    report.current?.(screen);
+  }, [screen]);
+  useEffect(() => () => report.current?.('rest'), []);
+
+  useLoginRoom((bottom) => {
+    view.current.bottom = bottom || view.current.height * 0.7;
+  });
+
+  useEffect(() => {
+    const element = canvas.current!;
+    const stage = createStage(element);
+    const world = newWorld(readNight(kept()));
+    const look = newLook(tonight());
+    const quality = newQuality();
+    let previous = newPose();
+    let next = newPose();
+    const drawn = newPose();
+    let owed = 0;
+    let calm = 1;
+    let pace = 1;
+    let slowFor = 0;
+    let seen = 0;
+    let over = false;
+    let hearts = LIVES;
+
+    const resize = () => {
+      view.current.width = element.clientWidth || window.innerWidth;
+      view.current.height = element.clientHeight || window.innerHeight;
+      stage.resize(view.current);
+    };
+    resize();
+
+    const ended = () => world.phase === 'morning' || (world.phase === 'ashore' && world.since > 1.2);
+
+    const start = () => {
+      if (screenRef.current === 'playing') return ended() && startNight(world);
+      if (screenRef.current !== 'invited' || quietRef.current()) return false;
+      // A night left half way goes on where it was.
+      if (world.phase === 'moored' || ended()) startNight(world);
+      setScreen('playing');
+      (document.activeElement as HTMLElement | null)?.blur();
+      return true;
+    };
+    const controls = createControls({
+      playing: () => screenRef.current === 'playing',
+      over: ended,
+      onStart: start,
+      onLeave: () => leave(),
+      ignores: (target) => target instanceof Element && target.closest(NOT_FOR_THE_GAME) !== null,
+    });
+    const leave = () => {
+      if (screenRef.current === 'rest') return;
+      controls.release();
+      setScreen('rest');
+    };
+    running.current = { world, drawn, start, leave };
+
+    const toWorld = (x: number, y: number) => unproject(drawn.camera, view.current, x, y);
+
+    settle(look, world, { view: view.current, playing: false, invited: false }, STEP, Math.random);
+    capture(world, look, view.current, groundAt(look.mum.x), next);
+    mix(next, next, 1, previous);
+    mix(next, next, 1, drawn);
+
+    const update = ({ delta }: { delta: number }) => {
+      const seconds = Math.min(delta, 100) / 1000;
+      const playing = screenRef.current === 'playing';
+      // While someone is signing in, the whole scene eases to a stop.
+      calm = towards(calm, !playing && quietRef.current() ? 0 : 1, seconds * 1.6);
+      slowFor = Math.max(0, slowFor - seconds);
+      pace = towards(pace, slowFor > 0 ? SLOW.pace : 1, seconds * 5);
+      owed += seconds * calm * pace;
+      while (owed >= STEP) {
+        owed -= STEP;
+        // Left half way, the night waits; the sea itself goes on.
+        if (playing || world.phase === 'moored') {
+          const events = stepWorld(world, playing ? controls.read(toWorld) : NO_INPUT, Math.random);
+          if (events.length > 0) {
+            stage.burst(events);
+            for (const event of events) {
+              if (event.type === 'flash') slowFor = SLOW.seconds;
+              // The rules have already made the next trip harder.
+              if (event.type === 'won') keep(world.night);
+            }
+          }
+        } else world.time += STEP;
+        stepLook(look, world, { view: view.current, playing, invited: screenRef.current === 'invited' }, STEP, Math.random);
+        [previous, next] = [next, previous];
+        capture(world, look, view.current, groundAt(look.mum.x), next);
+      }
+      const waiting = playing && ended();
+      if (waiting !== over) {
+        over = waiting;
+        setAgain(waiting);
+      }
+      const left = Math.max(0, LIVES - world.wound.bites);
+      if (left !== hearts) {
+        hearts = left;
+        setLives(left);
+      }
+    };
+
+    const marks: Marks = { charge: false, lamp: false };
+    let placed = '';
+    /** Which marks the scene shows, and the keys by the lighthouse: only transforms and opacity touch the page. */
+    const mark = (pose: Pose) => {
+      const playing = screenRef.current === 'playing';
+      marks.charge = playing && playable(world.phase) && (pose.boat.cold > 0.01 || pose.boat.ring < 0.995);
+      marks.lamp = playing && world.phase === 'lamp' && !world.lighthouse.lit;
+      const hold = lamp.current;
+      if (!hold) return;
+      const at = project(pose.camera, view.current, LAMP_RING.x, LAMP_RING.y, pose.island.z);
+      const next = marks.lamp ? `translate(${at.sx.toFixed(1)}px, ${at.sy.toFixed(1)}px)` : placed;
+      if (next !== placed) hold.style.transform = placed = next;
+      const opacity = marks.lamp ? '1' : '0';
+      if (hold.style.opacity !== opacity) hold.style.opacity = opacity;
+    };
+
+    let shown = false;
+    const render = ({ delta }: { delta: number }) => {
+      if (shown) stage.quality(judge(quality, delta / 1000));
+      mix(previous, next, owed / STEP, drawn);
+      const passed = clamp(drawn.time - seen, 0, 0.1);
+      seen = drawn.time;
+      mark(drawn);
+      if (stage.draw(drawn, view.current, passed, marks) && !shown) {
+        shown = true;
+        element.dataset.drawn = 'true';
+      }
+    };
+
+    frame.update(update, true);
+    frame.render(render, true);
+
+    const hidden = () => document.hidden && leave();
+    window.addEventListener('resize', resize);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      cancelFrame(update);
+      cancelFrame(render);
+      window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', hidden);
+      controls.dispose();
+      stage.dispose();
+      running.current = null;
+    };
+  }, [setScreen]);
+
+  const find = useCallback((x: number, y: number) => {
+    const game = running.current;
+    return game ? thingAt(x, y, game.drawn, view.current) : null;
+  }, []);
+  const near = useCallback((x: number, y: number) => find(x, y) !== null, [find]);
+
+  useHover(screen === 'rest', quiet, find, () => setScreen('invited'));
+  useAway(screen === 'invited' && !focused, near, quiet, () => setScreen('rest'));
+
+  return (
+    <>
+      <div className="sea" data-screen={screen}>
+        <canvas ref={canvas} className="sea__canvas" aria-hidden="true" />
+        <div className="sea__grain" aria-hidden="true" />
+      </div>
+      <div className="sea-ui">
+        {screen !== 'playing' && (
+          <button
+            type="button"
+            className="sea-ui__invite"
+            aria-label={t('login.seaGame')}
+            onFocus={() => {
+              setFocused(true);
+              if (screenRef.current === 'rest') setScreen('invited');
+            }}
+            onBlur={() => {
+              setFocused(false);
+              if (screenRef.current === 'invited') setScreen('rest');
+            }}
+            onClick={() => {
+              if (screenRef.current === 'rest') setScreen('invited');
+              running.current?.start();
+            }}
+          >
+            <Play size={18} aria-hidden="true" />
+          </button>
+        )}
+        {screen === 'playing' && (
+          <button type="button" className="sea-ui__back" onClick={() => running.current?.leave()}>
+            <ArrowLeft size={16} aria-hidden="true" />
+            {t('login.backToSignIn')}
+          </button>
+        )}
+        {screen === 'playing' && (
+          <div className="sea-lives" aria-hidden="true">
+            {Array.from({ length: LIVES }, (_, index) => (
+              <Heart key={index} size={22} className="sea-lives__heart" data-lost={index >= lives ? '' : undefined} />
+            ))}
+          </div>
+        )}
+        {screen === 'invited' && <Hints />}
+        {again && (
+          <div className="sea-again" aria-hidden="true">
+            <RotateCcw size={20} />
+            <kbd className="sea-hints__space" />
+            <Mouse size={20} className="sea-hints__pressed" />
+          </div>
+        )}
+        <div ref={lamp} className="sea-ui__lamp" aria-hidden="true">
+          <Flashlight size={20} />
+          <span className="sea-ui__lamp-keys">
+            <kbd className="sea-hints__space" />
+            <Mouse size={16} className="sea-hints__pressed" />
+          </span>
+        </div>
+      </div>
+    </>
+  );
+}

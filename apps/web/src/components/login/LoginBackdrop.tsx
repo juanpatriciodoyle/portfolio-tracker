@@ -1,41 +1,12 @@
-import { useEffect } from 'react';
-import { useMotionValue, useSpring, useTransform, type MotionValue } from 'motion/react';
 import * as m from 'motion/react-m';
-import { layerShift, pointerFromCentre } from '../../lib/parallax';
-import { prefersReducedMotion } from '../../lib/prefersReducedMotion';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { useLayer, usePointerDrift } from '../../hooks/usePointerDrift';
+import { REDUCED_MOTION_QUERY } from '../../lib/prefersReducedMotion';
 
 /** A mouse or trackpad: a finger has no resting position for the scene to follow. */
 const FINE_POINTER_QUERY = '(pointer: fine)';
-/** Heavy and settled: the scene drifts after the pointer and never overshoots. */
-const DRIFT = { visualDuration: 0.9, bounce: 0 };
 /** How far each layer travels at the edge of the screen, in pixels: the further back, the less. */
 const DEPTH = { far: 10, middle: 24, near: 48 };
-
-function useLayer(x: MotionValue<number>, y: MotionValue<number>, depth: number) {
-  return {
-    x: useTransform(() => layerShift(x.get(), depth)),
-    y: useTransform(() => layerShift(y.get(), depth)),
-  };
-}
-
-/** Where the pointer is, smoothed. Only motion values change: following the pointer renders nothing again. */
-function usePointerDrift() {
-  const rawX = useMotionValue(0);
-  const rawY = useMotionValue(0);
-
-  useEffect(() => {
-    if (prefersReducedMotion() || typeof window.matchMedia !== 'function' || !window.matchMedia(FINE_POINTER_QUERY).matches) return;
-    const follow = (event: PointerEvent) => {
-      const at = pointerFromCentre({ x: event.clientX, y: event.clientY }, { width: window.innerWidth, height: window.innerHeight });
-      rawX.set(at.x);
-      rawY.set(at.y);
-    };
-    window.addEventListener('pointermove', follow, { passive: true });
-    return () => window.removeEventListener('pointermove', follow);
-  }, [rawX, rawY]);
-
-  return [useSpring(rawX, DRIFT), useSpring(rawY, DRIFT)] as const;
-}
 
 /**
  * The scene behind the way in: a grid far off, a portfolio's line in the middle distance and a few pieces of the app up
@@ -43,7 +14,9 @@ function usePointerDrift() {
  * assistive technology and never takes a click.
  */
 export default function LoginBackdrop() {
-  const [x, y] = usePointerDrift();
+  const mouse = useMediaQuery(FINE_POINTER_QUERY);
+  const calm = useMediaQuery(REDUCED_MOTION_QUERY);
+  const [x, y] = usePointerDrift(mouse && !calm);
   const far = useLayer(x, y, DEPTH.far);
   const middle = useLayer(x, y, DEPTH.middle);
   const near = useLayer(x, y, DEPTH.near);

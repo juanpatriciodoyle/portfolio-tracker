@@ -96,6 +96,7 @@ services:
       context: ./apps/web
       args:
         VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      secrets: [motion_token]
     image: portfolio-web:latest
     restart: unless-stopped
     ports:
@@ -137,3 +138,8 @@ networks:
 
 volumes:
   db_data: {}
+
+# Used while the web image is built, never by a running container.
+secrets:
+  motion_token:
+    environment: MOTION_TOKEN

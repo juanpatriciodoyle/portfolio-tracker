@@ -1,9 +1,13 @@
 # The web app for a small always-on machine. Build:
-#   docker build --build-arg VITE_GOOGLE_CLIENT_ID=<your client id> -t portfolio-web apps/web
+#   docker build --secret id=motion_token,env=MOTION_TOKEN --build-arg VITE_GOOGLE_CLIENT_ID=<your client id> -t portfolio-web apps/web
 FROM node:22-alpine AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json package-lock.json .npmrc ./
+# Motion+ comes from a private registry. The token arrives as a build secret: it is in no layer and no image.
+RUN --mount=type=secret,id=motion_token \
+    sh -c 'test -s /run/secrets/motion_token || { echo "MOTION_TOKEN is missing: see README, Motion+ token" >&2; exit 1; }; \
+      printf "//api.motion.dev/npm/:_authToken=%s\n" "$(cat /run/secrets/motion_token)" > /tmp/npmrc \
+      && npm ci --userconfig /tmp/npmrc && rm /tmp/npmrc'
 COPY . .
 # The Google client id is public but belongs to one deployment, so it is set at build time.
 ARG VITE_GOOGLE_CLIENT_ID=

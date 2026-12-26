@@ -16,6 +16,9 @@
   top: 16px;
   right: 16px;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 /* `margin: auto` centres and, unlike `align-items`, lets a short screen scroll to the top of it. */
 .login__content {
@@ -161,6 +164,18 @@
 }
 .login__privacy:hover { color: var(--text-primary); }
 
+/* ---------- The night sea, on trial ---------- */
+
+/* At rest the way in sits in the middle. It lifts a little to invite, and leaves the window to be played. */
+.login--sea .login__content,
+.login--sea .login__language {
+  transition: translate var(--motion-enter) var(--ease-out), opacity var(--motion-enter) var(--ease-out);
+}
+.login--sea.is-invited .login__content { translate: 0 -36px; }
+.login--sea.is-playing { overflow: hidden; }
+.login--sea.is-playing .login__content { translate: 0 -60vh; opacity: 0; pointer-events: none; }
+.login--sea.is-playing .login__language { translate: 0 -72px; opacity: 0; pointer-events: none; }
+
 /* ---------- The scene ---------- */
 
 .login-backdrop {
@@ -248,6 +263,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .login--sea .login__content, .login--sea .login__language { transition: none; }
   .login-backdrop__layer { will-change: auto; }
   .login-backdrop__chart { animation: none; }
   .login-piece { animation: hero-fade 0.25s ease backwards; }

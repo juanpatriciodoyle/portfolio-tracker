@@ -83,6 +83,12 @@ cp apps/api/.env.example apps/api/.env      # fill in the values; see the commen
 ./dev.sh                                    # Postgres + API :3000 + web :5173
 ```
 
+**Motion+ token.** The web app uses `motion-plus`, a package from Motion's private registry, so installing it needs a [Motion+ token](https://motion.dev/dashboard/tokens). The token is a secret and never goes in the repository:
+
+- On your machine, save it once in your own npm settings: `npm config set "//api.motion.dev/npm/:_authToken" <token> --location=user`.
+- CI reads it from the repository secret `MOTION_TOKEN`.
+- The production build reads `MOTION_TOKEN` from `.env.production` and passes it to Docker as a build secret, which needs the `buildx` plugin. No running container gets it.
+
 Tests are hermetic (no network, no database): `npm test` inside `apps/api` or `apps/web`. `npm run test:integration` in `apps/api` uses a disposable Postgres.
 
 ## Deploy

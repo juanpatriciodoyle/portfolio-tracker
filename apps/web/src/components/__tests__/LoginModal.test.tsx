@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { GUEST_ENDED_KEY } from '../../lib/guestSession';
 import { createMemoryStorage } from '../../test/memoryStorage';
 import { HumanCheckIncompleteError } from '../../lib/humanCheck';
@@ -51,6 +51,19 @@ vi.mock('@simplewebauthn/browser', () => ({
   browserSupportsWebAuthn: () => passkeys.supported,
   startAuthentication: passkeys.startAuthentication,
   startRegistration: vi.fn(),
+}));
+
+// The sea says what it needs of the screen; what it draws is tested with it.
+vi.mock('../login/sea/SeaBackdrop', () => ({
+  default: ({ onScreen }: { onScreen: (screen: string) => void }) => (
+    <>
+      {['rest', 'invited', 'playing'].map((screen) => (
+        <button key={screen} type="button" onClick={() => onScreen(screen)}>
+          sea {screen}
+        </button>
+      ))}
+    </>
+  ),
 }));
 
 const ANA = { id: 'u1', email: 'ana@example.com', name: 'Ana', country: 'Spain', isAdmin: false, hasPasskey: false, isGuest: false };
@@ -388,5 +401,73 @@ describe('LoginModal: the human check', () => {
     googleConfig.configured = false;
     render(<LoginModal onSuccess={vi.fn()} />);
     expect(humanCheck.mounted).toBe(0);
+  });
+});
+
+describe('the background on trial', () => {
+  const trial = () => screen.queryByRole('switch', { name: 'New background' });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('starts on the current background, switches to the new one and remembers it', () => {
+    const { container, unmount } = render(<LoginModal onSuccess={() => undefined} />);
+    expect(trial()).toHaveAttribute('aria-checked', 'false');
+    expect(container.querySelector('.login')).not.toHaveClass('login--sea');
+
+    fireEvent.click(trial()!);
+    expect(trial()).toHaveAttribute('aria-checked', 'true');
+    expect(container.querySelector('.login')).toHaveClass('login--sea');
+    unmount();
+
+    render(<LoginModal onSuccess={() => undefined} />);
+    expect(trial()).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('still switches where the browser blocks storage', () => {
+    const blocked = () => {
+      throw new Error('blocked');
+    };
+    vi.stubGlobal('localStorage', { ...createMemoryStorage(), getItem: blocked, setItem: blocked });
+    render(<LoginModal onSuccess={() => undefined} />);
+
+    fireEvent.click(trial()!);
+    expect(trial()).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('lifts the way in to invite, and puts it out of reach while the game is played', async () => {
+    localStorage.setItem('login.background', 'sea');
+    const { container } = render(<LoginModal onSuccess={() => undefined} />);
+    const login = container.querySelector('.login')!;
+    const content = container.querySelector('.login__content')!;
+    const language = container.querySelector('.login__language')!;
+
+    fireEvent.click(await screen.findByRole('button', { name: 'sea invited' }));
+    expect(login).toHaveClass('is-invited');
+    expect(content).not.toHaveAttribute('inert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'sea playing' }));
+    expect(login).toHaveClass('is-playing');
+    expect(content).toHaveAttribute('inert');
+    expect(language).toHaveAttribute('inert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'sea rest' }));
+    expect(login).not.toHaveClass('is-playing');
+    expect(content).not.toHaveAttribute('inert');
+  });
+
+  it('comes after the way in, so that Tab reaches signing in first', async () => {
+    localStorage.setItem('login.background', 'sea');
+    const { container } = render(<LoginModal onSuccess={() => undefined} />);
+    const sea = await screen.findByRole('button', { name: 'sea rest' });
+    expect(container.querySelector('.login__content')!.compareDocumentPosition(sea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('cannot be reached outside development, whatever was remembered', () => {
+    localStorage.setItem('login.background', 'sea');
+    vi.stubEnv('DEV', false);
+    const { container } = render(<LoginModal onSuccess={() => undefined} />);
+
+    expect(trial()).toBeNull();
+    expect(container.querySelector('.login')).not.toHaveClass('login--sea');
   });
 });
