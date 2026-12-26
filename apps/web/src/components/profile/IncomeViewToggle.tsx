@@ -1,5 +1,6 @@
 import type { MessageKey } from '../../i18n/catalogs';
 import { useTranslation } from '../../i18n/useTranslation';
+import SlidingIndicator from '../SlidingIndicator';
 import type { IncomeView } from './phaseRatios';
 
 const OPTIONS: readonly { value: IncomeView; label: MessageKey }[] = [
@@ -29,6 +30,7 @@ export default function IncomeViewToggle({ phaseId, value, onChange }: IncomeVie
             onChange={() => onChange(option.value)}
             className="visually-hidden"
           />
+          {option.value === value && <SlidingIndicator id={`income-view-${phaseId}`} choice={value} className="income-view-toggle__mark" radius={999} />}
           {t(option.label)}
         </label>
       ))}

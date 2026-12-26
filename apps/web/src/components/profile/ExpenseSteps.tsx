@@ -5,10 +5,11 @@ import type { CreateBillingRecordRequest, CreateFixedCostRequest, LivingPhaseDto
 import type { MutationResult } from '../../lib/apiErrors';
 import { clampDateYear, keepDecimal } from '../../lib/inputFilters';
 import { defaultExpensePhase } from '../../lib/phaseRouting';
-import WizardModal from '../wizard/WizardModal';
+import WizardFrame from '../wizard/WizardFrame';
 import type { WizardStepInfo } from '../wizard/MilestoneBar';
 import { withPeriod, withVendor, type BillField, type BillFormContext } from './billForm';
 import CategoryChips from './CategoryChips';
+import PdfPicker from './PdfPicker';
 import { describeDocumentFailure } from './describeDocument';
 import {
   frequencyOptions,
@@ -34,9 +35,11 @@ export interface ExpenseStepsProps {
   blanks?: readonly BillField[];
   phases: readonly LivingPhaseDto[];
   context: BillFormContext;
-  /** True when a "How do you want to add it?" step comes before these, so the bar and Back account for it. */
-  hasStartStep: boolean;
-  onBackFromFirst?: () => void;
+  /**
+   * PDFs chosen on the "How do you want to add it?" step, which comes before the questions when this is given: what was
+   * typed is still here after going back to it.
+   */
+  onFiles?: (files: File[]) => void;
   /** A home chosen by the person for a document; otherwise the days decide. */
   chosenPhaseId?: string | null;
   /** Shown above the first step's fields: what a document needs the person to know. */
@@ -70,8 +73,7 @@ export default function ExpenseSteps({
   blanks = [],
   phases,
   context,
-  hasStartStep,
-  onBackFromFirst,
+  onFiles,
   chosenPhaseId = null,
   notices,
   preview,
@@ -87,12 +89,13 @@ export default function ExpenseSteps({
   const id = useId();
   const heading = title ?? t('bill.addExpense');
   const [form, setForm] = useState<ExpenseForm>(initial);
-  const [step, setStep] = useState<ExpenseStepId>('who');
+  const hasStartStep = onFiles !== undefined;
+  const [step, setStep] = useState<ExpenseStepId | 'start'>(hasStartStep ? 'start' : 'who');
   const [errors, setErrors] = useState<ExpenseErrors>({});
   const { run, pending: busy } = useSubmitOnce();
 
   const ids = stepsFor(form);
-  const position = Math.max(ids.indexOf(step), 0);
+  const position = step === 'start' ? 0 : Math.max(ids.indexOf(step), 0);
   const isLast = position === ids.length - 1;
   const milestones: WizardStepInfo[] = [
     ...(hasStartStep ? [{ id: 'start', label: t('expense.step.start') }] : []),
@@ -130,6 +133,10 @@ export default function ExpenseSteps({
   };
 
   const next = () => {
+    if (step === 'start') {
+      setStep('who');
+      return;
+    }
     const found = validateStep(step, form, currency, t);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
@@ -144,8 +151,8 @@ export default function ExpenseSteps({
 
   const back = () => {
     setErrors({});
-    if (position === 0) onBackFromFirst?.();
-    else setStep(ids[position - 1]);
+    if (position > 0) setStep(ids[position - 1]);
+    else if (hasStartStep) setStep('start');
   };
 
   const setDate = (field: 'periodStart' | 'periodEnd', value: string) =>
@@ -312,8 +319,19 @@ export default function ExpenseSteps({
     again: t('expense.hint.again'),
   };
 
+  if (step === 'start') {
+    return (
+      <WizardFrame title={heading} steps={milestones} stepIndex={0} heading={t('expenseWizard.how')} hideNext finishLabel={t('common.continue')} onBack={onClose} onNext={next} onClose={onClose}>
+        <PdfPicker large onFiles={(files) => onFiles?.(files)} />
+        <button type="button" className="btn-secondary-cancel expense-wizard__manual" onClick={next}>
+          {t('expenseWizard.manual')}
+        </button>
+      </WizardFrame>
+    );
+  }
+
   return (
-    <WizardModal
+    <WizardFrame
       title={progress ? `${heading} · ${progress}` : heading}
       steps={milestones}
       stepIndex={(hasStartStep ? 1 : 0) + position}
@@ -322,7 +340,6 @@ export default function ExpenseSteps({
       error={errors.form}
       busy={busy}
       finishLabel={initial.fromDocument ? t('expense.logBill') : t('bill.saveExpense')}
-      wide={preview !== undefined}
       onBack={back}
       onNext={next}
       onClose={onClose}
@@ -335,7 +352,7 @@ export default function ExpenseSteps({
       ) : (
         fields
       )}
-    </WizardModal>
+    </WizardFrame>
   );
 }
 

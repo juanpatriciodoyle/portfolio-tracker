@@ -3,7 +3,7 @@ import { ACTIVE_CUSTOMER_MONTHS, type UsageAnalyticsResponse } from '../../contr
 import { useSubmitOnce } from '../../hooks/useSubmitOnce';
 import RollingFigure from '../RollingFigure';
 import type { LoadStatus } from '../../lib/apiErrors';
-import { displayLocale, formatCalendarDate, formatCount, formatPercent } from '../../lib/money';
+import { countFigure, displayLocale, formatCalendarDate, formatPercent } from '../../lib/money';
 
 interface UsageAnalyticsProps {
   status: LoadStatus;
@@ -58,13 +58,13 @@ export default function UsageAnalytics({ status, message, analytics, onRetry }: 
             <div className="hero__figure usage-analytics__figure">
               <p className="hero__label">{t('analytics.label')}</p>
               <p className="hero__amount">
-                <RollingFigure text={formatCount(analytics.registered)} />
+                <RollingFigure figure={countFigure(analytics.registered)} />
               </p>
             </div>
             <div className="hero__figure usage-analytics__figure">
               <p className="hero__label">{t('analytics.active')}</p>
               <p className="hero__amount">
-                <RollingFigure text={formatCount(analytics.active)} />
+                <RollingFigure figure={countFigure(analytics.active)} />
               </p>
               <p className="hero__meta">{t('analytics.percent', { percent: formatPercent(analytics.activePercent / 100, displayLocale(), 1) })}</p>
               <p className="hero__meta">

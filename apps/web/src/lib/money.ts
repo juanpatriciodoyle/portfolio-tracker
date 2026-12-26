@@ -63,44 +63,67 @@ export const CENTS_HIDDEN_FROM = 1000;
 
 const hidesCents = (amount: number): boolean => Math.abs(amount) >= CENTS_HIDDEN_FROM;
 
-function formatCurrency(amountMinor: number, currency: string, locale: string, signed: boolean): string {
+/** A figure as its number and the way it is written, so that its text and its rolling digits cannot disagree. */
+export interface Figure {
+  readonly value: number;
+  readonly locale: string;
+  /** `Intl.NumberFormat` options, without the scientific notations, which the animated figure cannot draw. */
+  readonly format: Omit<Intl.NumberFormatOptions, 'notation'> & { notation?: 'standard' | 'compact' };
+  /** Written after the number, such as "%". */
+  readonly suffix?: string;
+}
+
+export const figureText = ({ value, locale, format, suffix = '' }: Figure): string => `${new Intl.NumberFormat(locale, format).format(value)}${suffix}`;
+
+function currencyFigure(value: number, currency: string, locale: string, digits: number, signed: boolean): Figure {
+  return {
+    value,
+    locale,
+    format: {
+      style: 'currency',
+      currency,
+      currencyDisplay: currencyDisplayFor(currency, locale),
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+      signDisplay: signed ? 'exceptZero' : 'auto',
+    },
+  };
+}
+
+/** The figure behind `formatMinor`: whole amounts, and anything from 1,000 up, show no cents. */
+export function minorFigure(amountMinor: number, currency: string, locale: string = displayLocale(), signed = false): Figure {
   const exponent = currencyExponent(currency);
+  const amount = amountMinor / 10 ** exponent;
   const isWhole = amountMinor % 10 ** exponent === 0;
-  const digits = isWhole || hidesCents(amountMinor / 10 ** exponent) ? 0 : exponent;
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    currencyDisplay: currencyDisplayFor(currency, locale),
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-    signDisplay: signed ? 'exceptZero' : 'auto',
-  }).format(amountMinor / 10 ** exponent);
+  return currencyFigure(amount, currency, locale, isWhole || hidesCents(amount) ? 0 : exponent, signed);
 }
 
 /**
  * "€468,414" / "€93.40" / "-€1,800": an amount in whole currency units as the home screen writes it. Under 1,000 it keeps its cents,
  * from 1,000 up it has none, and a loss is always "-€1,800" (the sign first), never "€-1,800". `signed` adds "+" to a gain.
  */
-export function formatMoney(amount: number, currency: string, { signed = false, locale = displayLocale() }: { signed?: boolean; locale?: string } = {}): string {
-  const digits = hidesCents(amount) ? 0 : currencyExponent(currency);
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    currencyDisplay: currencyDisplayFor(currency, locale),
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-    signDisplay: signed ? 'exceptZero' : 'auto',
-  }).format(amount);
+export function formatMoney(amount: number, currency: string, options: MoneyOptions = {}): string {
+  return figureText(moneyFigure(amount, currency, options));
+}
+
+interface MoneyOptions {
+  signed?: boolean;
+  locale?: string;
+}
+
+/** The figure behind `formatMoney`. */
+export function moneyFigure(amount: number, currency: string, { signed = false, locale = displayLocale() }: MoneyOptions = {}): Figure {
+  return currencyFigure(amount, currency, locale, hidesCents(amount) ? 0 : currencyExponent(currency), signed);
 }
 
 /** "€1,200" for whole amounts, "€12.50" when there are cents; from 1,000 up there are never cents. */
 export function formatMinor(amountMinor: number, currency: string, locale: string = displayLocale()): string {
-  return formatCurrency(amountMinor, currency, locale, false);
+  return figureText(minorFigure(amountMinor, currency, locale));
 }
 
 /** Like formatMinor but always shows the direction of a change: "+€150", "-€150". */
 export function formatSignedMinor(amountMinor: number, currency: string, locale: string = displayLocale()): string {
-  return formatCurrency(amountMinor, currency, locale, true);
+  return figureText(minorFigure(amountMinor, currency, locale, true));
 }
 
 /** "53%" for 0.53125; pass more fraction digits for finer detail. */
@@ -110,7 +133,17 @@ export function formatPercent(fraction: number, locale: string = displayLocale()
 
 /** "1,284": a whole count with the locale's grouping. A figure on its way up is rounded first. */
 export function formatCount(value: number, locale: string = displayLocale()): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value);
+  return figureText(countFigure(value, locale));
+}
+
+/** The figure behind `formatCount`. */
+export function countFigure(value: number, locale: string = displayLocale()): Figure {
+  return { value, locale, format: { maximumFractionDigits: 0 } };
+}
+
+/** "+38.40%" / "-5.00%": a change in percent, with two decimals, no grouping and a plus on a gain. */
+export function gainPercentFigure(percent: number, locale: string = displayLocale()): Figure {
+  return { value: percent, locale, format: { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false, signDisplay: percent > 0 ? 'always' : 'auto' }, suffix: '%' };
 }
 
 /** "1,234.50" / "1.234,50": a number with exactly this many decimals, grouped the way the language groups. */

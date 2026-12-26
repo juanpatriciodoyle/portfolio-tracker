@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 import { useIsPresent, useReducedMotion } from 'motion/react';
 import * as m from 'motion/react-m';
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '../i18n/useTranslation';
 import { LEAVE } from '../lib/motionTokens';
@@ -33,10 +33,11 @@ export default function Modal({ label, onClose, wide = false, calm = false, stea
   const { t } = useTranslation();
   const present = useIsPresent();
   const still = useReducedMotion();
+  // Noted while first rendering: what is inside may take the focus before this dialog's own effect runs.
+  const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
 
   useEffect(() => {
     if (!present) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const scrollBefore = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     // Something inside may have asked for focus already (autoFocus); otherwise start at the first control.
@@ -46,7 +47,7 @@ export default function Modal({ label, onClose, wide = false, calm = false, stea
       // Without moving the page: the opener may be the page itself, where some browsers leave focus after a click.
       opener?.focus({ preventScroll: true });
     };
-  }, [present]);
+  }, [present, opener]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape' && !event.defaultPrevented) {

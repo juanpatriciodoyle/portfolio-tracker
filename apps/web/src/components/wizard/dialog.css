@@ -117,6 +117,8 @@
 }
 
 .wizard__body {
+  /* Where the leaving step is held while it goes. */
+  position: relative;
   /* Room for a country list to open without being clipped by a short step. */
   min-height: 300px;
 }
@@ -262,7 +264,7 @@
   height: 100%;
   border-radius: inherit;
   background-color: var(--accent-primary);
-  transition: transform var(--motion-step) ease-out;
+  transition: transform var(--spring-move);
 }
 
 .milestones__list {
@@ -315,10 +317,10 @@
   animation: milestone-pop var(--motion-step) ease-out;
 }
 
+/* It grows into place and stops there: nothing in the app overshoots. */
 @keyframes milestone-pop {
-  0% { transform: scale(0.7); }
-  60% { transform: scale(1.15); }
-  100% { transform: scale(1); }
+  from { transform: scale(0.7); }
+  to { transform: none; }
 }
 
 @media (max-width: 520px) {
@@ -478,7 +480,8 @@
 }
 
 /* The button that saves stays at the bottom edge, whatever is above it. */
-.dialog--steady .tx-footer {
+.dialog--steady .tx-footer,
+.dialog--steady .expense-flow .wizard__footer {
   position: sticky;
   bottom: calc(-1 * var(--dialog-pad-block));
   z-index: 1;
@@ -488,7 +491,8 @@
 }
 
 /* What scrolls under the button fades out rather than being cut; over empty space it cannot be seen. */
-.dialog--steady .tx-footer::before {
+.dialog--steady .tx-footer::before,
+.dialog--steady .expense-flow .wizard__footer::before {
   content: '';
   position: absolute;
   inset: auto 0 100%;
@@ -525,3 +529,13 @@
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
+
+/* Adding an expense keeps one height from the first question to the last PDF, so nothing jumps between its stages. */
+.dialog--steady:has(.expense-flow) { --dialog-steady-height: 660px; }
+/* A PDF and its questions side by side need more room; the window widens then anyway. */
+.dialog--steady.dialog--wide:has(.expense-flow) { --dialog-steady-height: 740px; }
+.expense-flow { display: flex; flex: 1; flex-direction: column; }
+.expense-flow > .wizard { flex: 1; }
+/* While a PDF is read, or could not be, the words sit in the middle of the window. */
+.expense-flow__status { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 12px; }
+.expense-flow__status:focus { outline: none; }

@@ -1,9 +1,11 @@
-import { useState, type CSSProperties } from 'react';
-import { splitCents } from '../lib/money';
+import { useReducedMotion } from 'motion/react';
+import { createElement, useRef, useState, type CSSProperties } from 'react';
+import { useAnimatedFigure } from '../hooks/useAnimatedFigure';
+import { figureText, splitCents, type Figure } from '../lib/money';
 
 interface RollingFigureProps {
-  /** The figure as it reads once it is still, already formatted for its currency and language. */
-  text: string;
+  /** The number and how it is written for its currency and language. */
+  figure: Figure;
   /** Draw the cents smaller and quieter: the whole amount is what the eye should read. */
   quietCents?: boolean;
   /** The figure is already known when it first appears (it comes from memory): no entrance, it only rolls when it changes. */
@@ -30,14 +32,25 @@ function digitsOf(text: string) {
   });
 }
 
-/** A figure whose digits roll into place. Assistive technology reads the final figure, never the ones on the way. */
-export default function RollingFigure({ text, quietCents = false, settled = false }: RollingFigureProps) {
+/**
+ * A figure whose digits roll into place. It arrives as plain stylesheet digits; once nothing is moving, the figure that
+ * can also fade digits in and out takes its place unseen. Assistive technology reads the final figure, never the ones
+ * on the way.
+ */
+export default function RollingFigure({ figure, quietCents = false, settled = false }: RollingFigureProps) {
   // Only how it first appeared matters: a later change of `settled` must not cut an entrance short or replay it.
   const [enters] = useState(!settled);
+  const text = figureText(figure);
   const { whole, cents } = quietCents ? splitCents(text) : { whole: text, cents: '' };
+  const node = useRef<HTMLSpanElement>(null);
+  // With less motion asked for, the digits change in place: the stylesheet drops their travel, and nothing takes over.
+  const Animated = useAnimatedFigure(node, text, useReducedMotion() !== true);
+
+  // Not `<Animated />`: it is one component, fetched once, and not one made while rendering.
+  if (Animated) return createElement(Animated, { figure, text, quietCents: cents !== '' });
 
   return (
-    <span role="img" aria-label={text} className={`roll${enters ? ' roll--enter' : ''}`}>
+    <span ref={node} role="img" aria-label={text} className={`roll${enters ? ' roll--enter' : ''}`}>
       {digitsOf(whole)}
       {cents && <span className="hero__cents">{digitsOf(cents)}</span>}
     </span>

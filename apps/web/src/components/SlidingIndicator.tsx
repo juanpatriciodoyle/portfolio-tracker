@@ -1,5 +1,5 @@
 import * as m from 'motion/react-m';
-import { MOVE } from '../lib/motionTokens';
+import { MARK } from '../lib/motionTokens';
 
 interface SlidingIndicatorProps {
   /** Shared by the choices of one control, so the mark travels between them. Unique per control on the page. */
@@ -17,5 +17,5 @@ interface SlidingIndicatorProps {
 export default function SlidingIndicator({ id, choice, className, radius, layout = 'x' }: SlidingIndicatorProps) {
   // `layout="x"`: a choice can move the whole control up or down the page (a shorter figure above it), and the mark must
   // not arrive flying in from where the control used to be.
-  return <m.span layout={layout} layoutId={id} layoutDependency={choice} className={className} style={{ borderRadius: radius }} transition={MOVE} aria-hidden="true" />;
+  return <m.span layout={layout} layoutId={id} layoutDependency={choice} className={className} style={{ borderRadius: radius }} transition={MARK} aria-hidden="true" />;
 }

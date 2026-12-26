@@ -229,6 +229,16 @@ describe('adding bills from PDFs', () => {
     expect(screen.getByRole('button', { name: 'Log bill' })).toBeEnabled();
   });
 
+  it('takes the focus into the reading of a PDF, so Escape is still heard', () => {
+    fetchMock.mockReturnValue(new Promise<Response>(() => undefined));
+    const onClose = vi.fn();
+    render(<ExpenseWizard phases={phases} context={{ today: '2026-10-31', countryCode: 'ES', history: [] }} initialFiles={[pdf()]} onSubmitReceipt={vi.fn()} onSubmitRate={vi.fn()} onClose={onClose} />);
+
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it('closes with Escape and is announced as a dialog', async () => {
     const { props } = renderPdf(complete);
     await screen.findByLabelText('Who do you pay?');

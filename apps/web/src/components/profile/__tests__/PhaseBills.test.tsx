@@ -158,7 +158,8 @@ describe('adding bills from PDFs', () => {
     expect(input).toHaveAttribute('multiple');
     fireEvent.change(input, { target: { files: [pdf('enero.pdf'), pdf('febrero.pdf')] } });
 
-    expect(screen.getByRole('dialog', { name: 'Add bills from PDFs' })).toBeInTheDocument();
+    // One dialog for the whole batch: its name says where the person is from the moment the first PDF is read.
+    expect(screen.getByRole('dialog', { name: 'Add bills from PDFs · Bill 1 of 2 · enero.pdf' })).toBeInTheDocument();
     expect(screen.getByText('Bill 1 of 2 · enero.pdf')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Manage bills and documents' })).not.toBeInTheDocument();
   });

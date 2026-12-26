@@ -1,3 +1,5 @@
+import SlidingIndicator from '../SlidingIndicator';
+
 interface SegmentedChoiceProps<T extends string> {
   /** The radio group's name; keep it unique on the page. */
   name: string;
@@ -26,6 +28,7 @@ export default function SegmentedChoice<T extends string>({ name, legend, option
               onChange={() => onChange(option.value)}
               className="visually-hidden"
             />
+            {option.value === value && <SlidingIndicator id={name} choice={option.value} className="profile-segmented__mark" layout="position" radius={6} />}
             {option.label}
           </label>
         ))}

@@ -66,6 +66,40 @@ describe('the first step', () => {
   });
 });
 
+describe('one dialog for the whole flow', () => {
+  const focusIsInside = () => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+
+  it('keeps the same window from the choice through the questions and back, with the focus inside it', () => {
+    renderWizard();
+    const dialog = screen.getByRole('dialog');
+    focusIsInside();
+
+    startManually();
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(screen.getByLabelText('Who do you pay?')).toHaveFocus();
+    type('Who do you pay?', 'Netflix');
+    next();
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(screen.getByLabelText('Total on the bill')).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    focusIsInside();
+  });
+
+  it('still has what was typed after going back to the choice', () => {
+    renderWizard();
+    startManually();
+    type('Who do you pay?', 'Netflix');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+    startManually();
+
+    expect(screen.getByLabelText('Who do you pay?')).toHaveValue('Netflix');
+  });
+});
+
 describe('the steps check each answer where it is given', () => {
   it('stays on the sender step until it is answered', () => {
     renderWizard();

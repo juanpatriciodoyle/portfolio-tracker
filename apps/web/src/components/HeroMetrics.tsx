@@ -8,7 +8,7 @@ import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
 import { heroSummary, type GainPart, type HeroFigures } from '../lib/heroSummary';
 import type { InflationLine } from '../lib/inflationLine';
-import { formatMinor, formatMoney, formatUpTo } from '../lib/money';
+import { formatMinor, formatMoney, formatUpTo, gainPercentFigure, moneyFigure } from '../lib/money';
 
 export type { HeroFigures };
 
@@ -57,7 +57,7 @@ interface MoneyProps {
 
 /** An amount that rolls into place. */
 function Money({ amount, currency, signed = false, quietCents = false, settled = false }: MoneyProps) {
-  return <RollingFigure text={formatMoney(amount, currency, { signed })} quietCents={quietCents} settled={settled} />;
+  return <RollingFigure figure={moneyFigure(amount, currency, { signed })} quietCents={quietCents} settled={settled} />;
 }
 
 function GainBreakdown({ parts, total, currency, story }: { parts: GainPart[]; total: number; currency: string; story: string | null }) {
@@ -194,7 +194,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
                 {gain.percent !== null && (
                   <>
                     <span className="hero__percent">
-                      <RollingFigure text={withSign(gain.percent, formatPercent(gain.percent, false))} settled={settled} />
+                      <RollingFigure figure={gainPercentFigure(gain.percent)} settled={settled} />
                     </span>{' '}
                   </>
                 )}

@@ -3,7 +3,7 @@ import { ChevronDown, FileText, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { incomeReferenceDay, type LivingPhaseDto, type TimelineEntryDto, type UpdateFixedCostRequest, type UpdateLivingPhaseRequest } from '../../contracts';
 import type { MutationResult } from '../../lib/apiErrors';
-import { formatCalendarDate, formatMinor, formatPercent, formatPhaseRange } from '../../lib/money';
+import { formatCalendarDate, formatMinor, formatPercent, formatPhaseRange, minorFigure } from '../../lib/money';
 import { phaseAddress } from '../../lib/phaseName';
 import { barSlide, barWidthPercent } from '../../lib/scale';
 import { staggerStyle } from '../../lib/stagger';
@@ -160,7 +160,7 @@ export default function LivingPhaseCard({
           )}
           <p className={`phase-card__leftover ${figures.savingsCapacityMinor >= 0 ? 'is-positive' : 'is-negative'}`}>
             <strong>
-              <RollingFigure text={formatMinor(Math.abs(figures.savingsCapacityMinor), entry.currency)} settled />
+              <RollingFigure figure={minorFigure(Math.abs(figures.savingsCapacityMinor), entry.currency)} settled />
             </strong>{' '}
             {figures.savingsCapacityMinor >= 0 ? t('card.left') : t('card.short')}
             {burn !== null && (

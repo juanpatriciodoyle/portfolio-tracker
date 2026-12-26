@@ -588,6 +588,8 @@
 }
 
 .profile-segmented__rail {
+  /* Its own layer, so the sliding mark stays behind every label and above the rail. */
+  isolation: isolate;
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -598,6 +600,7 @@
 }
 
 .profile-segmented__option {
+  position: relative;
   padding: 6px 12px;
   border-radius: 6px;
   color: var(--text-secondary);
@@ -611,8 +614,9 @@
   color: var(--text-primary);
 }
 
+.profile-segmented__mark { background-color: var(--bg-segmented-active); }
+
 .profile-segmented__option.is-selected {
-  background-color: var(--bg-segmented-active);
   color: var(--text-primary);
   font-weight: 600;
 }
@@ -1483,6 +1487,7 @@
 
 /* Current rate | Phase average: a quiet two-option switch above a phase's monthly figures. */
 .income-view-toggle {
+  isolation: isolate;
   display: inline-flex;
   align-self: flex-start;
   padding: 2px;
@@ -1493,6 +1498,7 @@
 }
 
 .income-view-toggle__option {
+  position: relative;
   padding: 3px 12px;
   border-radius: 999px;
   color: var(--text-secondary);
@@ -1505,8 +1511,9 @@
   color: var(--text-primary);
 }
 
+.income-view-toggle__mark { background-color: var(--accent-blue-subtle); }
+
 .income-view-toggle__option.is-selected {
-  background-color: var(--accent-blue-subtle);
   color: var(--text-accent-hover);
 }
 

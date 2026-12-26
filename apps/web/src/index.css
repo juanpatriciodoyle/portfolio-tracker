@@ -176,6 +176,9 @@
      about 0.55 for most sans faces. Text is drawn about 24% bigger than that, large type (see below) 10% bigger. */
   --font-x-height: 0.572;
   --font-x-height-large: 0.506;
+  /* How much bigger that draws the letters, for the one place that has to say it as a size (`.roll--live`). */
+  --font-x-height-own: 0.46;
+  --glyph-scale: calc(var(--font-x-height) / var(--font-x-height-own));
   font-size-adjust: var(--font-x-height);
   /* `font-size-adjust` enlarges the letters and not the line they sit on, so lines are given that room here:
      `--line-height` for labels and controls, `--line-height-text` for sentences. */
@@ -231,6 +234,7 @@ input, select, button, textarea {
 .home-error__title,
 .first-steps__question {
   font-size-adjust: var(--font-x-height-large);
+  --glyph-scale: calc(var(--font-x-height-large) / var(--font-x-height-own));
   line-height: 1.25;
 }
 
@@ -324,7 +328,9 @@ select:disabled {
   font-weight: 600;
 }
 .segmented-control-rail__indicator,
-.segmented-control__indicator {
+.segmented-control__indicator,
+.profile-segmented__mark,
+.income-view-toggle__mark {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -1796,7 +1802,8 @@ input, textarea { caret-color: var(--accent-blue-light); }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.hero__cents {
+.hero__cents,
+.roll--quiet .number-section-fraction {
   margin-left: 0.04em;
   font-size: 0.5em;
   font-weight: 500;
@@ -1813,6 +1820,22 @@ input, textarea { caret-color: var(--accent-blue-light); }
   clip-path: inset(0 -0.1em);
 }
 .roll__value { color: transparent; }
+/* AnimateNumber fixes each digit's width from what WebKit reports before `font-size-adjust` has applied, so inside it
+   the letters are drawn at their adjusted size outright: the same letters on the same line. */
+.roll--live { font-size-adjust: none; font-size: calc(var(--glyph-scale) * 1em); line-height: calc(1 / var(--glyph-scale)); }
+/* The animated figure's cents, drawn quieter like the ones it takes over from, on the same line as the whole amount. */
+.roll--quiet span:has(> .number-section-integer) { align-items: baseline; }
+/* The comma hangs below the line, where the mask already fades: the mask is carried a little lower so it stays whole. */
+.roll--live span:has(> .number-section-integer) { padding-bottom: calc(var(--mask-height, 0.15em) / 2 + 0.08em) !important; margin-bottom: -0.08em !important; }
+/* The mask is as tall as the whole amount, so the smaller cents are clipped to their own line, like the digits above. */
+.roll--quiet .number-section-fraction { clip-path: inset(0 -0.1em); translate: 0 calc(var(--mask-height, 0.15em) / 2); }
+/* AnimateNumber measures and fixes a width on each digit and section as it mounts, which WebKit gets about 3% wrong. Widths
+   are never animated here, so the digits size their own boxes, as they did before it took over. The sections do too until
+   the figure first changes; from then on their widths, measured right by then, let a leaving digit fade without holding
+   its place. */
+.roll--live [class^='number-section-'] > span > span,
+.roll--live [class^='number-section-'] > span > span > span,
+.roll--untouched [class^='number-section-'] { width: auto !important; }
 .roll__strip {
   position: absolute;
   top: 0;
@@ -1846,7 +1869,8 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .hero__figure--profit.is-negative .hero__percent,
 .hero__part-amount.is-negative,
 .hero__split dd.is-negative { color: var(--color-loss); }
-.hero__figure--profit .hero__cents { color: inherit; opacity: 0.6; }
+.hero__figure--profit .hero__cents,
+.hero__figure--profit .roll--quiet .number-section-fraction { color: inherit; opacity: 0.6; }
 .hero__context { display: flex; flex-direction: column; gap: 8px; }
 .hero__split { display: flex; gap: 40px; margin: 0; }
 .hero__split dt { margin-bottom: 2px; font-size: 13px; color: var(--text-muted); }
