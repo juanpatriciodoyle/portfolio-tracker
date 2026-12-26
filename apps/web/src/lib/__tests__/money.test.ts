@@ -12,6 +12,7 @@ import {
   monthNames,
   formatMinor,
   formatMoney,
+  formatMoneyFixed,
   formatMonthYear,
   formatPercent,
   formatPhaseRange,
@@ -69,6 +70,35 @@ describe('formatMoney: the amounts of the home screen', () => {
   it('uses the currency of the account and its own number of decimals', () => {
     expect(formatMoney(93.4, 'USD', { locale: 'en-US' })).toBe('$93.40');
     expect(formatMoney(5000, 'JPY', { locale: 'en-US' })).toBe('¥5,000');
+  });
+});
+
+describe('formatMoneyFixed: amounts that keep their decimals at any size', () => {
+  it('keeps exactly the decimals asked for, above 1,000 too', () => {
+    expect(formatMoneyFixed(33049.84, 'EUR', 2, 'en-US')).toBe('€33,049.84');
+    expect(formatMoneyFixed(33049.84, 'EUR', 0, 'en-US')).toBe('€33,050');
+    expect(formatMoneyFixed(-1800, 'EUR', 2, 'en-US')).toBe('-€1,800.00');
+  });
+
+  it('spaces the sign as every other amount of the language does', () => {
+    expect(formatMoneyFixed(33049.84, 'EUR', 2, 'es-AR')).toBe('€\u00a033.049,84');
+    expect(formatMoney(55871, 'EUR', { locale: 'es-AR' })).toBe('€\u00a055.871');
+    expect(formatMoneyFixed(-1234.5, 'EUR', 2, 'es-AR')).toBe('-€\u00a01.234,50');
+  });
+
+  it('says "US$" for dollars where "$" means pesos', () => {
+    expect(formatMoneyFixed(500, 'USD', 2, 'es-AR')).toBe('US$\u00a0500,00');
+    expect(formatMoneyFixed(500, 'ARS', 2, 'es-AR')).toBe('$\u00a0500,00');
+    expect(formatMoneyFixed(500, 'USD', 2, 'en-US')).toBe('$500.00');
+  });
+
+  it('writes no minus before a zero', () => {
+    expect(formatMoneyFixed(-0, 'EUR', 2, 'en-US')).toBe('€0.00');
+  });
+
+  it('writes a code Intl cannot read as it is, before the number, instead of failing', () => {
+    expect(formatMoneyFixed(1200, 'USDT', 2, 'en-US')).toBe('USDT\u00a01,200.00');
+    expect(formatMoneyFixed(-1200, 'USDT', 2, 'es-AR')).toBe('-USDT\u00a01.200,00');
   });
 });
 

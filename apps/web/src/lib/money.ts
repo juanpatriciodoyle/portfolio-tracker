@@ -125,6 +125,20 @@ export function moneyFigure(amount: number, currency: string, { signed = false, 
   return currencyFigure(amount, currency, locale, hidesCents(amount) ? 0 : currencyExponent(currency), signed);
 }
 
+/**
+ * "€33,049.84": money with exactly this many decimals at any size, for where the cents matter. A code Intl
+ * cannot read (the ledger keeps whatever it was given) is written as it is, before the number.
+ */
+export function formatMoneyFixed(amount: number, currency: string, fractionDigits: number, locale: string = displayLocale()): string {
+  // A zero is never a loss: Intl would write "-€0.00" for -0.
+  const value = amount === 0 ? 0 : amount;
+  try {
+    return figureText(currencyFigure(value, currency, locale, fractionDigits, false));
+  } catch {
+    return `${value < 0 ? '-' : ''}${currency}\u00a0${formatFixed(Math.abs(value), fractionDigits, locale)}`;
+  }
+}
+
 /** "€1,200" for whole amounts, "€12.50" when there are cents; from 1,000 up there are never cents. */
 export function formatMinor(amountMinor: number, currency: string, locale: string = displayLocale()): string {
   return figureText(minorFigure(amountMinor, currency, locale));

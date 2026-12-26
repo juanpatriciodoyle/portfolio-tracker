@@ -6,7 +6,7 @@ import { useTranslation } from '../i18n/useTranslation';
 import { dataLabel } from '../i18n/dataLabels';
 import { currencyName } from '../lib/currencies';
 import { idleCashNote } from '../lib/idleCash';
-import { displayLocale, formatUpTo } from '../lib/money';
+import { currencyExponent, displayLocale, formatMoneyFixed, formatUpTo } from '../lib/money';
 import Unfold from './Unfold';
 
 export interface CashBalanceItem {
@@ -63,27 +63,6 @@ export const CashBalancesTable: React.FC<CashBalancesTableProps> = ({
     return [];
   }, [cashBalances, cashBalance, reportingCurrency, locale]);
 
-  /** A balance in its own currency. A negative one is always written "-€1,800": the sign before the symbol, as everywhere else. */
-  const formatNativeBalance = (amount: number, curr: string) => {
-    const sign = amount < 0 ? '-' : '';
-    const magnitude = Math.abs(amount);
-    const digits = (fractionDigits: number) => magnitude.toLocaleString(displayLocale(), { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits });
-    switch (curr.toUpperCase()) {
-      case 'USD':
-        return `${sign}$${digits(2)}`;
-      case 'EUR':
-        return `${sign}€${digits(2)}`;
-      case 'GBP':
-        return `${sign}£${digits(2)}`;
-      case 'CHF':
-        return `${sign}CHF ${digits(2)}`;
-      case 'JPY':
-        return `${sign}¥${digits(0)}`;
-      default:
-        return `${sign}${digits(2)} ${curr}`;
-    }
-  };
-
   const hasForeignCash = items.some((item) => item.currency.toUpperCase() !== reportingCurrency.toUpperCase() && item.balance !== 0);
   const note = idleCashNote({ cash: cashBalance, total: netWorth, inflationRatePercent, hasForeignCash });
 
@@ -92,7 +71,8 @@ export const CashBalancesTable: React.FC<CashBalancesTableProps> = ({
       {items.map((item) => (
         <li key={item.currency} className="cash-pill" title={currencyName(item.currency, displayLocale())}>
           <span className="cash-pill__currency">{item.currency}</span>
-          <span className="cash-pill__amount">{formatNativeBalance(item.balance, item.currency)}</span>
+          {/* In its own currency, with that currency's own decimals (none for yen). */}
+          <span className="cash-pill__amount">{formatMoneyFixed(item.balance, item.currency.toUpperCase(), currencyExponent(item.currency))}</span>
           {item.currency.toUpperCase() !== reportingCurrency.toUpperCase() && (
             <span className="cash-pill__converted">
               ≈ {formatCurrency(item.balanceInReportingCurrency, reportingCurrency)}

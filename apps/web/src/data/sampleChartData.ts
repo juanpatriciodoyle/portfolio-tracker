@@ -1,5 +1,5 @@
 import type { HistoryPoint } from '../contracts';
-import { displayLocale } from '../lib/money';
+import { displayLocale, formatMoneyFixed } from '../lib/money';
 
 /** One real reading of the portfolio (see `GET /api/portfolio/history`): the chart and the period figures are made of these only. */
 export type ChartDataPoint = HistoryPoint;
@@ -77,21 +77,9 @@ export function filterDataByPeriod(
   };
 }
 
-const CURRENCY_SIGNS: Readonly<Record<string, string>> = { EUR: '€', USD: '$', GBP: '£' };
-
-/**
- * Format currency with locale standard
- */
+/** Money with its cents (or `decimals` of them), written as every other amount in the app is. */
 export function formatCurrency(value: number, currency = 'EUR', decimals = 2, locale: string = displayLocale()): string {
-  // A currency without a sign of its own is written with its code: another currency's sign would be a wrong amount.
-  const symbol = CURRENCY_SIGNS[currency] ?? `${currency} `;
-  const isNegative = value < 0;
-  const absVal = Math.abs(value);
-  const formatted = absVal.toLocaleString(locale, {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
-  return `${isNegative ? '-' : ''}${symbol}${formatted}`;
+  return formatMoneyFixed(value, currency, decimals, locale);
 }
 
 /**

@@ -49,8 +49,8 @@ describe('Chart filter and format utilities', () => {
   });
 
   it('never borrows the sign of another currency: one without a sign of its own is written with its code', () => {
-    expect(formatCurrency(4500000, 'ARS')).toBe('ARS 4,500,000.00');
-    expect(formatCurrency(-1200, 'CHF')).toBe('-CHF 1,200.00');
+    expect(formatCurrency(4500000, 'ARS')).toBe('ARS\u00a04,500,000.00');
+    expect(formatCurrency(-1200, 'CHF')).toBe('-CHF\u00a01,200.00');
   });
 
   it('should format percentage with plus sign', () => {
@@ -361,50 +361,107 @@ describe('PortfolioChart when the page moves or changes size', () => {
   const tooltip = () => document.querySelector('.portfolio-chart-tooltip');
   const hover = (container: HTMLElement) => fireEvent.pointerMove(container.querySelector('.portfolio-chart-canvas-wrap') as HTMLElement, { clientX: 780, clientY: 120 });
 
+  /** happy-dom's observer never reports. This one reports the width as soon as it watches, and again on every change asked of it. */
+  function observedWidth(initial: number) {
+    let width = initial;
+    const watching = new Set<() => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private report: () => void;
+        constructor(callback: ResizeObserverCallback) {
+          this.report = () => callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        }
+        observe() {
+          watching.add(this.report);
+          this.report();
+        }
+        disconnect() {
+          watching.delete(this.report);
+        }
+      }
+    );
+    return (next: number) => {
+      width = next;
+      watching.forEach((report) => report());
+    };
+  }
+
+  /** happy-dom has no drawing: a context that does nothing but what a test listens for. */
+  function stubCanvas(listens: Record<string, unknown> = {}) {
+    const state: Record<string, unknown> = { measureText: () => ({ width: 60 }), createLinearGradient: () => ({ addColorStop: vi.fn() }), ...listens };
+    const context = new Proxy(state, { get: (target, name: string) => (name in target ? target[name] : () => undefined), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  }
+
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('draws at the width the observer reports, and never asks the element for it', () => {
+    const size = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    const clearRect = vi.fn();
+    observedWidth(800);
+    stubCanvas({ clearRect });
+
+    render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
+
+    // One each for the grid and for the lines
+    expect(clearRect).toHaveBeenCalledTimes(2);
+    expect(clearRect).toHaveBeenLastCalledWith(0, 0, 800, 300);
+    expect(size).not.toHaveBeenCalled();
   });
 
   it('draws again once, after the size has stopped changing', () => {
     vi.useFakeTimers();
-    let width = 800;
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => box(width));
     const clearRect = vi.fn();
-    const context = new Proxy({ clearRect, measureText: () => ({ width: 60 }), createLinearGradient: () => ({ addColorStop: vi.fn() }) } as Record<string, unknown>, {
-      get: (target, name: string) => (name in target ? target[name] : () => undefined),
-      set: () => true,
-    });
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    const resizeTo = observedWidth(800);
+    stubCanvas({ clearRect });
     render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
     clearRect.mockClear();
 
     for (const next of [700, 600, 500]) {
-      width = next;
-      fireEvent(window, new Event('resize'));
+      resizeTo(next);
       act(() => void vi.advanceTimersByTime(50));
     }
     expect(clearRect).not.toHaveBeenCalled();
     act(() => void vi.advanceTimersByTime(120));
 
-    // One each for the grid and for the lines
     expect(clearRect).toHaveBeenCalledTimes(2);
     expect(clearRect).toHaveBeenLastCalledWith(0, 0, 500, 300);
   });
 
+  it('draws again for a denser screen, which the container itself does not feel', () => {
+    vi.useFakeTimers();
+    const clearRect = vi.fn();
+    observedWidth(800);
+    stubCanvas({ clearRect });
+    const { container } = render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
+    clearRect.mockClear();
+
+    fireEvent(window, new Event('resize'));
+    act(() => void vi.advanceTimersByTime(200));
+    expect(clearRect).not.toHaveBeenCalled();
+
+    vi.stubGlobal('devicePixelRatio', 2);
+    fireEvent(window, new Event('resize'));
+    act(() => void vi.advanceTimersByTime(200));
+    expect(clearRect).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('canvas')?.width).toBe(1600);
+  });
+
   it('gives the money scale the room its widest amount needs, so none is cut off at the edge', () => {
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(box(800));
     const amounts: Array<{ text: string; right: number }> = [];
     const width = (text: string) => text.length * 14;
-    const state: Record<string, unknown> = {
+    observedWidth(800);
+    stubCanvas({
       measureText: (text: string) => ({ width: width(text) }),
-      createLinearGradient: () => ({ addColorStop: vi.fn() }),
       fillText: (text: string, x: number) => {
         if (text.includes('€')) amounts.push({ text, right: x });
       },
-    };
-    const context = new Proxy(state, { get: (target, name: string) => (name in target ? target[name] : () => undefined), set: () => true });
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    });
     render(<PortfolioChart data={testHistoryData} period="All" currency="EUR" />);
 
     expect(amounts.length).toBeGreaterThanOrEqual(5);

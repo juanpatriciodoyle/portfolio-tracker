@@ -15,14 +15,14 @@ describe('formatting follows the chosen language', () => {
 
   it('formats amounts the Argentine way: dot for thousands, comma for decimals', () => {
     setActiveLocale('es-AR');
-    expect(formatCurrency(1234.5, 'EUR')).toBe('€1.234,50');
+    expect(formatCurrency(1234.5, 'EUR')).toBe('€\u00a01.234,50');
     expect(formatPercent(1.234)).toBe('+1,23%');
     expect(formatCount(1284)).toBe('1.284');
   });
 
   it('keeps the minus sign of a loss', () => {
     setActiveLocale('es-AR');
-    expect(formatCurrency(-1234.5, 'EUR')).toBe('-€1.234,50');
+    expect(formatCurrency(-1234.5, 'EUR')).toBe('-€\u00a01.234,50');
     expect(formatPercent(-0.5)).toBe('-0,50%');
   });
 

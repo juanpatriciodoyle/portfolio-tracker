@@ -64,10 +64,9 @@ function textWidths(font: string, texts: readonly string[]): number[] {
   return texts.map((text) => ctx.measureText(text).width);
 }
 
-/** A cleared canvas as wide as its container, sharp on dense screens, and the room inside the padding. Null when there is none. */
-function prepareCanvas(canvas: HTMLCanvasElement | null, container: HTMLElement | null, gutter: number) {
-  if (!canvas || !container) return null;
-  const width = container.getBoundingClientRect().width;
+/** A cleared canvas of this width, sharp on dense screens, and the room inside the padding. Null when there is none. */
+function prepareCanvas(canvas: HTMLCanvasElement | null, width: number, gutter: number) {
+  if (!canvas) return null;
   const dpr = window.devicePixelRatio || 1;
   // Resizing a canvas reallocates its bitmap, so it is resized only when its size really changed.
   const pixelWidth = Math.floor(width * dpr);
@@ -85,29 +84,40 @@ function prepareCanvas(canvas: HTMLCanvasElement | null, container: HTMLElement 
   return chartW > 0 ? { ctx, chartW, chartH } : null;
 }
 
-/** The size in screen pixels a drawing is made for: it changes with the container and with the screen's density. */
-const drawnSize = (container: HTMLElement) => Math.floor(container.getBoundingClientRect().width * (window.devicePixelRatio || 1));
-
-/** Draws now, and again when the container or the window has changed size and stopped changing; returns how to stop. */
-function redrawOnResize(container: HTMLElement | null, draw: () => void) {
-  draw();
-  let size = container ? drawnSize(container) : 0;
+/**
+ * Draws as soon as the container's width is known, and again when it or the screen's density has changed and stopped changing;
+ * returns how to stop. The observer hands the width over once the browser has laid the page out: asking the element for it after
+ * any change would make the browser lay everything out again on the spot.
+ */
+function redrawOnResize(container: HTMLElement | null, draw: (width: number) => void) {
+  if (!container) return undefined;
+  let width: number | null = null;
+  /** The width in screen pixels on show: it changes with the container and with the screen's density. */
+  let drawnPixels: number | null = null;
   let timer: number | undefined;
+  const drawIfResized = () => {
+    if (width === null) return;
+    const pixels = Math.floor(width * (window.devicePixelRatio || 1));
+    if (pixels === drawnPixels) return;
+    drawnPixels = pixels;
+    draw(width);
+  };
   const settle = () => {
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      // An observer also reports the size it starts with: nothing to draw again for that.
-      if (!container || drawnSize(container) === size) return;
-      size = drawnSize(container);
-      draw();
-    }, RESIZE_SETTLE_MS);
+    timer = window.setTimeout(drawIfResized, RESIZE_SETTLE_MS);
   };
-  const observer = container && typeof ResizeObserver === 'function' ? new ResizeObserver(settle) : null;
-  observer?.observe(container as HTMLElement);
+  const observer = new ResizeObserver(([entry]) => {
+    width = entry.contentRect.width;
+    // The first report is drawn at once, later ones when the size has stopped changing.
+    if (drawnPixels === null) drawIfResized();
+    else settle();
+  });
+  observer.observe(container);
+  // A change of screen density alone does not resize the container: only the window tells.
   window.addEventListener('resize', settle);
   return () => {
     window.clearTimeout(timer);
-    observer?.disconnect();
+    observer.disconnect();
     window.removeEventListener('resize', settle);
   };
 }
@@ -170,8 +180,8 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
   }, [domain, currency, font, fontArrivals]);
 
   /** The grid, the money scale and the dates. */
-  const drawAxes = useCallback(() => {
-    const surface = prepareCanvas(axesRef.current, containerRef.current, gutter);
+  const drawAxes = useCallback((width: number) => {
+    const surface = prepareCanvas(axesRef.current, width, gutter);
     if (!surface) return;
     const { ctx, chartW, chartH } = surface;
 
@@ -219,8 +229,8 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
   }, [filteredData, theme, font, dateLocale, domain, scale, gutter]);
 
   /** The lines. */
-  const drawSeries = useCallback(() => {
-    const surface = prepareCanvas(seriesRef.current, containerRef.current, gutter);
+  const drawSeries = useCallback((width: number) => {
+    const surface = prepareCanvas(seriesRef.current, width, gutter);
     if (!surface) return;
     const { ctx, chartW, chartH } = surface;
 
@@ -289,7 +299,15 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     else drawLineSeries(portfolio, theme.profitLine, theme.profitArea, false);
   }, [filteredData, chartMode, hasWorldIndex, theme, domain, gutter]);
 
-  useEffect(() => redrawOnResize(containerRef.current, drawAxes), [drawAxes]);
+  // Both canvases in one go, from one width.
+  useEffect(
+    () =>
+      redrawOnResize(containerRef.current, (width) => {
+        drawAxes(width);
+        drawSeries(width);
+      }),
+    [drawAxes, drawSeries]
+  );
   // If the axes were measured and written while a web font was still loading, do both again once it is here.
   useEffect(() => {
     if (document.fonts?.status !== 'loading') return;
@@ -301,7 +319,6 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
       current = false;
     };
   }, [drawAxes]);
-  useEffect(() => redrawOnResize(containerRef.current, drawSeries), [drawSeries]);
 
   // The lines are uncovered from the left when their data arrives and when the period or the view changes.
   const hasSeries = filteredData.length > 1;

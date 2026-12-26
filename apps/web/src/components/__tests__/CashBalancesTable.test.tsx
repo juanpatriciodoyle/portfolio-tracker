@@ -161,5 +161,15 @@ describe('CashBalancesTable Component', () => {
       expect(screen.getByText(/está en efectivo\. Con una inflación del 2,9% \(España\)/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Por moneda' })).toBeInTheDocument();
     });
+
+    it('writes a balance in its own currency as the rest of the app does, dollars as "US$" where "$" means pesos', () => {
+      render(
+        <LocaleProvider initial="es-AR">
+          <CashBalancesTable cashBalances={[{ currency: 'USD', balance: 3141.05, balanceInReportingCurrency: 2708.73, percentage: 100 }]} cashBalance={2708.73} />
+        </LocaleProvider>
+      );
+      expect(screen.getByText('US$ 3.141,05')).toBeInTheDocument();
+      expect(screen.getByText('≈ € 2.708,73')).toBeInTheDocument();
+    });
   });
 });
