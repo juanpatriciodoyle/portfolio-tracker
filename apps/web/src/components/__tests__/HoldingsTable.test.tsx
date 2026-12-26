@@ -455,6 +455,51 @@ describe('HoldingsTable toolbar', () => {
   });
 });
 
+describe('HoldingsTable: column widths', () => {
+  const shares = () => Array.from(screen.getByRole('table').querySelectorAll('col'), (col) => parseFloat(col.style.width));
+  const sharesOf = (bases: number[]) => {
+    const sum = bases.reduce((total, base) => total + base, 0);
+    return bases.map((base) => expect.closeTo((base / sum) * 100, 4));
+  };
+
+  it('gives each shown column its share of their base widths, and never makes the table narrower than the sum', () => {
+    renderTable();
+    // Name, value, profit, share of portfolio. 630px is what a 721px screen leaves the table: any more would scroll there.
+    expect(shares()).toEqual(sharesOf([235, 145, 140, 110]));
+    expect(screen.getByRole('table')).toHaveStyle({ minWidth: '630px' });
+  });
+
+  it('shares the room out again when the shown columns change', () => {
+    renderTable();
+    openMenu();
+    for (const name of ['Units', 'Held', 'What you paid', 'Paid per share', 'Price per share', 'Yearly return']) chooseColumn(name);
+    expect(shares()).toEqual(sharesOf([235, 145, 140, 110, 120, 180, 160, 180, 180, 200]));
+    expect(screen.getByRole('table')).toHaveStyle({ minWidth: '1650px' });
+  });
+
+  it('keeps them in every order and view, whatever the rows say', () => {
+    const many: PositionItem[] = Array.from({ length: 8 }, (_, index) => ({ ...mockPositions[0], id: `w-${index}`, symbol: `W${index}`, name: `Company ${index}` }));
+    render(<HoldingsTable positions={many} soldAssets={mockSoldAssets} netWorth={netWorth} />);
+    const opened = shares();
+    expect(opened).toHaveLength(4);
+    const byValue = within(screen.getByRole('columnheader', { name: /Value/ })).getByRole('button');
+    const search = (value: string) => fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
+
+    for (const act of [
+      () => fireEvent.click(byValue),
+      () => fireEvent.click(byValue),
+      () => fireEvent.click(screen.getByRole('button', { name: 'See all 8' })),
+      () => search('Company 1'),
+      () => search('nothing matches this'),
+      () => search(''),
+      () => fireEvent.click(screen.getByText('Show what you hold and what you sold')),
+    ]) {
+      act();
+      expect(shares()).toEqual(opened);
+    }
+  });
+});
+
 describe('a long list of holdings', () => {
   const many: PositionItem[] = Array.from({ length: 10 }, (_, index) => ({
     ...mockPositions[0],

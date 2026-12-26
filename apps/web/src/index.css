@@ -848,8 +848,16 @@ select:disabled {
 
 .dashboard-table--holdings {
   width: 100%;
+  /* Columns take their widths from the <colgroup>, never from the rows on screen. */
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
+}
+
+/* A little less at the sides than other tables, so the default columns fit a tablet held upright. */
+.dashboard-table--holdings .dashboard-table-heading,
+.dashboard-table--holdings .dashboard-table__cell {
+  padding-inline: 12px;
 }
 
 .dashboard-table-heading {
@@ -2076,6 +2084,8 @@ input, textarea { caret-color: var(--accent-blue-light); }
   background: none;
   color: var(--text-secondary);
   font: inherit;
+  /* A button centres its words: a heading on two lines keeps to its column's side instead. */
+  text-align: inherit;
   cursor: pointer;
 }
 .holdings-sort:hover,

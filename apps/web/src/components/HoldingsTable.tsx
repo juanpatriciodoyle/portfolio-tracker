@@ -12,7 +12,7 @@ import { buildHoldingRows, sortHoldingRows, type PositionItem, type SoldAssetIte
 import { matchesHoldingsQuery } from '../lib/holdingsSearch';
 import HelpTip from './HelpTip';
 import HoldingsFilterMenu from './HoldingsFilterMenu';
-import { COLUMN_HELP, COLUMN_LABEL } from './holdings/columns';
+import { COLUMN_BASE_WIDTH, COLUMN_HELP, COLUMN_LABEL } from './holdings/columns';
 import { holdingFigure } from './holdings/figures';
 import HoldingsCards from './holdings/HoldingsCards';
 import HoldingsColumnMenu from './holdings/HoldingsColumnMenu';
@@ -76,6 +76,8 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
   const rows = canShorten && !showEvery ? matching.slice(0, SHORT_LIST) : matching;
 
   const shownColumns = COLUMN_KEYS.filter((key) => choice[key]);
+  const tableColumns: SortKey[] = ['name', ...shownColumns];
+  const tableBaseWidth = tableColumns.reduce((sum, key) => sum + COLUMN_BASE_WIDTH[key], 0);
   /** Which rows are shown, and in what order: rows are measured (and travel) only when this changes. */
   const order = rows.map((row) => row.id).join(' ');
 
@@ -148,7 +150,12 @@ export const HoldingsTable: React.FC<HoldingsTableProps> = ({ positions, soldAss
         ) : (
           <div className="dashboard-table-scroll dashboard-table-scroll--holdings">
             <div className="dashboard-table-wrapper dashboard-table-wrapper--holdings">
-              <table id="holdings-table" className="dashboard-table dashboard-table--holdings">
+              <table id="holdings-table" className="dashboard-table dashboard-table--holdings" style={{ minWidth: tableBaseWidth }}>
+                <colgroup>
+                  {tableColumns.map((key) => (
+                    <col key={key} style={{ width: `${(COLUMN_BASE_WIDTH[key] / tableBaseWidth) * 100}%` }} />
+                  ))}
+                </colgroup>
                 <thead>
                   <tr>
                     {heading('name', t('holdings.col.name'), undefined, 'left')}
