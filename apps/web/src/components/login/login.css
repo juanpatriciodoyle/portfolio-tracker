@@ -89,7 +89,8 @@
   justify-content: center;
   gap: 10px;
   width: 100%;
-  min-height: 48px;
+  /* The height Jost draws it at, held from the first frame so the card does not grow when the font arrives. */
+  min-height: 52px;
   padding: 12px 14px;
   border: 1px solid var(--border-subtle-color);
   border-radius: 10px;
@@ -103,21 +104,11 @@
   background-color: var(--bg-input-focus);
   border-color: var(--border-hover);
 }
-.login__button--primary {
-  border-color: var(--accent-primary);
-  background-color: var(--accent-primary);
-  color: var(--text-primary);
-}
+/* Google is the way in: the same dark button as the others, set apart by its blue border alone. */
+.login__button--primary { border-color: var(--accent-primary); }
 .login__button--primary:hover {
-  border-color: var(--accent-hover);
-  background-color: var(--accent-hover);
-}
-/* Google's mark keeps its own colours, on the white it is drawn for. */
-.login__google-mark {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 50%;
-  background-color: var(--text-primary);
+  border-color: var(--accent-primary);
+  background-color: var(--accent-blue-subtle);
 }
 /* The demo is for looking around: it never competes with signing in. */
 .login__button--quiet {
@@ -144,6 +135,10 @@
   line-height: var(--line-height-text);
   color: var(--text-muted);
 }
+/* Until the server says whether there is a demo: laid out like the demo itself, showing nothing. The sentence sizes it
+   from here, so it wraps as it will in either language while the page holds no words of it. */
+.login__demo--held { visibility: hidden; }
+.login__demo--held .login__blurb::before { content: attr(data-held); }
 .login__security {
   display: flex;
   align-items: center;
@@ -159,6 +154,8 @@
   align-items: center;
   min-height: var(--touch-target);
   margin-bottom: -12px;
+  /* not on the baseline, which moves with the font and made the card a pixel taller */
+  vertical-align: top;
   font-size: var(--text-xs);
   color: var(--text-muted);
 }

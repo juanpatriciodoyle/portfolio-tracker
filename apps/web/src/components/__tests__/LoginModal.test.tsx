@@ -118,7 +118,7 @@ describe('LoginModal: what it says and offers', () => {
     expect(screen.queryByLabelText(/email/i)).not.toBeInTheDocument();
   });
 
-  it('puts signing in first: Google is the solid button and the demo is the quiet one', () => {
+  it('puts signing in first: Google has the accent and the demo is the quiet one', () => {
     render(<LoginModal onSuccess={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toHaveClass('login__button--primary');
@@ -144,6 +144,41 @@ describe('LoginModal: the demo exists only when the server has it', () => {
     expect(screen.queryByRole('button', { name: 'Try the demo' })).not.toBeInTheDocument();
     expect(screen.queryByText(/sample data/i)).not.toBeInTheDocument();
     expect(screen.getByText('Continue with Google')).toBeInTheDocument();
+  });
+
+  const demoPlace = (container: HTMLElement) => container.querySelector('.login__demo');
+
+  it('holds the demo’s place until the server answers, blank and out of reach', () => {
+    appConfig.demoEnabled = null;
+    const { container } = render(<LoginModal onSuccess={vi.fn()} />);
+
+    const held = demoPlace(container)!;
+    expect(held).toHaveAttribute('aria-hidden', 'true');
+    expect(held.textContent).toBe('');
+    expect(held.querySelector('button')).toBeDisabled();
+    // the stylesheet draws this sentence, unseen, so the place wraps as the real one will in either language
+    expect(held.querySelector('.login__blurb')).toHaveAttribute('data-held', 'Sample data, in your own private copy. It resets when you leave, or after an hour.');
+  });
+
+  it('lays the held place out like the demo itself, so nothing moves when the answer comes', () => {
+    appConfig.demoEnabled = null;
+    const { container, rerender } = render(<LoginModal onSuccess={vi.fn()} />);
+    const parts = () => [...demoPlace(container)!.children].map((child) => `${child.tagName}.${child.className}`);
+    const waiting = parts();
+
+    appConfig.demoEnabled = true;
+    rerender(<LoginModal onSuccess={vi.fn()} />);
+
+    expect(parts()).toEqual(waiting);
+    expect(demoPlace(container)).not.toHaveAttribute('aria-hidden');
+    expect(screen.getByRole('button', { name: 'Try the demo' })).toBeEnabled();
+  });
+
+  it('gives the place up when the server has no demo', () => {
+    appConfig.demoEnabled = false;
+    const { container } = render(<LoginModal onSuccess={vi.fn()} />);
+
+    expect(demoPlace(container)).toBeNull();
   });
 });
 

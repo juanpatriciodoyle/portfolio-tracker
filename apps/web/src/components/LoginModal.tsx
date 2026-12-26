@@ -104,8 +104,7 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
                     disabled={isLoading}
                     aria-busy={isLoading}
                   >
-                    <span className="login__google-mark" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
                       <path
                         fill="#EA4335"
                         d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.4 9 5 12 5z"
@@ -123,7 +122,6 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
                         d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.4-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z"
                       />
                     </svg>
-                    </span>
                     {t('login.google')}
                   </button>
                 )}
@@ -140,12 +138,20 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
 
           </div>
 
-          {/* The demo account, only when the server has one */}
-          {demoEnabled === true && (
-            <div className="login__demo">
-              <p className="login__blurb">{t('login.demoBlurb')}</p>
-              <button type="button" className="login__button login__button--quiet" onClick={() => void asGuest()} disabled={isLoading} aria-busy={isLoading}>
-                {t('login.demoButton')}
+          {/* The demo account, only when the server has one. Until it says, the place is held, blank, so nothing moves when it does. */}
+          {demoEnabled !== false && (
+            <div className={demoEnabled ? 'login__demo' : 'login__demo login__demo--held'} aria-hidden={demoEnabled ? undefined : true}>
+              <p className="login__blurb" data-held={demoEnabled ? undefined : t('login.demoBlurb')}>
+                {demoEnabled && t('login.demoBlurb')}
+              </p>
+              <button
+                type="button"
+                className="login__button login__button--quiet"
+                onClick={() => void asGuest()}
+                disabled={isLoading || !demoEnabled}
+                aria-busy={isLoading}
+              >
+                {demoEnabled && t('login.demoButton')}
               </button>
             </div>
           )}
