@@ -40,6 +40,15 @@ const lisbonEntry = makeEntry({
   monthlyFixedCostsMinor: 125000,
 });
 
+/** A compared home as the server sends it, with the given fixed costs. */
+const figuresOf = (entry: TimelineEntryDto, monthlyFixedCostsMinor: number) => ({
+  phaseId: entry.phaseId,
+  monthlyIncomeMinor: entry.monthlyIncomeMinor,
+  monthlyFixedCostsMinor,
+  savingsCapacityMinor: entry.monthlyIncomeMinor - monthlyFixedCostsMinor,
+  fixedCostsByCategoryMinor: entry.fixedCostsByCategoryMinor,
+});
+
 interface World {
   profile: ProfileData;
   phases: LivingPhaseDto[];
@@ -72,16 +81,12 @@ function serve(initial: Partial<World> = {}) {
     if (key === '/api/billing-records') return { records: world.records };
     if (key === 'POST /api/billing-records') return { id: 'new-bill' };
     if (key === '/api/living-phases/compare') {
+      // What the server answers when Lisbon is kept in dollars: both homes in Madrid's euros.
       return {
         comparable: true,
-        fromPhaseId: 'p2',
-        toPhaseId: 'p1',
         currency: 'EUR',
-        monthlyIncomeDeltaMinor: 40000,
-        monthlyFixedCostsDeltaMinor: 25000,
-        savingsCapacityDeltaMinor: 15000,
-        fixedCostsDeltaFraction: 0.2,
-        categories: [{ category: 'RENT', fromMinor: 100000, toMinor: 120000, deltaMinor: 20000 }],
+        homes: [figuresOf(world.entries.find((entry) => entry.phaseId === 'p2')!, 100000), figuresOf(world.entries.find((entry) => entry.phaseId === 'p1')!, 150000)],
+        rateSources: [{ currency: 'USD', source: 'ECB' }],
       };
     }
     throw new Error(`unexpected request ${key}`);
@@ -205,13 +210,15 @@ describe('ProfilePage comparing', () => {
     fireEvent.click(within(cardFor('Lisbon')).getByRole('button', { name: 'Compare' }));
 
     const table = await screen.findByRole('table', { name: /differ by more than 5%/ });
-    expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['🇵🇹 Lisbon', '🇪🇸 Madrid', 'Difference']);
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(3);
+    expect(within(table).getByRole('columnheader', { name: '🇵🇹 Lisbon 2020 – 2022' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: '🇪🇸 Madrid 2022 – now' })).toBeInTheDocument();
     expect(within(table).getByRole('row', { name: /Fixed costs €1,250 €1,500 \+€250/ })).toBeInTheDocument();
     expect(within(table).queryByRole('row', { name: /^Income/ })).not.toBeInTheDocument();
     expect(apiRequest.mock.calls.some(([path]) => path.startsWith('/api/living-phases/compare'))).toBe(false);
   });
 
-  it('asks the server to convert two homes in different currencies', async () => {
+  it('asks the server to convert homes in different currencies, and lays them out the same way', async () => {
     serve({ entries: [madridEntry, { ...lisbonEntry, currency: 'USD' }] });
     renderPage();
     await screen.findByRole('heading', { name: 'Living phases' });
@@ -219,9 +226,28 @@ describe('ProfilePage comparing', () => {
     fireEvent.click(within(cardFor('Madrid')).getByRole('button', { name: 'Compare' }));
     fireEvent.click(within(cardFor('Lisbon')).getByRole('button', { name: 'Compare' }));
 
-    expect(await screen.findByText('Fixed costs in 🇪🇸 Madrid are €250 more per month than in 🇵🇹 Lisbon (20%).')).toBeInTheDocument();
-    expect(apiRequest.mock.calls.some(([path]) => path === '/api/living-phases/compare?from=p2&to=p1')).toBe(true);
-    expect(screen.getByRole('heading', { level: 2, name: /Lisbon.*Madrid/ })).toBeInTheDocument();
+    expect(await screen.findByRole('row', { name: /Fixed costs €1,000 €1,500 \+€500/ })).toBeInTheDocument();
+    expect(apiRequest.mock.calls.some(([path]) => path === '/api/living-phases/compare?ids=p1%2Cp2')).toBe(true);
+    expect(screen.getByText('Amounts shown in EUR, converted at the ECB rate.')).toBeInTheDocument();
+  });
+
+  it('adds a home from the comparison itself, and takes one out from its column', async () => {
+    const porto = makeEntry({ phaseId: 'p3', name: 'Porto', city: 'Porto', countryCode: 'PT', status: 'past', startDate: '2017-01-01', endDate: '2019-12-31', monthlyFixedCostsMinor: 90000 });
+    serve({ phases: [madrid, lisbon, makePhase({ id: 'p3', name: 'Porto', city: 'Porto', startDate: '2017-01-01', endDate: '2019-12-31', fixedCosts: [] })], entries: [madridEntry, lisbonEntry, porto] });
+    renderPage();
+    await screen.findByRole('heading', { name: 'Living phases' });
+    fireEvent.click(within(cardFor('Madrid')).getByRole('button', { name: 'Compare' }));
+    fireEvent.click(within(cardFor('Lisbon')).getByRole('button', { name: 'Compare' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Porto to the comparison' }));
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Comparing 3 homes' })).toBeInTheDocument();
+    expect(within(cardFor('Porto')).getByRole('button', { name: 'Compare' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Lisbon from the comparison' }));
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Comparing 2 homes' })).toBeInTheDocument();
+    expect(within(cardFor('Lisbon')).getByRole('button', { name: 'Compare' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('closes the comparison and clears the choice', async () => {
@@ -274,20 +300,20 @@ describe('ProfilePage comparing', () => {
   it('refreshes an open comparison after a phase is changed, instead of leaving old numbers on screen', async () => {
     const world = serve({ entries: [madridEntry, { ...lisbonEntry, currency: 'USD' }] });
     const answer = apiRequest.getMockImplementation() as RequestFn;
-    let delta = 25000;
+    let madridCostsMinor = 150000;
     apiRequest.mockImplementation(async (path, schema, options) => {
       const response = await answer(path, schema, options);
       return path.startsWith('/api/living-phases/compare')
-        ? { ...(response as object), monthlyFixedCostsDeltaMinor: delta }
+        ? { ...(response as object), homes: [figuresOf(lisbonEntry, 100000), figuresOf(madridEntry, madridCostsMinor)] }
         : response;
     });
     renderPage();
     await screen.findByRole('heading', { name: 'Living phases' });
     fireEvent.click(within(cardFor('Madrid')).getByRole('button', { name: 'Compare' }));
     fireEvent.click(within(cardFor('Lisbon')).getByRole('button', { name: 'Compare' }));
-    await screen.findByText(/Fixed costs in 🇪🇸 Madrid are €250 more per month/);
+    await screen.findByRole('row', { name: /Fixed costs €1,000 €1,500/ });
 
-    delta = 40000; // what the server now says, after the person edits Lisbon
+    madridCostsMinor = 180000; // what the server now says, after the person edits Lisbon
     world.entries = [madridEntry, { ...lisbonEntry, currency: 'USD', monthlyFixedCostsMinor: 110000 }];
     fireEvent.click(within(cardFor('Lisbon')).getByRole('button', { name: /Lisbon/ }));
     fireEvent.click(within(cardFor('Lisbon')).getByRole('button', { name: /Edit phase/ }));
@@ -295,8 +321,8 @@ describe('ProfilePage comparing', () => {
     clickContinue();
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    expect(await screen.findByText(/Fixed costs in 🇪🇸 Madrid are €400 more per month/)).toBeInTheDocument();
-    expect(screen.queryByText(/€250 more per month/)).not.toBeInTheDocument();
+    expect(await screen.findByRole('row', { name: /Fixed costs €1,000 €1,800/ })).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /Fixed costs €1,000 €1,500/ })).not.toBeInTheDocument();
   });
 });
 

@@ -2,7 +2,7 @@ import { salary } from './support/income';
 import { ResourceNotFoundError } from '../application/errors';
 import type { FxQuote, FxRateProvider } from '../application/ports';
 import { LivingPhaseService } from '../application/livingPhaseService';
-import { createLivingPhaseRequest, type CreateLivingPhaseInput } from '../contracts';
+import { createLivingPhaseRequest, FIXED_COST_CATEGORIES, type CreateLivingPhaseInput } from '../contracts';
 import { InvalidLivingPhaseError, PhaseOverlapError } from '../domain/errors';
 import { AesGcmFieldCipher, FieldCipherError } from '../infrastructure/aesGcmFieldCipher';
 import { InMemoryLivingPhaseRepository } from './support/inMemoryRepositories';
@@ -442,55 +442,50 @@ describe('timeline', () => {
   });
 });
 
-describe('comparing two phases', () => {
-  it('reports the change from the earlier phase to the later one', async () => {
+describe('comparing homes', () => {
+  const noCosts = Object.fromEntries(FIXED_COST_CATEGORIES.map((category) => [category, 0]));
+
+  it('gives each chosen home’s monthly figures, earliest first, however they were asked for', async () => {
     const { service } = build();
     const { id: madrid } = await service.createPhase(USER, request(madridInput));
     const { id: lisbon } = await service.createPhase(USER, request(lisbonInput));
 
-    const result = await service.compare(USER, madrid, lisbon, '2026-10-31');
+    const result = await service.compare(USER, [lisbon, madrid], '2026-10-31');
 
     expect(result).toEqual({
       comparable: true,
-      fromPhaseId: madrid,
-      toPhaseId: lisbon,
       currency: 'EUR',
-      monthlyIncomeDeltaMinor: 30000,
-      monthlyFixedCostsDeltaMinor: -34800,
-      savingsCapacityDeltaMinor: 64800,
-      fixedCostsDeltaFraction: -34800 / 124800,
-      categories: [
-        { category: 'RENT', fromMinor: 120000, toMinor: 90000, deltaMinor: -30000 },
-        { category: 'ELECTRICITY', fromMinor: 4800, toMinor: 0, deltaMinor: -4800 },
+      homes: [
+        {
+          phaseId: madrid,
+          monthlyIncomeMinor: 320000,
+          monthlyFixedCostsMinor: 124800,
+          savingsCapacityMinor: 195200,
+          fixedCostsByCategoryMinor: { ...noCosts, RENT: 120000, ELECTRICITY: 4800 },
+        },
+        {
+          phaseId: lisbon,
+          monthlyIncomeMinor: 350000,
+          monthlyFixedCostsMinor: 90000,
+          savingsCapacityMinor: 260000,
+          fixedCostsByCategoryMinor: { ...noCosts, RENT: 90000 },
+        },
       ],
+      rateSources: [],
     });
   });
 
-  it('says exchange rates are needed when the phases use different currencies', async () => {
+  it('cannot compare homes that do not exist or belong to someone else', async () => {
     const { service } = build();
     const { id: madrid } = await service.createPhase(USER, request(madridInput));
-    const { id: buenosAires } = await service.createPhase(
-      USER,
-      request(lisbonInput, { name: 'Buenos Aires', city: 'Buenos Aires', countryCode: 'AR', currency: 'ARS' })
-    );
+    const { id: lisbon } = await service.createPhase(USER, request(lisbonInput));
 
-    expect(await service.compare(USER, madrid, buenosAires, '2026-10-31')).toEqual({
-      comparable: false,
-      reason: 'FX_REQUIRED',
-      currencies: ['EUR', 'ARS'],
-    });
-  });
-
-  it('cannot compare phases that do not exist or belong to someone else', async () => {
-    const { service } = build();
-    const { id } = await service.createPhase(USER, request(madridInput));
-
-    await expect(service.compare(USER, id, 'missing', '2026-10-31')).rejects.toBeInstanceOf(ResourceNotFoundError);
-    await expect(service.compare(OTHER_USER, id, id, '2026-10-31')).rejects.toBeInstanceOf(ResourceNotFoundError);
+    await expect(service.compare(USER, [madrid, 'missing'], '2026-10-31')).rejects.toBeInstanceOf(ResourceNotFoundError);
+    await expect(service.compare(OTHER_USER, [madrid, lisbon], '2026-10-31')).rejects.toBeInstanceOf(ResourceNotFoundError);
   });
 });
 
-describe('comparing phases in different currencies', () => {
+describe('comparing homes in different currencies', () => {
   const buenosAires = (change: Partial<CreateLivingPhaseInput> = {}) =>
     request(lisbonInput, {
       name: 'Buenos Aires',
@@ -510,33 +505,66 @@ describe('comparing phases in different currencies', () => {
     return { ratesFor } satisfies FxRateProvider;
   };
 
-  it('converts into the later phase’s currency and says where the rate came from', async () => {
+  it('converts every home into the most recent home’s currency and says where the rate came from', async () => {
     const fx = providerAnswering(official);
     const { service } = build(fx);
     const { id: madrid } = await service.createPhase(USER, request(madridInput));
     const { id: ba } = await service.createPhase(USER, buenosAires());
 
-    const result = await service.compare(USER, madrid, ba, '2026-10-31');
+    const result = await service.compare(USER, [ba, madrid], '2026-10-31');
 
     expect(fx.ratesFor).toHaveBeenCalledWith(['EUR', 'ARS'], '2026-10-31');
     expect(result).toMatchObject({
       comparable: true,
       currency: 'ARS',
-      monthlyFixedCostsDeltaMinor: 40000000 - 208000000, // 124,800 EUR / 0.0006 = 208,000,000 ARS
+      homes: [
+        { phaseId: madrid, monthlyFixedCostsMinor: 208000000 }, // €1,248 at 0.0006
+        { phaseId: ba, monthlyFixedCostsMinor: 40000000 },
+      ],
       rateSources: [{ currency: 'ARS', source: 'BCRA_OFFICIAL' }],
     });
   });
 
+  it('compares four homes in three currencies with one set of rates', async () => {
+    const fx = providerAnswering({ rates: { EUR: 1, ARS: 0.0006, USD: 0.9 }, sources: { ARS: 'BCRA_OFFICIAL', USD: 'ECB' } });
+    const { service } = build(fx);
+    const porto = await service.createPhase(USER, request(lisbonInput, { name: 'Porto', city: 'Porto', startDate: '2018-01-01', endDate: '2019-12-31' }));
+    const newYork = await service.createPhase(
+      USER,
+      request(lisbonInput, { name: 'New York', city: 'New York', countryCode: 'US', currency: 'USD', startDate: '2020-01-01', endDate: '2022-08-31' })
+    );
+    const madrid = await service.createPhase(USER, request(madridInput));
+    const ba = await service.createPhase(USER, buenosAires());
+
+    const result = await service.compare(USER, [ba.id, madrid.id, newYork.id, porto.id], '2026-10-31');
+
+    expect(fx.ratesFor).toHaveBeenCalledTimes(1);
+    expect(fx.ratesFor).toHaveBeenCalledWith(['EUR', 'USD', 'ARS'], '2026-10-31');
+    if (!result.comparable) throw new Error('expected figures');
+    expect(result.currency).toBe('ARS');
+    expect(result.homes.map((home) => [home.phaseId, home.monthlyIncomeMinor])).toEqual([
+      [porto.id, 583333333], // €3,500
+      [newYork.id, 525000000], // US$3,500
+      [madrid.id, 533333333], // €3,200
+      [ba.id, 90000000],
+    ]);
+    expect(result.rateSources).toEqual([
+      { currency: 'USD', source: 'ECB' },
+      { currency: 'ARS', source: 'BCRA_OFFICIAL' },
+    ]);
+  });
+
   it.each([
-    ['has no rate for one of the currencies', () => providerAnswering({ rates: { EUR: 1 }, sources: {} })],
-    ['gives an unusable rate', () => providerAnswering({ rates: { EUR: 1, ARS: 0 }, sources: { ARS: 'BCRA_OFFICIAL' } })],
-    ['is unreachable', () => providerAnswering(new Error('network down'))],
-  ])('still asks for exchange rates when the provider %s', async (_label, makeProvider) => {
+    ['there is no provider', () => undefined],
+    ['the provider has no rate for one of the currencies', () => providerAnswering({ rates: { EUR: 1 }, sources: {} })],
+    ['the provider gives an unusable rate', () => providerAnswering({ rates: { EUR: 1, ARS: 0 }, sources: { ARS: 'BCRA_OFFICIAL' } })],
+    ['the provider is unreachable', () => providerAnswering(new Error('network down'))],
+  ])('says exchange rates are needed when %s', async (_label, makeProvider) => {
     const { service } = build(makeProvider());
     const { id: madrid } = await service.createPhase(USER, request(madridInput));
     const { id: ba } = await service.createPhase(USER, buenosAires());
 
-    expect(await service.compare(USER, madrid, ba, '2026-10-31')).toEqual({
+    expect(await service.compare(USER, [madrid, ba], '2026-10-31')).toEqual({
       comparable: false,
       reason: 'FX_REQUIRED',
       currencies: ['EUR', 'ARS'],
@@ -549,10 +577,10 @@ describe('comparing phases in different currencies', () => {
     const { id: madrid } = await service.createPhase(USER, request(madridInput));
     const { id: lisbon } = await service.createPhase(USER, request(lisbonInput));
 
-    const result = await service.compare(USER, madrid, lisbon, '2026-10-31');
+    const result = await service.compare(USER, [madrid, lisbon], '2026-10-31');
 
     expect(fx.ratesFor).not.toHaveBeenCalled();
-    expect(result).not.toHaveProperty('rateSources');
+    expect(result).toMatchObject({ rateSources: [] });
   });
 });
 

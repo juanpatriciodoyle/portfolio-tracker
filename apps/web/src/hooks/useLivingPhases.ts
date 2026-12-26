@@ -104,10 +104,8 @@ export function useLivingPhases() {
 
   /** A query: it never changes anything, so it does not reload the lists. */
   const compare = useCallback(
-    (fromId: string, toId: string) =>
-      attempt(() =>
-        apiRequest(`${PHASES_PATH}/compare?${new URLSearchParams({ from: fromId, to: toId }).toString()}`, phaseComparisonResponse)
-      ),
+    (phaseIds: readonly string[]) =>
+      attempt(() => apiRequest(`${PHASES_PATH}/compare?${new URLSearchParams({ ids: phaseIds.join(',') }).toString()}`, phaseComparisonResponse)),
     []
   );
 

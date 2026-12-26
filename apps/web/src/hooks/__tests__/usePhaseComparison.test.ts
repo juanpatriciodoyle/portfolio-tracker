@@ -4,23 +4,13 @@ import type { PhaseComparisonResponse } from '../../contracts';
 import type { MutationResult } from '../../lib/apiErrors';
 import { usePhaseComparison } from '../usePhaseComparison';
 
-const comparison: PhaseComparisonResponse = {
-  comparable: true,
-  fromPhaseId: 'a',
-  toPhaseId: 'b',
-  currency: 'EUR',
-  monthlyIncomeDeltaMinor: 0,
-  monthlyFixedCostsDeltaMinor: 0,
-  savingsCapacityDeltaMinor: 0,
-  fixedCostsDeltaFraction: 0,
-  categories: [],
-};
+const comparison: PhaseComparisonResponse = { comparable: true, currency: 'EUR', homes: [], rateSources: [] };
 
 describe('usePhaseComparison', () => {
-  it('stays idle until two phases are chosen', () => {
+  it('stays idle while there is nothing to ask', () => {
     const compare = vi.fn();
 
-    const { result } = renderHook(() => usePhaseComparison(compare, 'a', null));
+    const { result } = renderHook(() => usePhaseComparison(compare, null));
 
     expect(result.current).toEqual({ status: 'idle' });
     expect(compare).not.toHaveBeenCalled();
@@ -29,45 +19,46 @@ describe('usePhaseComparison', () => {
   it('loads, then shows the comparison', async () => {
     const compare = vi.fn().mockResolvedValue({ ok: true, value: comparison } satisfies MutationResult<PhaseComparisonResponse>);
 
-    const { result } = renderHook(() => usePhaseComparison(compare, 'a', 'b'));
-    expect(result.current).toEqual({ status: 'loading' });
+    const { result } = renderHook(() => usePhaseComparison(compare, ['a', 'b']));
+    expect(result.current).toEqual({ status: 'loading', previous: null });
 
     await waitFor(() => expect(result.current).toEqual({ status: 'ready', comparison }));
-    expect(compare).toHaveBeenCalledWith('a', 'b');
+    expect(compare).toHaveBeenCalledWith(['a', 'b']);
+    expect(compare).toHaveBeenCalledTimes(1);
   });
 
   it('shows the reason when the comparison fails', async () => {
     const compare = vi.fn().mockResolvedValue({ ok: false, failure: { kind: 'network', message: 'Offline' } });
 
-    const { result } = renderHook(() => usePhaseComparison(compare, 'a', 'b'));
+    const { result } = renderHook(() => usePhaseComparison(compare, ['a', 'b']));
 
     await waitFor(() => expect(result.current).toEqual({ status: 'error', message: 'Offline' }));
   });
 
-  it('follows the selection: a new pair loads again, clearing it goes idle', async () => {
+  it('follows the choice: a new one loads with the last answer still at hand, clearing it goes idle', async () => {
     const compare = vi.fn().mockResolvedValue({ ok: true, value: comparison });
-    const { result, rerender } = renderHook(({ from, to }) => usePhaseComparison(compare, from, to), {
-      initialProps: { from: 'a' as string | null, to: 'b' as string | null },
+    const { result, rerender } = renderHook(({ ids }) => usePhaseComparison(compare, ids), {
+      initialProps: { ids: ['a', 'b'] as string[] | null },
     });
     await waitFor(() => expect(result.current.status).toBe('ready'));
 
-    rerender({ from: 'a', to: 'c' });
-    expect(result.current.status).toBe('loading');
+    rerender({ ids: ['a', 'b', 'c'] });
+    expect(result.current).toEqual({ status: 'loading', previous: comparison });
     await waitFor(() => expect(result.current.status).toBe('ready'));
-    expect(compare).toHaveBeenLastCalledWith('a', 'c');
+    expect(compare).toHaveBeenLastCalledWith(['a', 'b', 'c']);
 
-    rerender({ from: null, to: null });
+    rerender({ ids: null });
     expect(result.current.status).toBe('idle');
   });
 
   it('asks again when the data it was computed from changes, keeping the old answer on screen meanwhile', async () => {
-    const before = { ...comparison, monthlyFixedCostsDeltaMinor: -100 };
-    const after = { ...comparison, monthlyFixedCostsDeltaMinor: -200 };
+    const before = { ...comparison, currency: 'USD' };
+    const after = { ...comparison, currency: 'ARS' };
     const compare = vi
       .fn()
       .mockResolvedValueOnce({ ok: true, value: before })
       .mockResolvedValueOnce({ ok: true, value: after });
-    const { result, rerender } = renderHook(({ version }) => usePhaseComparison(compare, 'a', 'b', version), {
+    const { result, rerender } = renderHook(({ version }) => usePhaseComparison(compare, ['a', 'b'], version), {
       initialProps: { version: 1 },
     });
     await waitFor(() => expect(result.current).toEqual({ status: 'ready', comparison: before }));

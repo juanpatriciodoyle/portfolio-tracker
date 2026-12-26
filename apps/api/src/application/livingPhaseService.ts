@@ -9,7 +9,7 @@ import type {
   UpdateFixedCostRequest,
   UpdateLivingPhaseRequest,
 } from '../contracts';
-import { InvalidFxRateError, MissingFxRateError, PhaseOverlapError } from '../domain/errors';
+import { PhaseOverlapError } from '../domain/errors';
 import {
   buildTimeline,
   createFixedCost,
@@ -20,7 +20,7 @@ import {
   type LivingPhase,
 } from '../domain/livingPhase';
 import { streamsFromLegacyIncome } from '../domain/income';
-import { comparePhases } from '../domain/phaseComparison';
+import { inCurrency } from '../domain/phaseComparison';
 import type { BilledCostReader } from './billedCosts';
 import { ResourceNotFoundError } from './errors';
 import { PayloadVault } from './payloadVault';
@@ -90,47 +90,40 @@ export class LivingPhaseService {
   }
 
   /**
-   * Changes from `fromPhaseId` to `toPhaseId`, in the later phase's currency. Phases in different
-   * currencies are converted with the rates of `asOf`; without a usable rate they are not comparable.
+   * The monthly figures of the chosen homes, earliest first, all in the most recent one's currency. Homes in other
+   * currencies are converted with the rates of `asOf`; unless every one of them can be, none is compared.
    */
-  async compare(userId: string, fromPhaseId: string, toPhaseId: string, asOf: CalendarDate): Promise<PhaseComparisonResponse> {
+  async compare(userId: string, phaseIds: readonly string[], asOf: CalendarDate): Promise<PhaseComparisonResponse> {
     const loaded = await this.loadPhases(userId);
-    const from = loaded.find(({ phase }) => phase.id === fromPhaseId);
-    const to = loaded.find(({ phase }) => phase.id === toPhaseId);
-    if (!from || !to) throw new ResourceNotFoundError('living phase');
+    const chosen = phaseIds
+      .map((phaseId) => {
+        const found = loaded.find(({ phase }) => phase.id === phaseId);
+        if (!found) throw new ResourceNotFoundError('living phase');
+        return found.phase;
+      })
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
 
-    const currencies: [string, string] = [from.phase.currency, to.phase.currency];
-    const needsRates = currencies[0] !== currencies[1];
-    const fxRequired: PhaseComparisonResponse = { comparable: false, reason: 'FX_REQUIRED', currencies };
+    const currencies = [...new Set(chosen.map((phase) => phase.currency))];
+    const currency = chosen[chosen.length - 1].currency;
+    const quote = currencies.length > 1 ? await this.fx?.ratesFor(currencies, asOf).catch(() => undefined) : undefined;
 
-    const quote = needsRates ? await this.fx?.ratesFor(currencies, asOf).catch(() => undefined) : undefined;
-    if (needsRates && !quote) return fxRequired;
-
-    let result;
-    try {
-      result = comparePhases(phaseSnapshot(from.phase, asOf), phaseSnapshot(to.phase, asOf), { fx: quote?.rates });
-    } catch (error) {
-      if (error instanceof MissingFxRateError || error instanceof InvalidFxRateError) return fxRequired;
-      throw error;
-    }
+    const figures = chosen.map((phase) => inCurrency(phaseSnapshot(phase, asOf), currency, quote?.rates));
+    if (!figures.every((home) => home !== null)) return { comparable: false, reason: 'FX_REQUIRED', currencies };
 
     return {
       comparable: true,
-      fromPhaseId,
-      toPhaseId,
-      currency: result.currency,
-      monthlyIncomeDeltaMinor: result.monthlyIncomeDeltaMinor,
-      monthlyFixedCostsDeltaMinor: result.monthlyFixedCostsDeltaMinor,
-      savingsCapacityDeltaMinor: result.savingsCapacityDeltaMinor,
-      fixedCostsDeltaFraction: result.fixedCostsDeltaFraction,
-      categories: [...result.categories],
-      ...(quote
-        ? {
-            rateSources: currencies.flatMap((currency) =>
-              quote.sources[currency] ? [{ currency, source: quote.sources[currency] }] : []
-            ),
-          }
-        : {}),
+      currency,
+      homes: figures.map((home, index) => ({
+        phaseId: chosen[index].id,
+        monthlyIncomeMinor: home.monthlyIncomeMinor,
+        monthlyFixedCostsMinor: home.monthlyFixedCostsMinor,
+        savingsCapacityMinor: home.savingsCapacityMinor,
+        fixedCostsByCategoryMinor: home.fixedCostsByCategoryMinor,
+      })),
+      rateSources: currencies.flatMap((code) => {
+        const source = quote?.sources[code];
+        return source ? [{ currency: code, source }] : [];
+      }),
     };
   }
 

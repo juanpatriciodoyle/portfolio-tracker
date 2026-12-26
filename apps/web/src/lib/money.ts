@@ -75,6 +75,15 @@ export interface Figure {
 
 export const figureText = ({ value, locale, format, suffix = '' }: Figure): string => `${new Intl.NumberFormat(locale, format).format(value)}${suffix}`;
 
+/** A money figure without its currency mark ("-1,800" of "-€1,800"), for where the currency is said once for many amounts. */
+export function figureAmount({ value, locale, format }: Figure): string {
+  const parts = new Intl.NumberFormat(locale, format).formatToParts(value);
+  return parts
+    .filter((part, index) => part.type !== 'currency' && !(part.type === 'literal' && (parts[index - 1]?.type === 'currency' || parts[index + 1]?.type === 'currency')))
+    .map((part) => part.value)
+    .join('');
+}
+
 function currencyFigure(value: number, currency: string, locale: string, digits: number, signed: boolean): Figure {
   return {
     value,

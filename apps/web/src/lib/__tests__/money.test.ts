@@ -3,6 +3,8 @@ import {
   currencyExponent,
   currencySign,
   displayLocale,
+  figureAmount,
+  minorFigure,
   formatCalendarDate,
   formatCount,
   formatFixed,
@@ -67,6 +69,22 @@ describe('formatMoney: the amounts of the home screen', () => {
   it('uses the currency of the account and its own number of decimals', () => {
     expect(formatMoney(93.4, 'USD', { locale: 'en-US' })).toBe('$93.40');
     expect(formatMoney(5000, 'JPY', { locale: 'en-US' })).toBe('¥5,000');
+  });
+});
+
+describe('figureAmount: an amount without its currency mark', () => {
+  it.each([
+    [12345600, 'EUR', 'en-US', '123,456'],
+    [-4550, 'EUR', 'en-US', '-45.50'],
+    [680000000, 'ARS', 'en-US', '6,800,000'],
+    [680000000, 'ARS', 'es-AR', '6.800.000'],
+    [-180000, 'EUR', 'es-AR', '-1.800'],
+  ])('writes %d %s in %s as "%s"', (amountMinor, currency, locale, expected) => {
+    expect(figureAmount(minorFigure(amountMinor, currency, locale))).toBe(expected);
+  });
+
+  it('keeps the plus of a change', () => {
+    expect(figureAmount(minorFigure(50000, 'EUR', 'en-US', true))).toBe('+500');
   });
 });
 

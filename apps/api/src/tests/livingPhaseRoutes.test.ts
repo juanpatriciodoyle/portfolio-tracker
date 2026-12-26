@@ -90,7 +90,7 @@ describe('who is asking', () => {
   const endpoints: [string, string][] = [
     ['get', '/api/living-phases'],
     ['get', '/api/living-phases/timeline'],
-    ['get', '/api/living-phases/compare?from=a&to=b'],
+    ['get', '/api/living-phases/compare?ids=a,b'],
     ['post', '/api/living-phases'],
     ['post', '/api/living-phases/backfill'],
     ['patch', '/api/living-phases/x'],
@@ -163,7 +163,10 @@ describe('what a request must look like', () => {
 
   it.each([
     ['an impossible as-of date', '/api/living-phases/timeline?asOf=2026-13-01'],
-    ['a missing comparison target', '/api/living-phases/compare?from=a'],
+    ['no homes to compare', '/api/living-phases/compare'],
+    ['a single home to compare', '/api/living-phases/compare?ids=a'],
+    ['more than four homes to compare', '/api/living-phases/compare?ids=a,b,c,d,e'],
+    ['the same home compared with itself', '/api/living-phases/compare?ids=a,a'],
   ])('rejects %s', async (_label, path) => {
     const { app } = build();
 
@@ -218,15 +221,23 @@ describe('living phases over HTTP', () => {
     expect(defaulted.entries[0]).toMatchObject({ name: 'Madrid', monthlyFixedCostsMinor: 124800 });
   });
 
-  it('compares two phases', async () => {
+  it('answers with each compared home’s monthly figures', async () => {
     const { app } = build();
     const first = (await request(app).post('/api/living-phases').set(ALICE).send(madrid)).body.id;
     const second = (await request(app).post('/api/living-phases').set(ALICE).send(lisbon)).body.id;
 
-    const response = await request(app).get('/api/living-phases/compare').query({ from: first, to: second }).set(ALICE);
+    const response = await request(app).get('/api/living-phases/compare').query({ ids: `${second},${first}` }).set(ALICE);
 
     const parsed = phaseComparisonResponse.parse(response.body);
-    expect(parsed).toMatchObject({ comparable: true, monthlyFixedCostsDeltaMinor: -34800 });
+    expect(parsed).toMatchObject({
+      comparable: true,
+      currency: 'EUR',
+      homes: [
+        { phaseId: first, monthlyFixedCostsMinor: 124800 },
+        { phaseId: second, monthlyFixedCostsMinor: 90000 },
+      ],
+      rateSources: [],
+    });
   });
 
   it('rejects overlapping dates with the ids of the phases in the way', async () => {
@@ -303,11 +314,12 @@ describe('living phases over HTTP', () => {
     const { app } = build();
     const first = (await request(app).post('/api/living-phases').set(ALICE).send(madrid)).body.id;
     const cost = (await request(app).get('/api/living-phases').set(ALICE)).body.phases[0].fixedCosts[0].id;
+    const later = (await request(app).post('/api/living-phases').set(ALICE).send(lisbon)).body.id;
 
     const attempts = [
       request(app).patch(`/api/living-phases/${first}`).set(BOB).send({ city: 'Hijack' }),
       request(app).delete(`/api/living-phases/${first}`).set(BOB),
-      request(app).get('/api/living-phases/compare').query({ from: first, to: first }).set(BOB),
+      request(app).get('/api/living-phases/compare').query({ ids: `${first},${later}` }).set(BOB),
       request(app).post(`/api/living-phases/${first}/fixed-costs`).set(BOB).send({ category: 'GAS', cadence: 'MONTHLY', amountMinor: 1 }),
       request(app).patch(`/api/living-phases/${first}/fixed-costs/${cost}`).set(BOB).send({ amountMinor: 1 }),
       request(app).delete(`/api/living-phases/${first}/fixed-costs/${cost}`).set(BOB),
@@ -423,7 +435,7 @@ describe('comparing across currencies over HTTP', () => {
         .send({ ...lisbon, name: 'Buenos Aires', countryCode: 'AR', currency: 'ARS', fixedCosts: [{ category: 'RENT', cadence: 'MONTHLY', amountMinor: 40000000 }] })
     ).body.id;
 
-    const result = phaseComparisonResponse.parse((await request(app).get('/api/living-phases/compare').query({ from: first, to: second }).set(ALICE)).body);
+    const result = phaseComparisonResponse.parse((await request(app).get('/api/living-phases/compare').query({ ids: `${first},${second}` }).set(ALICE)).body);
 
     expect(result).toMatchObject({ comparable: true, currency: 'ARS', rateSources: [{ currency: 'ARS', source: 'BCRA_OFFICIAL' }] });
   });

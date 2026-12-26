@@ -188,28 +188,18 @@ describe('useLivingPhases changes', () => {
 
 describe('useLivingPhases compare', () => {
   it('asks the server for the comparison without reloading the lists', async () => {
-    const comparison = {
-      comparable: true,
-      fromPhaseId: 'p1',
-      toPhaseId: 'p2',
-      currency: 'EUR',
-      monthlyIncomeDeltaMinor: 0,
-      monthlyFixedCostsDeltaMinor: 25000,
-      savingsCapacityDeltaMinor: -25000,
-      fixedCostsDeltaFraction: 0.1,
-      categories: [],
-    };
+    const comparison = { comparable: true, currency: 'EUR', homes: [], rateSources: [] };
     serve({ [`${LIST_PATH}/compare`]: comparison });
     const { result } = renderHook(() => useLivingPhases());
     await waitFor(() => expect(result.current.status).toBe('ready'));
 
     let outcome: Awaited<ReturnType<typeof result.current.compare>> | undefined;
     await act(async () => {
-      outcome = await result.current.compare('p1', 'p2');
+      outcome = await result.current.compare(['p1', 'p2']);
     });
 
     expect(outcome).toEqual({ ok: true, value: comparison });
-    expect(apiRequest.mock.calls.at(-1)?.[0]).toBe(`${LIST_PATH}/compare?from=p1&to=p2`);
+    expect(apiRequest.mock.calls.at(-1)?.[0]).toBe(`${LIST_PATH}/compare?ids=p1%2Cp2`);
     expect(listLoads()).toBe(1);
   });
 });

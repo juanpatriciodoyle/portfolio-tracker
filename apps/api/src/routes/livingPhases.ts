@@ -6,6 +6,8 @@ import {
   calendarDateSchema,
   createFixedCostRequest,
   createLivingPhaseRequest,
+  MAX_COMPARED_PHASES,
+  MIN_COMPARED_PHASES,
   updateFixedCostRequest,
   updateLivingPhaseRequest,
   type CalendarDate,
@@ -14,7 +16,14 @@ import { handle, noStore, parseRequest, requireUser, userIdOf } from './http';
 
 const idSchema = z.string().min(1).max(100);
 const timelineQuery = z.object({ asOf: calendarDateSchema.optional() });
-const compareQuery = z.object({ from: idSchema, to: idSchema });
+/** `?ids=a,b`: the homes to compare, each once. */
+const compareQuery = z.object({
+  ids: z
+    .string()
+    .transform((ids) => ids.split(','))
+    .pipe(z.array(idSchema).min(MIN_COMPARED_PHASES).max(MAX_COMPARED_PHASES))
+    .refine((ids) => new Set(ids).size === ids.length, 'Each home can be compared once'),
+});
 const phaseParams = z.object({ id: idSchema });
 const costParams = z.object({ id: idSchema, costId: idSchema });
 
@@ -49,8 +58,8 @@ export function createLivingPhasesRouter({ service, today }: LivingPhasesRouterD
   router.get(
     '/living-phases/compare',
     handle(async (req, res) => {
-      const { from, to } = parseRequest(compareQuery, req.query);
-      res.json(await service.compare(userIdOf(req), from, to, today()));
+      const { ids } = parseRequest(compareQuery, req.query);
+      res.json(await service.compare(userIdOf(req), ids, today()));
     })
   );
 

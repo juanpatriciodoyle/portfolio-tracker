@@ -675,10 +675,67 @@
   overflow-wrap: break-word;
 }
 
+/* The row names' share; the homes split the rest. */
+.compare-table thead td {
+  width: 18%;
+}
+
 .compare-table thead th {
+  position: relative;
+  padding-bottom: var(--touch-target);
   font-size: 13px;
   font-weight: 600;
   color: var(--text-heading);
+}
+
+.compare-table__years {
+  display: block;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* Hung at the foot of its column's heading, so the buttons stay level however many lines each name takes. */
+.compare-table .compare-table__remove {
+  position: absolute;
+  right: 6px;
+  bottom: 0;
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.compare-table .compare-table__remove:hover {
+  background-color: var(--border-subtle-color);
+}
+
+/* Every cell leaves room for a bar under its text and rests on the bottom of its row, so that a row's amounts and words
+   share one line, with or without a bar, and the bars line up even when an amount takes two. */
+.compare-table tbody td {
+  position: relative;
+  padding-bottom: 17px;
+  vertical-align: bottom;
+}
+
+.compare-table__amount {
+  display: block;
+}
+
+.compare-table__part {
+  white-space: nowrap;
+}
+
+/* Mirrored, so that a bar grows from the right, under the right-aligned amount. */
+.compare-table .phase-bar {
+  position: absolute;
+  right: 6px;
+  bottom: 8px;
+  left: 6px;
+  height: 4px;
+  transform: scaleX(-1);
+}
+
+.phase-bar__fill--compare {
+  background-color: var(--accent-blue-light);
+  transition: transform var(--spring-move);
 }
 
 .compare-table tbody tr {
@@ -960,8 +1017,7 @@
 }
 
 .phase-breakdown__list,
-.cost-list,
-.phase-comparison__list {
+.cost-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1185,7 +1241,6 @@
   color: var(--text-primary);
 }
 
-.phase-comparison__detail,
 .phase-comparison__note,
 .phase-comparison__hint {
   margin: 0;
@@ -1194,20 +1249,16 @@
   color: var(--text-secondary);
 }
 
-.phase-comparison__list {
-  margin-top: 6px;
-}
-
-.phase-comparison__item {
+.phase-comparison__add {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--text-heading);
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.phase-comparison__item--same {
-  color: var(--text-muted);
+.phase-comparison__add .profile-toggle-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* ---------- Phase editor drawer ---------- */
@@ -2264,16 +2315,21 @@
 .capital-horizon__whole { margin: 0; font-size: var(--text-xs); color: var(--text-muted); }
 .benchmarks__badge-source { margin-left: 8px; font-size: var(--text-xs); color: var(--text-muted); }
 
-/* On a phone each row's name takes a line of its own and the figures share the width under it. */
-@media (max-width: 520px) {
+/* On a narrow screen (COMPARISON_NARROW_QUERY) each row's name takes a line of its own and the figures share the width
+   under it. The table reaches half way into the card's side padding: four columns of pesos need every pixel. */
+@media (max-width: 767px) {
   .compare-table,
   .compare-table thead,
   .compare-table tbody { display: block; }
-  .compare-table tr { display: grid; grid-template-columns: repeat(var(--compare-columns), minmax(0, 1fr)); }
+  .compare-table { width: auto; margin-inline: -12px; font-size: var(--text-xs); }
+  .compare-table tr { display: grid; grid-template-columns: repeat(var(--compare-columns), minmax(0, 1fr)); column-gap: 4px; }
   .compare-table thead td { display: none; }
   .compare-table th,
-  .compare-table td { padding: 8px 3px; }
-  .compare-table thead th { text-align: right; font-size: var(--text-xs); }
+  .compare-table td { padding: 8px 0; }
+  .compare-table thead th { display: flex; flex-direction: column; text-align: right; font-size: var(--text-xs); }
   .compare-table tbody th { grid-column: 1 / -1; padding-bottom: 0; font-size: var(--text-xs); }
-  .compare-table tbody td { padding-top: 2px; }
+  .compare-table tbody td { display: flex; flex-direction: column; justify-content: flex-end; padding-top: 2px; }
+  .compare-table .phase-bar { right: 0; left: 0; }
+  .compare-table__flag { display: block; }
+  .compare-table .compare-table__remove { right: 0; }
 }

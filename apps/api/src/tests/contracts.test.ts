@@ -249,9 +249,23 @@ describe('response shapes', () => {
 
   it('distinguishes a comparable result from one that needs exchange rates', () => {
     expect(
-      phaseComparisonResponse.safeParse({ comparable: false, reason: 'FX_REQUIRED', currencies: ['EUR', 'ARS'] })
+      phaseComparisonResponse.safeParse({ comparable: false, reason: 'FX_REQUIRED', currencies: ['EUR', 'ARS', 'USD'] })
         .success
     ).toBe(true);
     expect(phaseComparisonResponse.safeParse({ comparable: false, reason: 'SOMETHING_ELSE' }).success).toBe(false);
+  });
+
+  it('carries the figures of two to four compared homes', () => {
+    const home = {
+      phaseId: 'a',
+      monthlyIncomeMinor: 0,
+      monthlyFixedCostsMinor: 100,
+      savingsCapacityMinor: -100,
+      fixedCostsByCategoryMinor: Object.fromEntries(FIXED_COST_CATEGORIES.map((category) => [category, 0])),
+    };
+    const comparing = (homes: number) =>
+      phaseComparisonResponse.safeParse({ comparable: true, currency: 'EUR', homes: Array.from({ length: homes }, () => home), rateSources: [] }).success;
+
+    expect([1, 2, 3, 4, 5].map(comparing)).toEqual([false, true, true, true, false]);
   });
 });

@@ -49,32 +49,36 @@ export const timelineResponse = z.object({
 });
 export type TimelineResponse = z.infer<typeof timelineResponse>;
 
+/** How many homes one comparison takes. */
+export const MIN_COMPARED_PHASES = 2;
+export const MAX_COMPARED_PHASES = 4;
+
 export const phaseComparisonResponse = z.discriminatedUnion('comparable', [
   z.object({
     comparable: z.literal(true),
-    fromPhaseId: z.string(),
-    toPhaseId: z.string(),
+    /** Every amount is in this currency: the most recent home's. */
     currency: currencyCodeSchema,
-    monthlyIncomeDeltaMinor: signedMinor,
-    monthlyFixedCostsDeltaMinor: signedMinor,
-    savingsCapacityDeltaMinor: signedMinor,
-    /** Change in fixed costs as a fraction of the earlier phase's; null when that was zero. */
-    fixedCostsDeltaFraction: z.number().nullable(),
-    categories: z.array(
-      z.object({
-        category: fixedCostCategorySchema,
-        fromMinor: signedMinor,
-        toMinor: signedMinor,
-        deltaMinor: signedMinor,
-      })
-    ),
-    /** Only when currencies were converted: where each rate came from (BCRA_OFFICIAL is the official Argentine rate). */
-    rateSources: z.array(z.object({ currency: currencyCodeSchema, source: z.enum(FX_RATE_SOURCES) })).optional(),
+    /** Each compared home's monthly figures, earliest home first. */
+    homes: z
+      .array(
+        z.object({
+          phaseId: z.string(),
+          monthlyIncomeMinor: signedMinor,
+          monthlyFixedCostsMinor: signedMinor,
+          savingsCapacityMinor: signedMinor,
+          fixedCostsByCategoryMinor: amountsByCategory,
+        })
+      )
+      .min(MIN_COMPARED_PHASES)
+      .max(MAX_COMPARED_PHASES),
+    /** Where each rate that was needed came from (BCRA_OFFICIAL is the official Argentine rate); empty when nothing was converted. */
+    rateSources: z.array(z.object({ currency: currencyCodeSchema, source: z.enum(FX_RATE_SOURCES) })),
   }),
   z.object({
     comparable: z.literal(false),
     reason: z.literal('FX_REQUIRED'),
-    currencies: z.tuple([currencyCodeSchema, currencyCodeSchema]),
+    /** The currencies of the chosen homes, earliest home first. */
+    currencies: z.array(currencyCodeSchema).min(2),
   }),
 ]);
 export type PhaseComparisonResponse = z.infer<typeof phaseComparisonResponse>;

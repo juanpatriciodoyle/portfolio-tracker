@@ -122,16 +122,17 @@ describe('response shapes', () => {
   });
 
   it('says where a converted exchange rate came from', () => {
+    const home = {
+      phaseId: 'a',
+      monthlyIncomeMinor: 0,
+      monthlyFixedCostsMinor: 0,
+      savingsCapacityMinor: 0,
+      fixedCostsByCategoryMinor: Object.fromEntries(FIXED_COST_CATEGORIES.map((category) => [category, 0])),
+    };
     const comparison = {
       comparable: true,
-      fromPhaseId: 'a',
-      toPhaseId: 'b',
       currency: 'ARS',
-      monthlyIncomeDeltaMinor: 0,
-      monthlyFixedCostsDeltaMinor: 0,
-      savingsCapacityDeltaMinor: 0,
-      fixedCostsDeltaFraction: null,
-      categories: [],
+      homes: [home, { ...home, phaseId: 'b' }],
       rateSources: [{ currency: 'ARS', source: 'BCRA_OFFICIAL' }],
     };
 

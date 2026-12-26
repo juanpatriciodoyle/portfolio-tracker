@@ -3,7 +3,7 @@ import LanguageSelector from '../../i18n/LanguageSelector';
 import { useTranslation } from '../../i18n/useTranslation';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CreateBillingRecordRequest, CreateFixedCostRequest, LivingPhaseDto, TimelineEntryDto } from '../../contracts';
+import { MAX_COMPARED_PHASES, MIN_COMPARED_PHASES, type CreateBillingRecordRequest, type CreateFixedCostRequest, type LivingPhaseDto, type TimelineEntryDto } from '../../contracts';
 import { useBillingRecords } from '../../hooks/useBillingRecords';
 import { useResumableFlow } from '../../hooks/useStepDraft';
 import { useLivingPhases } from '../../hooks/useLivingPhases';
@@ -25,8 +25,6 @@ import type { BillingView } from './billingView';
 import { findRenewedCost } from './costRenewal';
 import { describeCostAdded } from './costToast';
 import ExpenseWizard from './ExpenseWizard';
-import { MAX_COMPARED_PHASES, MIN_COMPARED_PHASES } from './comparisonTable';
-import PhaseComparison from './PhaseComparison';
 import PhaseComparisonTable from './PhaseComparisonTable';
 import NextStepCard from './NextStepCard';
 import OnboardingWizard from './OnboardingWizard';
@@ -138,10 +136,9 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
   const picked = (phases.length > 1 ? compareIds : [])
     .map((id) => entries.find((entry) => entry.phaseId === id))
     .filter((entry): entry is TimelineEntryDto => entry !== undefined);
-  // Two homes in different currencies need the server's exchange rates; every other choice reads straight from the timeline.
-  const needsConversion = picked.length === 2 && picked[0].currency !== picked[1].currency;
-  const [from, to] = needsConversion ? [...picked].sort((a, b) => a.startDate.localeCompare(b.startDate)) : [undefined, undefined];
-  const comparison = usePhaseComparison(phasesApi.compare, from?.phaseId ?? null, to?.phaseId ?? null, entries);
+  // Homes in different currencies need the server's exchange rates; one currency reads straight from the timeline.
+  const needsConversion = new Set(picked.map((entry) => entry.currency)).size > 1;
+  const comparison = usePhaseComparison(phasesApi.compare, needsConversion ? picked.map((entry) => entry.phaseId) : null, entries);
 
   const editingPhase = editor?.mode === 'edit' ? (phases.find((phase) => phase.id === editor.phaseId) ?? null) : null;
   const phaseWizardOpen = editor?.mode === 'create' || (editor?.mode === 'edit' && editingPhase !== null);
@@ -362,18 +359,15 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
                     )}
                   </div>
 
-                  {from && to && (
-                    <PhaseComparison
-                      fromName={from.name}
-                      toName={to.name}
-                      from={{ ...from, tenure: phases.find((phase) => phase.id === from.phaseId)?.tenure }}
-                      to={{ ...to, tenure: phases.find((phase) => phase.id === to.phaseId)?.tenure }}
+                  {picked.length >= MIN_COMPARED_PHASES && (
+                    <PhaseComparisonTable
+                      entries={picked}
+                      others={entries.filter((entry) => !compareIds.includes(entry.phaseId))}
+                      phases={phases}
                       state={comparison}
+                      onToggle={toggleCompare}
                       onClose={() => setCompareIds([])}
                     />
-                  )}
-                  {!needsConversion && picked.length >= MIN_COMPARED_PHASES && (
-                    <PhaseComparisonTable entries={picked} phases={phases} onClose={() => setCompareIds([])} />
                   )}
 
                   {phases.length === 0 ? (

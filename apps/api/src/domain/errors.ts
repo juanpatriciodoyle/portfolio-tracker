@@ -29,22 +29,6 @@ export class PhaseOverlapError extends DomainError {
   }
 }
 
-export class MissingFxRateError extends DomainError {
-  readonly code = 'MISSING_FX_RATE';
-
-  constructor(readonly currency: string) {
-    super(`No exchange rate available for ${currency}`);
-  }
-}
-
-export class InvalidFxRateError extends DomainError {
-  readonly code = 'INVALID_FX_RATE';
-
-  constructor(readonly currency: string) {
-    super(`The exchange rate for ${currency} must be a positive, finite number`);
-  }
-}
-
 /** The same bill (phase, category, period, amount and sender) is already recorded. */
 export class DuplicateBillingRecordError extends DomainError {
   readonly code = 'DUPLICATE_BILLING_RECORD';
