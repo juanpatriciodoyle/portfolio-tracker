@@ -52,6 +52,15 @@ describe('SecondSalaryCard with a target', () => {
   });
 });
 
+describe('SecondSalaryCard for someone retired', () => {
+  it('takes the title it is given: there is no salary to have a second one of', () => {
+    render(<SecondSalaryCard secondSalary={makeSecondSalary()} title="What your portfolio could pay" onSaveTarget={vi.fn()} />);
+
+    expect(screen.getByRole('heading', { name: 'What your portfolio could pay' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Second Salary' })).not.toBeInTheDocument();
+  });
+});
+
 describe('SecondSalaryCard without a target', () => {
   const unset = () => makeSecondSalary({ target: null });
 

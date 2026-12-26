@@ -1,18 +1,18 @@
 import { UserRound } from 'lucide-react';
-import { useProfile } from '../hooks/useProfile';
 import { useTranslation } from '../i18n/useTranslation';
 import { initialsOf } from '../lib/initials';
 
 interface ProfileAvatarProps {
   /** Opens the profile and living phases. */
   onOpen: () => void;
+  /** The name saved in the profile, once it is known. */
+  fullName?: string | null;
 }
 
 /** The way into the profile: the person's initials once a name is saved, the generic icon until then. */
-export default function ProfileAvatar({ onOpen }: ProfileAvatarProps) {
-  const { profile } = useProfile();
+export default function ProfileAvatar({ onOpen, fullName }: ProfileAvatarProps) {
   const { t } = useTranslation();
-  const initials = initialsOf(profile?.fullName);
+  const initials = initialsOf(fullName);
 
   return (
     <button

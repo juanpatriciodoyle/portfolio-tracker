@@ -20,7 +20,7 @@ const secondSalary = {
   target: null,
 } as unknown as SecondSalaryResponse;
 
-const goals = (overrides: Partial<HomeGoals> = {}): HomeGoals => ({ ready: true, home: 'ready', phase, secondSalary, ...overrides });
+const goals = (overrides: Partial<HomeGoals> = {}): HomeGoals => ({ ready: true, home: 'ready', phase, secondSalary, answers: [1, 1], ...overrides });
 
 describe('GoalsStrip', () => {
   it('shows what you keep and what the portfolio could pay, each a figure with its bar, and nothing about goals', () => {

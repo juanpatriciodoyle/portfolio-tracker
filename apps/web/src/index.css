@@ -1512,8 +1512,63 @@ input, textarea { caret-color: var(--accent-blue-light); }
   flex-direction: column;
   gap: 14px;
 }
-/* The chart belongs with the two figures: it follows them closely, so both are on the first screen. */
-.home__inner > .home__lead + .portfolio-dashboard-chart-section { margin-top: calc(20px - var(--space-section)); }
+/* The sections under the two figures, each with room around it and movable by the handle at its top edge. */
+.home-sections { display: flex; flex-direction: column; gap: var(--space-section); }
+/* The first one belongs with the two figures, and the chart with the month above it: both follow closely. */
+.home__inner > .home__lead + .home-sections,
+.home-sections > [data-section='MONTH'] + [data-section='CHART'] { margin-top: calc(20px - var(--space-section)); }
+.home-sections[data-dragging] { cursor: grabbing; user-select: none; }
+.home-block { position: relative; }
+/* The handle sits just above its section, in the room between two, so it covers nothing. */
+.home-block__handle {
+  position: absolute;
+  bottom: 100%;
+  left: calc(50% - var(--touch-target) / 2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target);
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  /* Brought into view after a move by key: clear of the bar at the top. */
+  scroll-margin-block: 96px;
+}
+.home-block:hover > .home-block__handle,
+.home-block__handle:focus-visible,
+.home-block.is-dragging > .home-block__handle { opacity: 1; }
+.home-block__handle:hover { color: var(--text-primary); }
+.home-block__handle:focus-visible { outline: none; border-color: var(--border-focus); box-shadow: inset 0 0 0 1px var(--border-focus); }
+.home-block.is-dragging > .home-block__handle { cursor: grabbing; }
+/* Nothing to hover with: the handle is always there, and a finger gets the full room. */
+@media (hover: none) { .home-block__handle { opacity: 1; } }
+@media (pointer: coarse) { .home-block__handle { height: var(--touch-target); } }
+/* Lifted: on its own ground, framed a little outside what it holds. Shadows only, so nothing in the page moves. */
+.home-block.is-dragging {
+  border-radius: 4px;
+  background-color: var(--bg-canvas);
+  box-shadow: 0 0 0 16px var(--bg-canvas), 0 0 0 17px var(--border-hover), 0 24px 48px 17px rgba(0, 0, 0, 0.6);
+}
+.home__toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: var(--z-header);
+  max-width: min(520px, calc(100vw - 32px));
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--border-subtle-color);
+  border-radius: 10px;
+  background-color: var(--bg-tile);
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+}
 .home__greeting {
   margin: 0;
   font-size: clamp(1.75rem, 3.5vw, 2.25rem);
@@ -1789,6 +1844,9 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .hero__context { display: flex; flex-direction: column; gap: 8px; }
 .hero__split { display: flex; gap: 40px; margin: 0; }
 .hero__split dt { margin-bottom: 2px; font-size: 13px; color: var(--text-muted); }
+/* What the portfolio could pay, when it comes first: under the profit, with the yield it rests on said beside it. */
+.hero__payout-figure { display: inline-block; animation: hero-fade 0.25s ease; }
+.hero__payout-figure small { font-size: var(--text-xs); font-weight: 400; color: var(--text-muted); }
 .hero__split dd {
   margin: 0;
   font-size: 16px;
@@ -2323,6 +2381,9 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .goal-card__fill { display: block; height: 100%; background-color: var(--accent-primary); animation: bar-fill var(--motion-enter) var(--ease-out) backwards; animation-delay: 0.3s; }
 .goal-card__fill--keep { background-color: var(--color-profit); }
 .goal-card__caption { margin: 0; font-size: 13px; color: var(--text-secondary); }
+/* Holds the month's place above the chart while it is read: the same boxes, with nothing written in them. */
+.goals-strip--waiting .goals-strip__link { align-self: flex-end; text-decoration: none; }
+@media (min-width: 700px) { .goals-strip--waiting .goal-card__caption--wrapped { display: none; } }
 .goals-strip__text { margin: 0; font-size: 16px; line-height: var(--line-height-text); color: var(--text-heading); }
 .goals-strip--prompt { align-items: center; }
 .goals-strip--prompt .goals-strip__text { color: var(--text-secondary); }

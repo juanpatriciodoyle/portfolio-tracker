@@ -9,6 +9,7 @@ export const privacy = {
   'privacy.stored.sealed': 'What you enter: transactions, homes, income, costs, bills, goals and profile details. Amounts, names, addresses and notes are encrypted in the database.',
   'privacy.stored.readable': 'Not encrypted: dates, currencies, countries, categories and the kind of each record. The app needs them to sort and find your records.',
   'privacy.stored.passkey': 'The date you last signed in and, if you add a passkey, its public key.',
+  'privacy.stored.order': 'The order you give the sections of Home is kept encrypted with your profile. Until you move them, your browser works it out from your age, work, income, costs and portfolio.',
   'privacy.others.title': 'Google and other services',
   'privacy.others.google': 'Signing in with Google confirms your email address. Your name and picture are kept in your browser, not on our server.',
   'privacy.others.captcha': 'hCaptcha may check that a person is signing in. It then receives your IP address and details of your browser.',

@@ -24,9 +24,20 @@ export const insights: Translated<typeof english> = {
   'goals.pays.unit': 'por mes con un {yield}% anual',
   'goals.pays.target': 'de tu objetivo de {amount} por mes',
   'goals.pays.covers': '{percent}% de tus costos de vida mensuales',
+  'goals.pays.shareUnit': 'de tus costos de vida mensuales',
+  'goals.pays.yearAhead': 'Un año de lo que te queda podría sumar unos {amount} por mes.',
   'goals.prompt': 'Sumá dónde vivís y cuánto ganás para ver qué podría cubrir tu portfolio.',
   'goals.promptAction': 'Contanos sobre vos',
   'goals.more': 'Más en tu perfil',
+
+  'payout.label': 'Podría pagar por mes',
+  'payout.yield': 'con un {yield}% anual',
+
+  'sections.move': 'Mover {name}',
+  'sections.hint': 'Arrastrá, o usá las flechas arriba y abajo.',
+  'sections.moved': '{name}, ahora {place} de {total}.',
+  'sections.notSaved': 'No se guardó el nuevo orden. Revisá tu conexión y probá de nuevo.',
+  'sections.cashAndAllocation': 'Efectivo y distribución',
 
   'firstSteps.section': 'Primeros pasos',
   'firstSteps.have.question': '¿Qué tenés hoy?',

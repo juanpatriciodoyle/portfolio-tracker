@@ -11,6 +11,8 @@ import { usePhaseComparison } from '../../hooks/usePhaseComparison';
 import { useProfile } from '../../hooks/useProfile';
 import { useBenchmarks } from '../../hooks/useBenchmarks';
 import { useCapitalHorizon } from '../../hooks/useCapitalHorizon';
+import { useArrangement } from '../../hooks/useArrangement';
+import { arrangementFacts } from '../../lib/arrangement';
 import { useSecondSalary } from '../../hooks/useSecondSalary';
 import BenchmarksCard from './BenchmarksCard';
 import CapitalHorizonCard from '../CapitalHorizonCard';
@@ -55,6 +57,8 @@ interface ProfilePageProps {
   isAdmin?: boolean;
   /** What the account already greets the person with: the first-time flow uses it as their name instead of asking. */
   accountName?: string;
+  /** Whose screen this is: what was first here last time is remembered for one person. */
+  userId?: string;
   /** Opens Log Transaction on the dashboard; offered once the first home is saved. */
   onLogTransaction?: () => void;
   /** A demo guest has no account to delete: signing out erases the copy. */
@@ -75,7 +79,7 @@ function latestCurrency(phases: readonly LivingPhaseDto[]): string {
   return [...phases].sort((a, b) => b.startDate.localeCompare(a.startDate))[0]?.currency ?? 'EUR';
 }
 
-export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, accountName, onLogTransaction, isGuest = false, onAccountDeleted, onHomeSaved }: ProfilePageProps) {
+export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, accountName, userId = '', onLogTransaction, isGuest = false, onAccountDeleted, onHomeSaved }: ProfilePageProps) {
   const { t, locale } = useTranslation();
   const phasesApi = useLivingPhases();
   const profileApi = useProfile();
@@ -105,7 +109,7 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
   const dataReady = phasesApi.status === 'ready';
   const benchmarksApi = useBenchmarks(dataReady, entries);
   // The goals read the portfolio and the costs of the home lived in today, so they follow the phases.
-  const { secondSalary, saveTarget: saveSecondSalaryTarget } = useSecondSalary(dataReady, entries);
+  const { secondSalary, status: salaryStatus, saveTarget: saveSecondSalaryTarget } = useSecondSalary(dataReady, entries);
   const { capitalHorizon, save: saveCapitalMilestones } = useCapitalHorizon(dataReady, entries);
   // A bill moves the monthly costs of its phase, so the timeline reloads after it.
   const afterBillChange = phasesApi.reload;
@@ -143,8 +147,18 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
   const phaseWizardOpen = editor?.mode === 'create' || (editor?.mode === 'edit' && editingPhase !== null);
   // Today comes from the server's clock, the same one that decides which phase is current.
   const today = phasesApi.asOf ?? '';
-  const currentCity = entries.find((entry) => entry.status === 'current')?.city;
-  const hasCurrentPhase = entries.some((entry) => entry.status === 'current');
+  const currentHome = entries.find((entry) => entry.status === 'current');
+  const currentCity = currentHome?.city;
+  const hasCurrentPhase = currentHome !== undefined;
+  // The summary starts with what comes first on Home for this person: the same decision, from the same facts.
+  const comesFirst = useArrangement({
+    userId,
+    onScreen: true,
+    facts:
+      dataReady && profileApi.status !== 'loading' && salaryStatus !== 'loading'
+        ? arrangementFacts({ profile: profileApi.profile, phase: currentHome ?? null, secondSalary, netWorth: null, thisYear: new Date().getFullYear() })
+        : null,
+  });
   // With a home saved there is nothing left to start: what is missing is asked later, from the demographics card.
   const profileEmpty = profileApi.status === 'ready' && profileApi.profile !== null && isProfileEmpty(profileApi.profile) && phases.length === 0;
   // Until the profile is filled in, one button leads the way into the first home: there is nothing to put in tabs yet.
@@ -156,6 +170,8 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
 
   // An expense is added from one place: a bill lands in the home its days fall in, what something costs every so often in the home lived in today.
   const expensePhase = defaultExpensePhase(phases, today);
+  // Someone who already owns the home they live in is offered a sabbatical before a property.
+  const ownsHome = phases.find((phase) => phase.id === currentHome?.phaseId)?.tenure === 'OWN';
   const expenseContext: BillFormContext = { today: phasesApi.asOf, countryCode: expensePhase?.countryCode ?? null, history };
 
   /** After a cost is added, says what it is and what it did to what is kept: the timeline reloads, then the toast shows. */
@@ -324,7 +340,7 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
 
           {showTabs ? (
             <>
-              <ProfileSummary entry={entries.find((entry) => entry.status === 'current')} secondSalary={secondSalary} />
+              <ProfileSummary entry={currentHome} secondSalary={secondSalary} paysFirst={comesFirst === 'PAYS'} />
               <ProfileTabs active={tab} onChange={openTab} isAdmin={isAdmin} />
 
               {tab === 'living' && (
@@ -404,8 +420,15 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
 
               {tab === 'milestones' && (
                 <div role="tabpanel" id={panelId('milestones')} aria-labelledby={tabId('milestones')} className="profile-panel">
-                  {secondSalary && <SecondSalaryCard secondSalary={secondSalary} home={currentCity} onSaveTarget={saveSecondSalaryTarget} />}
-                  {capitalHorizon && <CapitalHorizonCard capitalHorizon={capitalHorizon} home={currentCity} onSave={saveCapitalMilestones} />}
+                  {secondSalary && (
+                    <SecondSalaryCard
+                      secondSalary={secondSalary}
+                      title={profileApi.profile?.employmentStatus === 'RETIRED' ? t('secondSalary.title.retired') : undefined}
+                      home={currentCity}
+                      onSaveTarget={saveSecondSalaryTarget}
+                    />
+                  )}
+                  {capitalHorizon && <CapitalHorizonCard capitalHorizon={capitalHorizon} home={currentCity} ownsHome={ownsHome} onSave={saveCapitalMilestones} />}
                   {expensePhase && billing.benchmarks && (
                     <div className="profile-card">
                       <BenchmarksCard phaseId={expensePhase.id} view={billing.benchmarks} />

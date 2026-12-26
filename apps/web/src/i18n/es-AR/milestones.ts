@@ -43,6 +43,7 @@ export const milestones: Translated<typeof english> = {
   'capital.errPercentage': 'Usá un número entero del 1 al 100.',
   'secondSalary.assumes': 'Supone un {percent} anual, antes de impuestos. Es una estimación, no una promesa.',
   'secondSalary.title': 'Segundo sueldo',
+  'secondSalary.title.retired': 'Lo que podría pagar tu portfolio',
   'secondSalary.explanation': 'El ingreso mensual que tu portfolio podría pagarte. Comida, transporte y ocio no se cuentan en tus costos.',
   'secondSalary.covering.UTILITIES_AND_SUBSCRIPTIONS': 'tus servicios y suscripciones',
   'secondSalary.covering.RENT': 'tu alquiler',

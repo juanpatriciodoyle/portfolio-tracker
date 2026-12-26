@@ -1,5 +1,5 @@
 import { AnimatePresence } from 'motion/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from './i18n/useTranslation';
 import TransactionForm from './components/TransactionForm';
 import Modal from './components/Modal';
@@ -12,7 +12,8 @@ import ReportingPeriodBar from './components/ReportingPeriodBar';
 import PortfolioChart from './components/PortfolioChart';
 import FirstSteps from './components/FirstSteps';
 import HomeLoadError from './components/HomeLoadError';
-import GoalsStrip from './components/GoalsStrip';
+import GoalsStrip, { GoalsStripWaiting } from './components/GoalsStrip';
+import HomeSections from './components/HomeSections';
 import HeroMetrics from './components/HeroMetrics';
 import HoldingsTable from './components/HoldingsTable';
 import CashBalancesTable from './components/CashBalancesTable';
@@ -21,6 +22,9 @@ import ProfilePage from './components/profile/ProfilePage';
 import { PROFILE_PATH, useHashRoute } from './hooks/useHashRoute';
 import { useHomeGoals } from './hooks/useHomeGoals';
 import { useFirstRun } from './hooks/useFirstRun';
+import { useProfile } from './hooks/useProfile';
+import { useArrangement } from './hooks/useArrangement';
+import { useSectionOrder } from './hooks/useSectionOrder';
 import { clearPortfolioCache, usePortfolio } from './hooks/usePortfolio';
 import { filterDataByPeriod, type ReportingPeriod, type DateRange } from './data/sampleChartData';
 import { readAuthToken } from './lib/authorizedFetch';
@@ -30,7 +34,7 @@ import { clearStoredUser, readStoredUser, writeStoredUser } from './lib/storedUs
 import { forgetUser } from './lib/rememberedUser';
 import AddPasskeyButton from './components/AddPasskeyButton';
 import SkipLink, { MAIN_CONTENT_ID } from './components/SkipLink';
-import type { SignedInUserDto } from './contracts';
+import type { HomeSection, SignedInUserDto } from './contracts';
 import { clearAllDrafts } from './lib/stepDraft';
 import { availablePeriods } from './lib/periodAvailability';
 import { returnForPeriod } from './lib/returnForPeriod';
@@ -40,6 +44,10 @@ import { firstSteps, homeView } from './lib/emptyAccount';
 import { formatMinor } from './lib/money';
 import { cashHeldIn } from './lib/transactionRows';
 import { heroInsights } from './lib/heroInsights';
+import { arrangementFacts } from './lib/arrangement';
+import { forgetArrangement } from './lib/rememberedArrangement';
+import { payoutWorthSaying } from './lib/goalsStrip';
+import { defaultOrder } from './lib/sectionOrder';
 import { intlLocale } from './i18n/locale';
 
 /** The person signed in. `isAdmin` is only ever true after the administrator signs in with Google: it decides what is shown, the server decides what is allowed. */
@@ -64,9 +72,12 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
   // A brand-new account has nothing to draw: home asks for what the person has instead.
   const view = homeView(status, stats);
   const emptyAccount = view === 'first-transaction';
+  const onHome = user !== null && path !== PROFILE_PATH;
   // The home lived in today is read while Home is on screen (so again on coming back from the profile), and when one is saved.
   const [homeSaved, setHomeSaved] = useState(false);
-  const homeGoals = useHomeGoals(user !== null && path !== PROFILE_PATH, `${stats.netWorth}:${homeSaved}`);
+  const homeGoals = useHomeGoals(onHome, `${stats.netWorth}:${homeSaved}`);
+  // One reading of the profile: the header's initials, what comes first on this screen and the order given to it.
+  const profileApi = useProfile(onHome);
   // A new account is asked for two things in one dialog, one step at a time, from answers alone.
   const firstRun = useFirstRun(emptyAccount);
   const hasHome = (homeSaved || homeGoals.phase !== null) ? true : homeGoals.home === 'ready' ? false : null;
@@ -74,6 +85,28 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
     firstRun.started && (emptyAccount || view === 'portfolio') && (homeSaved || homeGoals.home !== 'loading')
       ? firstSteps({ hasPortfolio: view === 'portfolio', hasHome, monthSkipped: firstRun.monthSkipped })
       : null;
+  // A first-run question covers Home.
+  const covered = firstRun.started && (steps === null || steps.ask !== null);
+  // What comes first for this person: settled once per visit, so nothing moves while they are looking.
+  const arrangement = useArrangement({
+    userId: user?.id ?? '',
+    onScreen: onHome,
+    covered,
+    facts:
+      view === 'portfolio' && homeGoals.ready && profileApi.status !== 'loading'
+        ? arrangementFacts({ profile: profileApi.profile, phase: homeGoals.phase, secondSalary: homeGoals.secondSalary, netWorth: stats.netWorth, thisYear: new Date().getFullYear() })
+        : null,
+    answers: [profileApi.answers, ...homeGoals.answers],
+  });
+  const monthFirst = arrangement === 'MONTH';
+  // The sections under the two figures. A new account's first session shows the month right under them.
+  const sections = useSectionOrder({
+    userId: user?.id ?? '',
+    onScreen: onHome,
+    saved: profileApi.homeOrder,
+    usual: defaultOrder(monthFirst || firstRun.started),
+    save: profileApi.saveOrder,
+  });
 
   const getGreetingName = () => {
     if (!user) return 'Joe';
@@ -108,6 +141,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
     clearAllDrafts(sessionStorage);
     // The same goes for the last figures shown: nobody's portfolio is left in memory for the next person.
     clearPortfolioCache();
+    forgetArrangement();
     onSignedOut();
   };
 
@@ -138,6 +172,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
         onSignedOut={handleLogout}
         isAdmin={user.isAdmin === true}
         accountName={getGreetingName()}
+        userId={user.id}
         isGuest={user.isGuest === true}
         onAccountDeleted={() => {
           forgetUser();
@@ -184,8 +219,97 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
   const { phase } = homeGoals;
   const monthlyCosts = phase && phase.monthlyFixedCostsMinor > 0 ? formatMinor(phase.monthlyFixedCostsMinor, phase.currency, intlLocale(locale)) : null;
   // The passkey offer waits for the first answer, and until nothing is being asked.
-  const passkeyWaits = view === 'loading' || (firstRun.started && (steps === null || steps.ask !== null));
-  const goals = <GoalsStrip goals={homeGoals} onOpenProfile={() => navigate(PROFILE_PATH)} />;
+  const passkeyWaits = view === 'loading' || covered;
+
+  // The amount the portfolio could pay sits under the profit when it comes first.
+  const salary = homeGoals.secondSalary;
+  const paysFirst = arrangement === 'PAYS';
+  const amountAbove = paysFirst && payoutWorthSaying(salary);
+  const payout = amountAbove
+    ? { amountMinor: salary.secondSalaryMinor, currency: salary.currency, annualYield: salary.annualYield }
+    : paysFirst && salary === null && homeGoals.answers[1] === 0
+      ? ('waiting' as const)
+      : null;
+  const goals = <GoalsStrip goals={homeGoals} onOpenProfile={() => navigate(PROFILE_PATH)} first={paysFirst ? 'pays' : 'keep'} amountAbove={amountAbove} />;
+
+  // Its place is held while it is read when it sits above the chart, so the chart does not jump when it arrives.
+  const monthAboveChart = sections.order.indexOf('MONTH') < sections.order.indexOf('CHART');
+  const monthShown = firstRun.started
+    ? steps !== null && steps.done.month && steps.ask === null && homeGoals.ready && homeGoals.phase !== null
+    : homeGoals.ready || (monthAboveChart && homeGoals.answers.includes(0));
+
+  /** What each section holds; null when there is nothing to show in it. */
+  const section: Record<HomeSection, { name: string; content: ReactNode } | null> = {
+    MONTH: monthShown ? { name: t('goals.section'), content: homeGoals.ready ? goals : <GoalsStripWaiting short={monthFirst} /> } : null,
+    CHART: {
+      name: t('chart.title'),
+      // The value over time, with the period picker in its header row
+      content: (
+        <PortfolioChart
+          data={chartData}
+          period={activePeriod}
+          customRange={customRange}
+          currency={stats.baseCurrency || 'EUR'}
+          periodNote={activePeriod === 'All' ? undefined : periodWindow}
+          periodBar={
+            <ReportingPeriodBar
+              activePeriod={activePeriod}
+              available={windows}
+              realFrom={historyData.realFrom}
+              onPeriodChange={(p, range) => {
+                setPeriod(p);
+                if (range) setCustomRange(range);
+              }}
+              customRange={customRange}
+            />
+          }
+        />
+      ),
+    },
+    HOLDINGS: {
+      name: t('holdings.title'),
+      content: (
+        <HoldingsTable
+          positions={stats.positions}
+          soldAssets={stats.soldAssets}
+          netWorth={stats.netWorth}
+          currency={stats.baseCurrency || 'EUR'}
+          isRealInflationMode={isRealInflationMode}
+        />
+      ),
+    },
+    CASH: {
+      name: t('sections.cashAndAllocation'),
+      content: (
+        <div className="home-split">
+          {/* Compact cash row */}
+          <CashBalancesTable
+            cashBalances={stats.cashBalances}
+            cashBalance={stats.cashBalance}
+            reportingCurrency={stats.baseCurrency || 'EUR'}
+            netWorth={stats.netWorth}
+            inflationRatePercent={stats.annualInflationRate}
+            country={stats.country}
+          />
+
+          {/* Portfolio Allocation Breakdown (Donut Chart & Interactive Legend) */}
+          <Reveal>
+            <AllocationBreakdown
+              breakdowns={stats.breakdowns}
+              positions={stats.positions}
+              cashBalance={stats.cashBalance}
+              netWorth={stats.netWorth}
+              currency={stats.baseCurrency || 'EUR'}
+            />
+          </Reveal>
+        </div>
+      ),
+    },
+    HISTORY: {
+      name: t('history.title'),
+      content: <TransactionHistoryTable key={tableKey} userId={user?.id} cashBalances={stats.cashBalances} onChanged={refresh} />,
+    },
+  };
 
   return (
     <div className="app-shell">
@@ -198,6 +322,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
         onLogTransaction={() => setIsLogOpen(true)}
         onOpenProfile={() => navigate(PROFILE_PATH)}
         onSignOut={handleLogout}
+        fullName={profileApi.profile?.fullName}
         isGuest={user?.isGuest === true}
         quiet={emptyAccount}
         waiting={view === 'loading'}
@@ -255,6 +380,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
             story={insights.story}
             inflation={insights.inflation}
             inflationRate={stats.annualInflationRate}
+            payout={payout}
           />
           )}
 
@@ -271,74 +397,24 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
               onRestoreMonth={firstRun.restoreMonth}
               onOpenProfile={() => navigate(PROFILE_PATH)}
               onSignOut={handleLogout}
-            >
-              {/* In the first session the monthly figures sit under the two main ones; afterwards under the chart. */}
-              {steps?.done.month && steps.ask === null && homeGoals.phase !== null && goals}
-            </FirstSteps>
+            />
           )}
           </div>
 
           {view === 'portfolio' && (
-            <>
-              {/* The value over time, with the period picker in its header row */}
-              <PortfolioChart
-                data={chartData}
-                period={activePeriod}
-                customRange={customRange}
-                currency={stats.baseCurrency || 'EUR'}
-                periodNote={activePeriod === 'All' ? undefined : periodWindow}
-                periodBar={
-                  <ReportingPeriodBar
-                    activePeriod={activePeriod}
-                    available={windows}
-                    realFrom={historyData.realFrom}
-                    onPeriodChange={(p, range) => {
-                      setPeriod(p);
-                      if (range) setCustomRange(range);
-                    }}
-                    customRange={customRange}
-                  />
-                }
-              />
-
-              {/* What the person keeps, and what the portfolio could pay */}
-              {!firstRun.started && goals}
-
-              {/* Holdings Breakdown Table */}
-              <HoldingsTable
-                positions={stats.positions}
-                soldAssets={stats.soldAssets}
-                netWorth={stats.netWorth}
-                currency={stats.baseCurrency || 'EUR'}
-                isRealInflationMode={isRealInflationMode}
-              />
-
-              <div className="home-split">
-                {/* Compact cash row */}
-                <CashBalancesTable
-                  cashBalances={stats.cashBalances}
-                  cashBalance={stats.cashBalance}
-                  reportingCurrency={stats.baseCurrency || 'EUR'}
-                  netWorth={stats.netWorth}
-                  inflationRatePercent={stats.annualInflationRate}
-                  country={stats.country}
-                />
-
-                {/* Portfolio Allocation Breakdown (Donut Chart & Interactive Legend) */}
-                <Reveal>
-                  <AllocationBreakdown
-                    breakdowns={stats.breakdowns}
-                    positions={stats.positions}
-                    cashBalance={stats.cashBalance}
-                    netWorth={stats.netWorth}
-                    currency={stats.baseCurrency || 'EUR'}
-                  />
-                </Reveal>
-              </div>
-
-              {/* Transaction History Log Table */}
-              <TransactionHistoryTable key={tableKey} userId={user?.id} cashBalances={stats.cashBalances} onChanged={refresh} />
-            </>
+            <HomeSections
+              order={sections.order.filter((key) => section[key] !== null)}
+              section={(key) => section[key] as { name: string; content: ReactNode }}
+              movable={profileApi.status === 'ready' && !covered}
+              onReorder={sections.reorder}
+              onDrop={sections.drop}
+              onMove={sections.apply}
+            />
+          )}
+          {sections.failed && (
+            <p className="home__toast" role="alert">
+              {t('sections.notSaved')}
+            </p>
           )}
         </div>
       </main>

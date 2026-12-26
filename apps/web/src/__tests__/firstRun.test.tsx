@@ -106,6 +106,7 @@ const header = () => within(screen.getByRole('banner'));
 const firstRun = () => screen.getByRole('dialog', { name: 'Getting started' });
 const progress = () => within(firstRun()).getByRole('progressbar').getAttribute('aria-valuetext');
 const gone = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+const firstSection = () => document.querySelector('.home-sections > [data-section]') as HTMLElement;
 const HAVE = 'What do you have today?';
 const WHERE = 'Where do you live?';
 
@@ -147,7 +148,9 @@ describe('the first run of a new account', () => {
   it('is one dialog over a quiet Home, whose first step cannot be put off or closed', async () => {
     app();
 
-    expect(await heading(HAVE)).toHaveFocus();
+    const question = await heading(HAVE);
+    // The focus follows the question's arrival, a moment after it is in the page.
+    await waitFor(() => expect(question).toHaveFocus());
     const dialog = firstRun();
     expect(dialog.parentElement).toHaveClass('dialog-backdrop--calm');
     expect(progress()).toBe('Step 1 of 4: What you have');
@@ -186,8 +189,8 @@ describe('the first run of a new account', () => {
     await gone();
     const month = await screen.findByRole('region', { name: 'Your month' });
     expect(month).toHaveTextContent('What you keep');
-    // In this first session it sits under the two main figures, ahead of the chart.
-    expect(month.closest('.home__lead')).not.toBeNull();
+    // In this first session it is the first section under the two main figures, ahead of the chart.
+    expect(firstSection()).toContainElement(month);
     expect(server.requests).toContain('POST /api/living-phases');
   });
 
@@ -251,9 +254,9 @@ describe('the first run of a new account', () => {
     server.cash = 500;
     server.home = true;
     app();
-    // A returning account: no first run, and its monthly figures where they always are.
+    // A returning account: no first run, and its monthly figures where they always are, after the chart.
     const month = await screen.findByRole('region', { name: 'Your month' });
-    expect(month.closest('.home__lead')).toBeNull();
+    expect(firstSection()).not.toContainElement(month);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     click('Sign out');

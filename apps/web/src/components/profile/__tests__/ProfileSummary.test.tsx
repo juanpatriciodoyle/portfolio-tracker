@@ -19,6 +19,12 @@ describe('ProfileSummary', () => {
     expect(figures()).toEqual(['Left each month€2,219', 'Of your income, kept65%', 'Your portfolio could pay, a month€2,462']);
   });
 
+  it('starts with what the portfolio could pay when that comes first for the person', () => {
+    render(<ProfileSummary entry={entry} secondSalary={salary} paysFirst />);
+
+    expect(figures()).toEqual(['Your portfolio could pay, a month€2,462', 'Left each month€2,219', 'Of your income, kept65%']);
+  });
+
   it('says plainly what is short, with no share kept', () => {
     render(<ProfileSummary entry={{ ...entry, savingsCapacityMinor: -40000, savingsRate: -0.12 }} secondSalary={null} />);
 

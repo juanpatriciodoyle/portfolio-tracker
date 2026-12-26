@@ -57,6 +57,10 @@ export type HousingTenure = (typeof HOUSING_TENURES)[number];
 export const EMPLOYMENT_STATUSES = ['EMPLOYEE', 'SELF_EMPLOYED', 'UNEMPLOYED', 'STUDENT', 'RETIRED', 'OTHER'] as const;
 export type EmploymentStatus = (typeof EMPLOYMENT_STATUSES)[number];
 
+/** The sections of Home a person can move, under the two main figures. */
+export const HOME_SECTIONS = ['MONTH', 'CHART', 'HOLDINGS', 'CASH', 'HISTORY'] as const;
+export type HomeSection = (typeof HOME_SECTIONS)[number];
+
 /** Where a living phase sits relative to the "as of" day. */
 export const PHASE_STATUSES = ['past', 'current', 'upcoming'] as const;
 export type PhaseStatus = (typeof PHASE_STATUSES)[number];

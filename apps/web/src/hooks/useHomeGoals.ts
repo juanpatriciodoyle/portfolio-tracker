@@ -10,6 +10,8 @@ export interface HomeGoals {
   home: LoadStatus;
   phase: TimelineEntryDto | null;
   secondSalary: SecondSalaryResponse | null;
+  /** How many reads of each have come back, so a visit can tell its own answers from the last visit's. */
+  answers: readonly number[];
 }
 
 /**
@@ -25,5 +27,6 @@ export function useHomeGoals(enabled: boolean, version: unknown): HomeGoals {
     home: home.status,
     phase: home.phase,
     secondSalary: salary.secondSalary,
+    answers: [home.answers, salary.answers],
   };
 }

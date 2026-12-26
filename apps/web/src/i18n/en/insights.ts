@@ -22,9 +22,20 @@ export const insights = {
   'goals.pays.unit': 'a month at {yield}% a year',
   'goals.pays.target': 'of your {amount} a month target',
   'goals.pays.covers': '{percent}% of your monthly living costs',
+  'goals.pays.shareUnit': 'of your monthly living costs',
+  'goals.pays.yearAhead': 'A year of what you keep could add about {amount} a month.',
   'goals.prompt': 'Add where you live and what you earn to see what your portfolio could cover.',
   'goals.promptAction': 'Tell us about yourself',
   'goals.more': 'More in your profile',
+
+  'payout.label': 'Could pay each month',
+  'payout.yield': 'at {yield}% a year',
+
+  'sections.move': 'Move {name}',
+  'sections.hint': 'Drag it, or use the up and down arrow keys.',
+  'sections.moved': '{name}, now {place} of {total}.',
+  'sections.notSaved': 'The new order was not saved. Check your connection and try again.',
+  'sections.cashAndAllocation': 'Cash and allocation',
 
   'firstSteps.section': 'Getting started',
   'firstSteps.have.question': 'What do you have today?',

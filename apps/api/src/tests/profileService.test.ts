@@ -1,3 +1,4 @@
+import { PayloadVault } from '../application/payloadVault';
 import { ProfileService } from '../application/profileService';
 import type { ProfileData } from '../contracts';
 import { InvalidProfileError } from '../domain/errors';
@@ -36,6 +37,7 @@ describe('ProfileService', () => {
       householdAdults: 1,
       dependentChildren: 0,
       employmentStatus: null,
+      homeOrder: null,
     });
   });
 
@@ -44,7 +46,7 @@ describe('ProfileService', () => {
 
     await service.saveProfile(USER, profile, TODAY);
 
-    expect(await service.getProfile(USER)).toEqual(profile);
+    expect(await service.getProfile(USER)).toEqual({ ...profile, homeOrder: null });
   });
 
   it('replaces the previous profile on a second save', async () => {
@@ -56,13 +58,42 @@ describe('ProfileService', () => {
     expect(await service.getProfile(USER)).toMatchObject({ dependentChildren: 2, employmentStatus: 'SELF_EMPLOYED' });
   });
 
+  it('keeps the order of Home through a save of the details, until it is forgotten', async () => {
+    const { service } = build();
+    await service.saveHomeOrder(USER, ['HISTORY', 'CHART']);
+    await service.saveProfile(USER, profile, TODAY);
+
+    expect(await service.getProfile(USER)).toEqual({ ...profile, homeOrder: ['HISTORY', 'CHART'] });
+
+    await service.saveHomeOrder(USER, null);
+    expect(await service.getProfile(USER)).toEqual({ ...profile, homeOrder: null });
+  });
+
+  it('keeps the goals and the second salary target when the order is saved', async () => {
+    const { service } = build();
+    await service.saveSecondSalaryTarget(USER, 70_000);
+
+    await service.saveHomeOrder(USER, ['CASH', 'CHART']);
+
+    expect(await service.getSecondSalaryTarget(USER)).toBe(70_000);
+  });
+
+  it('reads a profile saved before the order existed as never moved', async () => {
+    const { service, repository } = build();
+    const before = { ...profile, capitalMilestones: [], secondSalaryTargetMinor: null };
+    await repository.save(USER, new PayloadVault(new AesGcmFieldCipher(Buffer.alloc(32, 5))).seal(before, { table: 'UserProfile', rowId: USER, userId: USER }));
+
+    expect(await service.getProfile(USER)).toEqual({ ...profile, homeOrder: null });
+  });
+
   it('stores nothing about the person in readable form', async () => {
     const { service, repository } = build();
     await service.saveProfile(USER, profile, TODAY);
+    await service.saveHomeOrder(USER, ['HOLDINGS', 'CHART']);
 
     const stored = JSON.stringify(repository.dump());
 
-    for (const secret of ['Juan', 'Doyle', 'Patricio', 'EMPLOYEE', 'nationalities']) {
+    for (const secret of ['Juan', 'Doyle', 'Patricio', 'EMPLOYEE', 'nationalities', 'HOLDINGS', 'homeOrder']) {
       expect(stored).not.toContain(secret);
     }
   });

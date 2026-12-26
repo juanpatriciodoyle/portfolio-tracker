@@ -6,9 +6,11 @@ import { attempt, statusFromFailure, type LoadStatus, type MutationResult } from
 interface SecondSalaryState {
   status: LoadStatus;
   secondSalary: SecondSalaryResponse | null;
+  /** How many reads have come back, whatever they said. */
+  answers: number;
 }
 
-const INITIAL_STATE: SecondSalaryState = { status: 'loading', secondSalary: null };
+const INITIAL_STATE: SecondSalaryState = { status: 'loading', secondSalary: null, answers: 0 };
 
 /**
  * What the portfolio could pay each month, against the costs of the current living phase. Loads once
@@ -25,7 +27,10 @@ export function useSecondSalary(enabled: boolean, version: unknown) {
     void (async () => {
       const result = await attempt(() => apiRequest('/api/insights/second-salary', secondSalaryResponse));
       if (cancelled) return;
-      setState((previous) => (result.ok ? { status: 'ready', secondSalary: result.value } : { ...previous, status: statusFromFailure(result.failure) }));
+      setState((previous) => ({
+        ...(result.ok ? { status: 'ready', secondSalary: result.value } : { ...previous, status: statusFromFailure(result.failure) }),
+        answers: previous.answers + 1,
+      }));
     })();
     return () => {
       cancelled = true;

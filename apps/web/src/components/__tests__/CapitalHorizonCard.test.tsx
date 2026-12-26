@@ -24,6 +24,16 @@ describe('CapitalHorizonCard: no milestone set', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
+  it('offers someone who owns their home a sabbatical before a property', () => {
+    const presets = () => screen.getAllByRole('button').map((button) => button.textContent).filter((name) => ['Property', 'Sabbatical', 'Custom'].includes(name ?? ''));
+    const { unmount } = render(<CapitalHorizonCard capitalHorizon={unset()} onSave={vi.fn()} />);
+    expect(presets()).toEqual(['Property', 'Sabbatical', 'Custom']);
+    unmount();
+
+    render(<CapitalHorizonCard capitalHorizon={unset()} ownsHome onSave={vi.fn()} />);
+    expect(presets()).toEqual(['Sabbatical', 'Property', 'Custom']);
+  });
+
   it('treats a disabled milestone as not set', () => {
     setup(makeCapitalHorizon({ milestones: [makePacedMilestone({ enabled: false })] }));
     expect(screen.getByRole('button', { name: '+ Set a milestone target' })).toBeInTheDocument();

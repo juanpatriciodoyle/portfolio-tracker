@@ -1,4 +1,4 @@
-import type { CalendarDate, CapitalMilestone, ProfileData } from '../contracts';
+import type { CalendarDate, CapitalMilestone, HomeSection, ProfileData, ProfileResponse } from '../contracts';
 import { InvalidProfileError } from '../domain/errors';
 import { PayloadVault } from './payloadVault';
 import type { CipherContext, FieldCipher, ProfileRepository } from './ports';
@@ -16,6 +16,7 @@ const emptyProfile = (): StoredProfile => ({
   employmentStatus: null,
   capitalMilestones: [],
   secondSalaryTargetMinor: null,
+  homeOrder: null,
 });
 
 export interface ProfileServiceDeps {
@@ -33,7 +34,7 @@ export class ProfileService {
     this.vault = new PayloadVault(cipher);
   }
 
-  async getProfile(userId: string): Promise<ProfileData> {
+  async getProfile(userId: string): Promise<ProfileResponse> {
     const { capitalMilestones: _goals, secondSalaryTargetMinor: _target, ...profile } = await this.load(userId);
     return profile;
   }
@@ -52,13 +53,18 @@ export class ProfileService {
     if (profile.birthYear !== null && profile.birthYear > Number(asOf.slice(0, 4))) {
       throw new InvalidProfileError('The birth year cannot be in the future');
     }
-    const { capitalMilestones, secondSalaryTargetMinor } = await this.load(userId);
-    await this.store(userId, { ...profile, capitalMilestones, secondSalaryTargetMinor });
+    const { capitalMilestones, secondSalaryTargetMinor, homeOrder } = await this.load(userId);
+    await this.store(userId, { ...profile, capitalMilestones, secondSalaryTargetMinor, homeOrder });
   }
 
   /** Replaces the list of goals; the rest of the profile stays as it is. */
   async saveCapitalMilestones(userId: string, capitalMilestones: readonly CapitalMilestone[]): Promise<void> {
     await this.store(userId, { ...(await this.load(userId)), capitalMilestones: [...capitalMilestones] });
+  }
+
+  /** Sets the order of Home's sections, or forgets it with null; the rest of the profile stays as it is. */
+  async saveHomeOrder(userId: string, order: readonly HomeSection[] | null): Promise<void> {
+    await this.store(userId, { ...(await this.load(userId)), homeOrder: order === null ? null : [...order] });
   }
 
   /** Sets the second salary aimed at, or clears it with null; the rest of the profile stays as it is. */

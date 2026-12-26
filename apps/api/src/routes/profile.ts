@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { ProfileService } from '../application/profileService';
-import { saveCapitalMilestonesRequest, saveProfileRequest, saveSecondSalaryTargetRequest, type CalendarDate } from '../contracts';
+import { saveCapitalMilestonesRequest, saveHomeOrderRequest, saveProfileRequest, saveSecondSalaryTargetRequest, type CalendarDate } from '../contracts';
 import { handle, noStore, parseRequest, requireUser, userIdOf } from './http';
 
 export interface ProfileRouterDeps {
@@ -40,6 +40,14 @@ export function createProfileRouter({ service, today }: ProfileRouterDeps): Rout
     '/profile/second-salary-target',
     handle(async (req, res) => {
       await service.saveSecondSalaryTarget(userIdOf(req), parseRequest(saveSecondSalaryTargetRequest, req.body).monthlyMinor);
+      res.status(204).end();
+    })
+  );
+
+  router.put(
+    '/profile/home-order',
+    handle(async (req, res) => {
+      await service.saveHomeOrder(userIdOf(req), parseRequest(saveHomeOrderRequest, req.body).order);
       res.status(204).end();
     })
   );

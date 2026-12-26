@@ -69,6 +69,50 @@ describe('useProfile', () => {
     expect(result.current.status).toBe('ready');
   });
 
+  it('keeps the order of Home apart from the details, and saves it on its own', async () => {
+    apiRequest.mockResolvedValue({ ...makeProfile(), homeOrder: ['HOLDINGS', 'CHART'] });
+    const { result } = renderHook(() => useProfile());
+    expect(result.current.homeOrder).toBeUndefined();
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    expect(result.current.homeOrder).toEqual(['HOLDINGS', 'CHART']);
+    expect(result.current.profile).toEqual(makeProfile());
+
+    await act(async () => {
+      await result.current.saveOrder(['CHART', 'HOLDINGS']);
+    });
+    expect(apiCommand).toHaveBeenCalledWith('/api/profile/home-order', { method: 'PUT', body: { order: ['CHART', 'HOLDINGS'] } });
+    expect(result.current.homeOrder).toEqual(['CHART', 'HOLDINGS']);
+    expect(result.current.profile).toEqual(makeProfile());
+  });
+
+  it('keeps the old order when the new one cannot be saved', async () => {
+    apiRequest.mockResolvedValue(makeProfile());
+    apiCommand.mockRejectedValue(new ApiError(500, 'Server error', null));
+    const { result } = renderHook(() => useProfile());
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    let outcome: Awaited<ReturnType<typeof result.current.saveOrder>> | undefined;
+    await act(async () => {
+      outcome = await result.current.saveOrder(['CASH']);
+    });
+
+    expect(outcome?.ok).toBe(false);
+    expect(result.current.homeOrder).toBeNull();
+  });
+
+  it('asks only while enabled, and again each time it is enabled, counting the answers', async () => {
+    apiRequest.mockResolvedValue(makeProfile());
+    const { result, rerender } = renderHook(({ enabled }) => useProfile(enabled), { initialProps: { enabled: false } });
+    expect(apiRequest).not.toHaveBeenCalled();
+
+    rerender({ enabled: true });
+    await waitFor(() => expect(result.current.answers).toBe(1));
+    rerender({ enabled: false });
+    rerender({ enabled: true });
+    await waitFor(() => expect(result.current.answers).toBe(2));
+  });
+
   it('reports a signed-out session and a missing encryption key', async () => {
     apiRequest.mockRejectedValueOnce(new ApiError(401, 'Access denied', null));
     const signedOut = renderHook(() => useProfile());

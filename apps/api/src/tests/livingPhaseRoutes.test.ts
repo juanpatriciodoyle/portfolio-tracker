@@ -448,7 +448,7 @@ describe('the profile over HTTP', () => {
     const saved = profileResponse.parse((await request(app).get('/api/profile').set(ALICE)).body);
 
     expect(empty.fullName).toBeNull();
-    expect(saved).toEqual(profile);
+    expect(saved).toEqual({ ...profile, homeOrder: null });
     expect(JSON.stringify(profileRepository.dump())).not.toContain('Doyle');
   });
 

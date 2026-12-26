@@ -1,6 +1,6 @@
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import LanguageSelector from '../i18n/LanguageSelector';
 import { useTranslation } from '../i18n/useTranslation';
 import type { FirstStepsView } from '../lib/emptyAccount';
@@ -29,8 +29,6 @@ interface FirstStepsProps {
   onRestoreMonth: () => void;
   onOpenProfile: () => void;
   onSignOut: () => void;
-  /** What Home shows once the answers are in. */
-  children?: ReactNode;
 }
 
 const LEAVING = { opacity: 0, transition: LEAVE };
@@ -52,7 +50,6 @@ export default function FirstSteps({
   onRestoreMonth,
   onOpenProfile,
   onSignOut,
-  children,
 }: FirstStepsProps) {
   const { t } = useTranslation();
   const skippedId = useId();
@@ -107,8 +104,6 @@ export default function FirstSteps({
           </Modal>
         )}
       </AnimatePresence>
-
-      {children}
 
       {view?.skipped && (
         <p className="first-steps__skipped">

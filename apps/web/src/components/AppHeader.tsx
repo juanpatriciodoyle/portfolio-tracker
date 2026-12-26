@@ -14,6 +14,8 @@ interface AppHeaderProps {
   onLogTransaction: () => void;
   onOpenProfile: () => void;
   onSignOut: () => void;
+  /** The name saved in the profile: its initials are the way into it. */
+  fullName?: string | null;
   /** Saves a passkey on the signed-in account; only given to accounts that may have one. */
   passkeyAction?: ReactNode;
   /** The session is the demo guest: the header says the figures are samples. */
@@ -33,6 +35,7 @@ export default function AppHeader({
   onLogTransaction,
   onOpenProfile,
   onSignOut,
+  fullName,
   passkeyAction,
   isGuest = false,
   quiet = false,
@@ -109,7 +112,7 @@ export default function AppHeader({
 
           {passkeyAction}
 
-          <ProfileAvatar onOpen={onOpenProfile} />
+          <ProfileAvatar onOpen={onOpenProfile} fullName={fullName} />
 
           <SignOutButton onSignOut={onSignOut} />
         </div>

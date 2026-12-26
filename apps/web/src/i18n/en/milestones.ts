@@ -41,6 +41,7 @@ export const milestones = {
   'capital.errPercentage': 'Use a whole number from 1 to 100.',
   'secondSalary.assumes': 'Assumes {percent} a year, before tax. An estimate, not a promise.',
   'secondSalary.title': 'Second Salary',
+  'secondSalary.title.retired': 'What your portfolio could pay',
   'secondSalary.explanation': 'The monthly income your portfolio could pay you. Food, transport and leisure are not counted in your costs.',
   'secondSalary.covering.UTILITIES_AND_SUBSCRIPTIONS': 'your utilities & subscriptions',
   'secondSalary.covering.RENT': 'your rent',

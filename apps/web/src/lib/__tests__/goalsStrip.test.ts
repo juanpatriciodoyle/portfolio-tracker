@@ -62,6 +62,7 @@ describe('goalsStrip: what you keep', () => {
       unit: 'a month',
       progress: 221500 / 320000,
       caption: '69% of your income, after fixed costs',
+      note: null,
     });
   });
 
@@ -88,6 +89,7 @@ describe('goalsStrip: what the portfolio could pay', () => {
       unit: 'a month at 6% a year',
       progress: 1,
       caption: '100% of your monthly living costs',
+      note: 'A year of what you keep could add about €133 a month.',
     });
   });
 
@@ -137,11 +139,87 @@ describe('goalsStrip: what the portfolio could pay', () => {
   });
 });
 
+describe('goalsStrip: what keeping could add', () => {
+  const note = (input: Parameters<typeof strip>[0] = {}) => cards(strip(input)).find((card) => card.key === 'pays')?.note;
+
+  it('is a year of what is kept, at the yield the card states, paid a month', () => {
+    const view = { phase: phase({ savingsCapacityMinor: 125000 }), secondSalary: secondSalary({ annualYield: 0.04 }) };
+
+    expect(note(view)).toBe('A year of what you keep could add about €50 a month.');
+  });
+
+  it.each([
+    ['someone short each month', { phase: phase({ savingsCapacityMinor: -1 }) }],
+    ['someone who keeps nothing', { phase: phase({ savingsCapacityMinor: 0 }) }],
+    ['money kept in another currency than the portfolio’s: nothing is converted', { phase: phase({ currency: 'USD' }) }],
+    ['so little that it would come to nothing', { phase: phase({ savingsCapacityMinor: 800 }) }],
+  ])('is not said to %s', (_who, input) => {
+    expect(note(input)).toBeNull();
+  });
+});
+
+describe('goalsStrip: when the amount is already said above', () => {
+  const above = (salary: Partial<SecondSalaryResponse> = {}, kept = 125000) =>
+    cards(goalsStrip({ phase: phase({ savingsCapacityMinor: kept }), secondSalary: secondSalary({ annualYield: 0.04, ...salary }) }, t, 'en-US', { first: 'pays', amountAbove: true }));
+
+  it('leads with that card, and says the share of the living costs, never the amount again', () => {
+    const [first, second] = above({ milestones: [livingCost({ progress: 0.074, reached: false })], reachedMilestone: null });
+
+    expect(first).toEqual({
+      key: 'pays',
+      label: 'What your portfolio could pay',
+      figure: '7%',
+      unit: 'of your monthly living costs',
+      progress: 0.074,
+      caption: null,
+      note: 'A year of what you keep could add about €50 a month.',
+    });
+    expect(second.key).toBe('keep');
+    expect(JSON.stringify(first)).not.toContain('2,495');
+  });
+
+  it('writes a share under 1% as such, not as nothing', () => {
+    expect(above({ milestones: [livingCost({ progress: 0.004, reached: false })] })[0]).toMatchObject({ figure: '<1%', progress: 0.004 });
+  });
+
+  it('says all of it, never more', () => {
+    expect(above({ milestones: [livingCost({ progress: 1 })] })[0].figure).toBe('100%');
+  });
+
+  it('falls back to the person’s own target when the living costs cannot be compared', () => {
+    const target = { monthlyMinor: 250000, progress: 0.998, reached: false, capitalNeededMinor: 50000000 };
+
+    expect(above({ target, milestones: [], gap: 'NO_COSTS' })[0]).toMatchObject({ figure: '99%', unit: 'of your €2,500 a month target', progress: 0.998 });
+  });
+
+  it('says why there is no share, and keeps the line about keeping', () => {
+    const [first] = above({ milestones: [], gap: 'CURRENCY_MISMATCH', reachedMilestone: null });
+
+    expect(first).toMatchObject({ key: 'pays', figure: null, unit: null, progress: null, note: 'A year of what you keep could add about €50 a month.' });
+    expect(first.caption).toContain('Your costs are in another currency than your portfolio');
+  });
+
+  it('leaves the card out when it has nothing of its own to say', () => {
+    expect(above({ milestones: [livingCost({ id: 2, kind: 'RENT' })] }, -1).map((card) => card.key)).toEqual(['keep']);
+  });
+
+  it('can lead with the portfolio’s card while the amount stays in it', () => {
+    const view = goalsStrip({ phase: phase(), secondSalary: secondSalary() }, t, 'en-US', { first: 'pays' });
+
+    expect(cards(view).map((card) => card.key)).toEqual(['pays', 'keep']);
+    expect(cards(view)[0].figure).toBe('€2,495');
+  });
+});
+
 describe('goalsStrip in Argentine Spanish', () => {
   it('speaks in voseo, with amounts written the Argentine way', () => {
     const es = translatorFor('es-AR');
     const view = goalsStrip({ phase: phase(), secondSalary: secondSalary() }, es, 'es-AR');
     expect(cards(view)[0]).toMatchObject({ figure: '€\u00a02.215', unit: 'por mes', caption: '69% de tus ingresos, después de los costos fijos' });
-    expect(cards(view)[1]).toMatchObject({ unit: 'por mes con un 6% anual', caption: '100% de tus costos de vida mensuales' });
+    expect(cards(view)[1]).toMatchObject({
+      unit: 'por mes con un 6% anual',
+      caption: '100% de tus costos de vida mensuales',
+      note: 'Un año de lo que te queda podría sumar unos €\u00a0133 por mes.',
+    });
   });
 });

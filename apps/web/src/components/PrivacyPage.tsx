@@ -6,7 +6,7 @@ import { useTranslation } from '../i18n/useTranslation';
 import './privacy.css';
 
 const SECTIONS: readonly { title: MessageKey; lines: readonly MessageKey[] }[] = [
-  { title: 'privacy.stored.title', lines: ['privacy.stored.account', 'privacy.stored.sealed', 'privacy.stored.readable', 'privacy.stored.passkey'] },
+  { title: 'privacy.stored.title', lines: ['privacy.stored.account', 'privacy.stored.sealed', 'privacy.stored.readable', 'privacy.stored.passkey', 'privacy.stored.order'] },
   { title: 'privacy.others.title', lines: ['privacy.others.google', 'privacy.others.captcha', 'privacy.others.fonts', 'privacy.others.market', 'privacy.others.pdf'] },
   { title: 'privacy.browser.title', lines: ['privacy.browser.body'] },
   { title: 'privacy.backups.title', lines: ['privacy.backups.logs', 'privacy.backups.server', 'privacy.backups.copies'] },

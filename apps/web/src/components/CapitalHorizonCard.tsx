@@ -14,6 +14,8 @@ interface CapitalHorizonCardProps {
   capitalHorizon: CapitalHorizonResponse;
   /** The city lived in today: whose monthly surplus sets the pace. */
   home?: string;
+  /** The home lived in today is their own: a sabbatical is offered before a property. */
+  ownsHome?: boolean;
   /** Replaces the whole list of goals. */
   onSave: (milestones: CapitalMilestone[]) => Promise<MutationResult>;
 }
@@ -24,7 +26,7 @@ const PRESETS: readonly CapitalMilestoneCategory[] = CAPITAL_MILESTONE_CATEGORIE
 type Editing = { kind: 'new'; form: MilestoneForm } | { kind: 'existing'; id: string };
 
 /** How far each goal is from the portfolio, and a quiet way to set or change one. */
-export default function CapitalHorizonCard({ capitalHorizon, home, onSave }: CapitalHorizonCardProps) {
+export default function CapitalHorizonCard({ capitalHorizon, home, ownsHome = false, onSave }: CapitalHorizonCardProps) {
   const { t, locale } = useTranslation();
   const [editing, setEditing] = useState<Editing | null>(null);
   const stored = capitalHorizon.milestones.map(toCapitalMilestone);
@@ -33,6 +35,7 @@ export default function CapitalHorizonCard({ capitalHorizon, home, onSave }: Cap
   const ahead = active.filter(({ achieved }) => !achieved);
   const reached = active.filter(({ achieved }) => achieved);
   const hasRoom = stored.length < MAX_CAPITAL_MILESTONES;
+  const presets = ownsHome ? [...PRESETS].sort((a, b) => Number(b === 'SABBATICAL') - Number(a === 'SABBATICAL')) : PRESETS;
 
   const existing = editing?.kind === 'existing' ? capitalHorizon.milestones.find(({ id }) => id === editing.id) : undefined;
   const save = (milestone: CapitalMilestone) =>
@@ -93,7 +96,7 @@ export default function CapitalHorizonCard({ capitalHorizon, home, onSave }: Cap
             {t('capital.set')}
           </button>
           {ahead.length === 0 &&
-            PRESETS.filter((category) => !active.some((milestone) => milestone.category === category)).map((category) => (
+            presets.filter((category) => !active.some((milestone) => milestone.category === category)).map((category) => (
               <button key={category} type="button" className="profile-toggle-button" onClick={() => setEditing({ kind: 'new', form: formForPreset(category, t) })}>
                 {t(CATEGORY_LABELS[category])}
               </button>

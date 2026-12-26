@@ -11,6 +11,7 @@ export const privacy: Translated<typeof english> = {
   'privacy.stored.sealed': 'Lo que cargás: transacciones, hogares, ingresos, gastos, facturas, metas y datos del perfil. Los montos, nombres, direcciones y notas se guardan cifrados en la base de datos.',
   'privacy.stored.readable': 'Sin cifrar: fechas, monedas, países, categorías y el tipo de cada registro. La app los necesita para ordenar y encontrar tus registros.',
   'privacy.stored.passkey': 'La fecha de tu último ingreso y, si agregás una passkey, su clave pública.',
+  'privacy.stored.order': 'El orden que les des a las secciones del inicio se guarda cifrado con tu perfil. Mientras no las muevas, tu navegador lo resuelve con tu edad, tu trabajo, tus ingresos, tus costos y tu portfolio.',
   'privacy.others.title': 'Google y otros servicios',
   'privacy.others.google': 'Ingresar con Google confirma tu email. Tu nombre y tu foto quedan en tu navegador, no en nuestro servidor.',
   'privacy.others.captcha': 'hCaptcha puede verificar que sos una persona. Para eso recibe tu dirección IP y datos de tu navegador.',

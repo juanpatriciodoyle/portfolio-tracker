@@ -7,6 +7,8 @@ interface CurrentPhaseState {
   status: LoadStatus;
   /** The home lived in today; null when there is none. */
   phase: TimelineEntryDto | null;
+  /** How many reads have come back, whatever they said. */
+  answers: number;
 }
 
 /**
@@ -14,7 +16,7 @@ interface CurrentPhaseState {
  * again whenever `version` changes. The previous answer stays while it refreshes; a failure leaves it as it was.
  */
 export function useCurrentPhase(enabled: boolean, version: unknown): CurrentPhaseState {
-  const [state, setState] = useState<CurrentPhaseState>({ status: 'loading', phase: null });
+  const [state, setState] = useState<CurrentPhaseState>({ status: 'loading', phase: null, answers: 0 });
 
   useEffect(() => {
     if (!enabled) return;
@@ -22,9 +24,10 @@ export function useCurrentPhase(enabled: boolean, version: unknown): CurrentPhas
     void (async () => {
       const result = await attempt(() => apiRequest('/api/living-phases/timeline', timelineResponse));
       if (cancelled) return;
-      setState((previous) =>
-        result.ok ? { status: 'ready', phase: result.value.entries.find(({ status }) => status === 'current') ?? null } : { ...previous, status: statusFromFailure(result.failure) },
-      );
+      setState((previous) => ({
+        ...(result.ok ? { status: 'ready', phase: result.value.entries.find(({ status }) => status === 'current') ?? null } : { ...previous, status: statusFromFailure(result.failure) }),
+        answers: previous.answers + 1,
+      }));
     })();
     return () => {
       cancelled = true;

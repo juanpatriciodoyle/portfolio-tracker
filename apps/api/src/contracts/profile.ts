@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { countryCodeSchema } from './primitives';
-import { EMPLOYMENT_STATUSES } from './vocabulary';
+import { EMPLOYMENT_STATUSES, HOME_SECTIONS } from './vocabulary';
 
 const allUnique = (values: readonly string[]) => new Set(values).size === values.length;
 
@@ -22,4 +22,11 @@ export const profileDataSchema = z
 export type ProfileData = z.infer<typeof profileDataSchema>;
 
 export const saveProfileRequest = profileDataSchema;
-export const profileResponse = profileDataSchema;
+
+/** The order the person gave the sections of Home; null: never moved. Kept with the profile, and saved on its own. */
+export const homeOrderSchema = z.array(z.enum(HOME_SECTIONS)).min(1).max(HOME_SECTIONS.length).refine(allUnique, 'Sections must be unique').nullable();
+export const saveHomeOrderRequest = z.object({ order: homeOrderSchema }).strict();
+export type SaveHomeOrderRequest = z.infer<typeof saveHomeOrderRequest>;
+
+export const profileResponse = profileDataSchema.extend({ homeOrder: homeOrderSchema.default(null) });
+export type ProfileResponse = z.infer<typeof profileResponse>;

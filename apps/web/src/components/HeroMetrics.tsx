@@ -8,7 +8,7 @@ import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
 import { heroSummary, type GainPart, type HeroFigures } from '../lib/heroSummary';
 import type { InflationLine } from '../lib/inflationLine';
-import { formatMoney, formatUpTo } from '../lib/money';
+import { formatMinor, formatMoney, formatUpTo } from '../lib/money';
 
 export type { HeroFigures };
 
@@ -29,6 +29,18 @@ interface HeroMetricsProps {
   /** The whole-history return before and after inflation (null: not shown); `inflationRate` is the yearly rise it rests on. */
   inflation?: InflationLine | null;
   inflationRate?: number;
+  /**
+   * What the portfolio could pay, in the empty place under the profit when it comes first for this person (null: not here).
+   * `'waiting'` holds the place while it is read, so nothing below moves when it arrives.
+   */
+  payout?: Payout | 'waiting' | null;
+}
+
+export interface Payout {
+  amountMinor: number;
+  currency: string;
+  /** The yearly yield it rests on, as a fraction: said beside the amount. */
+  annualYield: number;
 }
 
 const toneClass = (amount: number) => (amount >= 0 ? 'is-positive' : 'is-negative');
@@ -84,6 +96,28 @@ function GainBreakdown({ parts, total, currency, story }: { parts: GainPart[]; t
   );
 }
 
+/** Under the profit, in the row the total value uses for holdings and cash. */
+function PayoutLine({ payout }: { payout: Payout | 'waiting' }) {
+  const { t } = useTranslation();
+  const waiting = payout === 'waiting';
+  return (
+    <dl className="hero__split hero__payout" aria-hidden={waiting || undefined}>
+      <div>
+        <dt>{t('payout.label')}</dt>
+        <dd>
+          {payout === 'waiting' ? (
+            '\u00a0'
+          ) : (
+            <span className="hero__payout-figure">
+              {formatMinor(payout.amountMinor, payout.currency)} <small>{t('payout.yield', { yield: formatUpTo(payout.annualYield * 100, 1) })}</small>
+            </span>
+          )}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 function HeroSkeleton() {
   return (
     <div className="hero__skeleton" aria-hidden="true">
@@ -115,6 +149,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
   story = null,
   inflation = null,
   inflationRate,
+  payout = null,
 }) => {
   const { t } = useTranslation();
   const summary = heroSummary({ figures, period, periodGain, periodPercent, isRealInflationMode }, t);
@@ -179,7 +214,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
                 </p>
               )}
             </div>
-            <span />
+            {payout ? <PayoutLine payout={payout} /> : <span />}
           </div>
         </div>
 

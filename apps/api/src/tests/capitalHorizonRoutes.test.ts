@@ -84,7 +84,7 @@ describe('PUT /api/profile/capital-milestones', () => {
 
     expect((await request(app).get('/api/insights/capital-horizon').set(ALICE)).body.milestones).toHaveLength(1);
     const read = await request(app).get('/api/profile').set(ALICE);
-    expect(read.body).toEqual({ ...profile, fullName: 'Ana B' });
+    expect(read.body).toEqual({ ...profile, fullName: 'Ana B', homeOrder: null });
   });
 
   it('seals the milestones: the stored profile shows no title or amount', async () => {

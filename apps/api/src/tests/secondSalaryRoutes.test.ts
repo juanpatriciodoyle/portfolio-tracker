@@ -119,7 +119,8 @@ describe('the target second salary of a person', () => {
   it('survives saving the profile', async () => {
     const app = build(worth(0));
     await putTarget(app, { monthlyMinor: 250_000 });
-    const profile = (await request(app).get('/api/profile').set(ALICE)).body;
+    // The answer also says the order of Home, which the details form does not take.
+    const { homeOrder: _order, ...profile } = (await request(app).get('/api/profile').set(ALICE)).body;
     expect((await request(app).put('/api/profile').set(ALICE).send(profile)).status).toBe(204);
     expect((await request(app).get('/api/insights/second-salary').set(ALICE)).body.target?.monthlyMinor).toBe(250_000);
   });

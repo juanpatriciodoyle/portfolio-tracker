@@ -15,12 +15,14 @@ interface SecondSalaryCardProps {
   secondSalary: SecondSalaryResponse;
   /** The city lived in today: whose costs the figure is set against. */
   home?: string;
+  /** The card's title, when "Second Salary" is not the word for this person (someone retired has none to replace). */
+  title?: string;
   /** Sets the monthly amount to aim at; null clears it. */
   onSaveTarget: (monthlyMinor: number | null) => Promise<MutationResult>;
 }
 
 /** What the portfolio pays each month, and how close that is to the amount the person chose to aim at. */
-export default function SecondSalaryCard({ secondSalary, home, onSaveTarget }: SecondSalaryCardProps) {
+export default function SecondSalaryCard({ secondSalary, home, title, onSaveTarget }: SecondSalaryCardProps) {
   const words = useTranslation();
   const { t, locale } = words;
   const id = useId();
@@ -89,7 +91,7 @@ export default function SecondSalaryCard({ secondSalary, home, onSaveTarget }: S
     <section className="second-salary-card" aria-labelledby={`${id}-title`}>
       <div className="second-salary-card__top">
         <h2 className="second-salary-card__title" id={`${id}-title`}>
-          {t('secondSalary.title')}
+          {title ?? t('secondSalary.title')}
         </h2>
         {view.target && !editing && (
           <button type="button" className="profile-text-button" onClick={open}>
