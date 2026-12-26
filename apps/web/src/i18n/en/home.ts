@@ -106,7 +106,7 @@ export const home = {
 
   'history.title': 'Transaction History',
   'history.subtitle': 'Every buy, sell, deposit and withdrawal you have logged.',
-  'history.searchPlaceholder': 'Search symbol, region, sector...',
+  'history.searchPlaceholder': 'Search symbol or sector',
   'history.filter.label': 'Show',
   'history.filter.all': 'All Operations',
   'history.filter.bought': 'Buys',

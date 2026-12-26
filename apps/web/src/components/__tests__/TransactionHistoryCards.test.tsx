@@ -6,10 +6,14 @@ import TransactionHistoryTable, { type TransactionLog } from '../TransactionHist
 vi.mock('../../lib/authorizedFetch', () => ({ authorizedFetch: vi.fn() }));
 import { authorizedFetch } from '../../lib/authorizedFetch';
 
-/** Makes the browser report a narrow (or wide) screen to every media query. */
-function setNarrowScreen(narrow: boolean) {
+const PHONE = 390;
+const TABLET = 768;
+const DESKTOP = 1280;
+
+/** A screen this many pixels across: each `max-width` query answers for itself. */
+function setScreenWidth(width: number) {
   window.matchMedia = ((query: string) => ({
-    matches: narrow,
+    matches: width <= Number(/max-width: (\d+)px/.exec(query)?.[1] ?? -1),
     media: query,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
@@ -38,10 +42,10 @@ const tx = (overrides: Partial<TransactionLog>): TransactionLog => ({
 const respondWith = (rows: TransactionLog[]) => vi.mocked(authorizedFetch).mockResolvedValue({ ok: true, json: async () => rows } as Response);
 
 beforeEach(() => vi.mocked(authorizedFetch).mockReset());
-afterEach(() => setNarrowScreen(false));
+afterEach(() => setScreenWidth(DESKTOP));
 
 describe('TransactionHistoryTable on a narrow screen', () => {
-  beforeEach(() => setNarrowScreen(true));
+  beforeEach(() => setScreenWidth(PHONE));
 
   it('shows each transaction as a card with the amount in view, not a table to scroll sideways', async () => {
     respondWith([tx({}), tx({ id: 't2', symbol: 'NVDA', type: 'SOLD', amount: 950 })]);
@@ -80,13 +84,67 @@ describe('TransactionHistoryTable on a narrow screen', () => {
 });
 
 describe('TransactionHistoryTable on a wide screen', () => {
-  beforeEach(() => setNarrowScreen(false));
+  beforeEach(() => setScreenWidth(DESKTOP));
 
   it('keeps the table', async () => {
     respondWith([tx({})]);
     render(<TransactionHistoryTable userId="u" />);
 
     expect(await screen.findByRole('table')).toBeInTheDocument();
+  });
+});
+
+describe('TransactionHistoryTable between a phone and a desk', () => {
+  it.each([TABLET, 999])('shows cards at %ipx, where the table would push its buttons off screen', async (width) => {
+    setScreenWidth(width);
+    respondWith([tx({})]);
+    render(<TransactionHistoryTable userId="u" />);
+
+    expect(await screen.findByRole('listitem')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('starts the table at 1000px', async () => {
+    setScreenWidth(1000);
+    respondWith([tx({})]);
+    render(<TransactionHistoryTable userId="u" />);
+
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+  });
+});
+
+describe('TransactionHistoryTable money moved in and out', () => {
+  const cash = (type: 'DEPOSIT' | 'WITHDRAWAL') =>
+    tx({ type, symbol: 'CASH', assetClass: 'Cash', region: 'Global', sector: 'Financials' });
+
+  it.each(['DEPOSIT', 'WITHDRAWAL'] as const)('calls a %s just "Cash" on its card', async (type) => {
+    setScreenWidth(PHONE);
+    respondWith([cash(type)]);
+    render(<TransactionHistoryTable userId="u" />);
+
+    const card = await screen.findByRole('listitem');
+
+    expect(within(card).getByText(/Mar 12, 2026/)).toHaveTextContent(/2026 · Cash$/);
+  });
+
+  it.each(['DEPOSIT', 'WITHDRAWAL'] as const)('leaves a %s without region or sector in the table', async (type) => {
+    respondWith([cash(type)]);
+    render(<TransactionHistoryTable userId="u" />);
+
+    const [, row] = await screen.findAllByRole('row');
+    const cells = within(row).getAllByRole('cell');
+
+    expect(cells[3]).toHaveTextContent(/^Cash$/);
+    expect(cells[4]).toHaveTextContent(/^—$/);
+  });
+});
+
+describe('TransactionHistoryTable title', () => {
+  it('is a second-level heading, like the other sections of Home', async () => {
+    respondWith([]);
+    render(<TransactionHistoryTable userId="u" />);
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Transaction History' })).toBeInTheDocument();
   });
 });
 

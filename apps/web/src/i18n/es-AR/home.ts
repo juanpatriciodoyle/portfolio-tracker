@@ -57,7 +57,7 @@ export const home: Translated<typeof english> = {
   'tx.tickerPlaceholder': 'Escribí 3 letras o más: SAN.MC, AAPL, NVDA, BTC-USD',
   'tx.quantity': 'Cantidad',
   'tx.quantityPlaceholder': 'p. ej. 10,5 o 0,025',
-  'tx.available': 'Disponible: {units} unidades',
+  'tx.available': 'Tenés {units} unidades',
   'tx.max': 'MÁX.',
   'tx.totalInvested': 'Monto total pagado',
   'tx.totalPaidEur': 'Total pagado, en euros',
@@ -108,7 +108,7 @@ export const home: Translated<typeof english> = {
 
   'history.title': 'Historial de transacciones',
   'history.subtitle': 'Registro de todas las compras, ventas, depósitos y retiros.',
-  'history.searchPlaceholder': 'Símbolo, región, sector...',
+  'history.searchPlaceholder': 'Buscá símbolo o sector',
   'history.filter.label': 'Mostrar',
   'history.filter.all': 'Todas las operaciones',
   'history.filter.bought': 'Compras',

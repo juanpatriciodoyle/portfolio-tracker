@@ -8,7 +8,7 @@ import { formatCurrency } from '../data/sampleChartData';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { NARROW_SCREEN_QUERY } from '../lib/breakpoints';
+import { HISTORY_CARDS_QUERY, NARROW_SCREEN_QUERY } from '../lib/breakpoints';
 import { displayLocale } from '../lib/money';
 import { cashHeldIn, type EditableTransaction } from '../lib/transactionRows';
 import Modal from './Modal';
@@ -37,6 +37,9 @@ export interface TransactionLog {
   paidWithCash?: boolean;
 }
 
+/** Money paid in or taken out: it has no region or sector to show. */
+const isCashMovement = (tx: TransactionLog) => tx.type === 'DEPOSIT' || tx.type === 'WITHDRAWAL';
+
 interface TransactionHistoryTableProps {
   userId?: string;
   /** What is held in cash, by currency: a purchase being corrected can be paid with it. */
@@ -53,6 +56,7 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
   const [filterType, setFilterType] = useState<string>('ALL');
   const [pageIndex, setPageIndex] = useState(0);
   const isNarrow = useMediaQuery(NARROW_SCREEN_QUERY);
+  const asCards = useMediaQuery(HISTORY_CARDS_QUERY);
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState<EditableTransaction | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -148,17 +152,17 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
     <div className="home-section" style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
         <div>
-          <h3 ref={heading} tabIndex={-1} className="dashboard-panel-title" style={{ outline: 'none' }}>
+          <h2 ref={heading} tabIndex={-1} className="dashboard-panel-title" style={{ outline: 'none' }}>
             {t('history.title')}
-          </h3>
+          </h2>
           <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
             {t('history.subtitle')}
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-          {/* Search Bar */}
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px', width: isNarrow ? '100%' : undefined }}>
+          {/* Search Bar: a row to itself on a phone, so its placeholder is not cut */}
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', width: isNarrow ? '100%' : undefined }}>
             <Search size={15} color="var(--text-secondary)" style={{ position: 'absolute', left: '12px' }} />
             <input
               type="text"
@@ -208,7 +212,7 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
           {t('history.emptyAfter')}
         </div>
       ) : (
-        isNarrow ? (
+        asCards ? (
           <ul className="tx-cards">
             {page.items.map((tx) => (
               <m.li key={tx.id} layout="position" layoutDependency={order} transition={MOVE} className="tx-card">
@@ -218,7 +222,8 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
                 </div>
                 <span className="tx-card__amount">{money(tx.amount, tx)}</span>
                 <p className="tx-card__meta">
-                  {dayOf(tx)} · {dataLabel(t, 'assetClass', tx.assetClass)} · {dataLabel(t, 'region', tx.region)} · {dataLabel(t, 'sector', tx.sector)}
+                  {dayOf(tx)} · {dataLabel(t, 'assetClass', tx.assetClass)}
+                  {!isCashMovement(tx) && ` · ${dataLabel(t, 'region', tx.region)} · ${dataLabel(t, 'sector', tx.sector)}`}
                 </p>
                 {tx.fee > 0 && (
                   <p className="tx-card__fee">
@@ -233,18 +238,19 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
           </ul>
         ) : (
         // Positioned, so the screen-reader-only heading inside scrolls with the table instead of widening the page
+        // Cells have 10px at their sides: with more, the eight columns do not fit at 1000px in Spanish
         <div style={{ overflowX: 'auto', position: 'relative' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border-card-color)', color: 'var(--text-secondary)', fontSize: 'var(--text-xs)' }}>
-                <th style={{ padding: '10px 14px' }}>{t('history.col.date')}</th>
-                <th style={{ padding: '10px 14px' }}>{t('history.col.action')}</th>
-                <th style={{ padding: '10px 14px' }}>{t('history.col.symbol')}</th>
-                <th style={{ padding: '10px 14px' }}>{t('history.col.assetClass')}</th>
-                <th style={{ padding: '10px 14px' }}>{t('history.col.regionSector')}</th>
-                <th style={{ padding: '10px 14px', textAlign: 'right' }}>{t('history.col.fee')}</th>
-                <th style={{ padding: '10px 14px', textAlign: 'right' }}>{t('history.col.total')}</th>
-                <th style={{ padding: '10px 14px' }}>
+                <th style={{ padding: '10px' }}>{t('history.col.date')}</th>
+                <th style={{ padding: '10px' }}>{t('history.col.action')}</th>
+                <th style={{ padding: '10px' }}>{t('history.col.symbol')}</th>
+                <th style={{ padding: '10px' }}>{t('history.col.assetClass')}</th>
+                <th style={{ padding: '10px' }}>{t('history.col.regionSector')}</th>
+                <th style={{ padding: '10px', textAlign: 'right' }}>{t('history.col.fee')}</th>
+                <th style={{ padding: '10px', textAlign: 'right' }}>{t('history.col.total')}</th>
+                <th style={{ padding: '10px' }}>
                   <span className="visually-hidden">{t('history.col.actions')}</span>
                 </th>
               </tr>
@@ -252,19 +258,25 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
             <tbody>
               {page.items.map((tx) => (
                 <m.tr key={tx.id} layout="position" layoutDependency={order} transition={MOVE} className="tx-row" style={{ borderBottom: '1px solid var(--border-divider-color)' }}>
-                  <td style={{ padding: '12px 14px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                  <td style={{ padding: '12px 10px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                     {dayOf(tx)}
                   </td>
-                  <td style={{ padding: '12px 14px' }}>{getTypeBadge(tx.type)}</td>
-                  <td style={{ padding: '12px 14px', fontWeight: 600, color: 'var(--text-primary)' }}>{tx.symbol}</td>
-                  <td style={{ padding: '12px 14px', color: 'var(--text-secondary)' }}>{dataLabel(t, 'assetClass', tx.assetClass)}</td>
-                  <td style={{ padding: '12px 14px', color: 'var(--text-secondary)' }}>
-                    {dataLabel(t, 'region', tx.region)} • <span style={{ color: 'var(--text-primary)' }}>{dataLabel(t, 'sector', tx.sector)}</span>
+                  <td style={{ padding: '12px 10px' }}>{getTypeBadge(tx.type)}</td>
+                  <td style={{ padding: '12px 10px', fontWeight: 600, color: 'var(--text-primary)' }}>{tx.symbol}</td>
+                  <td style={{ padding: '12px 10px', color: 'var(--text-secondary)' }}>{dataLabel(t, 'assetClass', tx.assetClass)}</td>
+                  <td style={{ padding: '12px 10px', color: 'var(--text-secondary)' }}>
+                    {isCashMovement(tx) ? (
+                      '—'
+                    ) : (
+                      <>
+                        {dataLabel(t, 'region', tx.region)} • <span style={{ color: 'var(--text-primary)' }}>{dataLabel(t, 'sector', tx.sector)}</span>
+                      </>
+                    )}
                   </td>
-                  <td style={{ padding: '12px 14px', textAlign: 'right', color: 'var(--text-secondary)' }}>
+                  <td style={{ padding: '12px 10px', textAlign: 'right', color: 'var(--text-secondary)' }}>
                     {money(tx.fee, tx)}
                   </td>
-                  <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 600, color: 'var(--text-primary)' }}>
+                  <td style={{ padding: '12px 10px', textAlign: 'right', fontWeight: 600, color: 'var(--text-primary)' }}>
                     {money(tx.amount, tx)}
                   </td>
                   <td style={{ padding: '6px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>

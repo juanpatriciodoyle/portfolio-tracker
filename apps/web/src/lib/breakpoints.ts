@@ -1,6 +1,9 @@
 /** Below this width the holdings become cards: a table's money columns would sit off the screen. */
 export const NARROW_SCREEN_QUERY = '(max-width: 699px)';
 
+/** Below this width the transaction history is cards: its table would push the total and the row's buttons off screen. */
+export const HISTORY_CARDS_QUERY = '(max-width: 999px)';
+
 /**
  * Below this width a comparison of four homes has no room for a column of row names, nor for a currency beside every
  * amount. `profile.css` has its rules at the same width.

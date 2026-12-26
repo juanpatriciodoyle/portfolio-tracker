@@ -574,7 +574,7 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
                     style={inputStyle}
                   />
                   {isSale && sellingHolding && (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '6px', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '6px', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
                       <span>{t('tx.available', { units: formatUnits(sellingHolding.quantity) })}</span>
                       <button
                         type="button"
