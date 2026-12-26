@@ -4,7 +4,7 @@
  * críptico is asked for once the boat has left, and shown on its board at the lighthouse.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronsDown, ChevronsUp, Crosshair, Flashlight, Heart, Mouse, MoveHorizontal, Play, RotateCcw, RotateCw, Sailboat } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronsDown, ChevronsUp, Crosshair, Flashlight, Heart, Mouse, MoveHorizontal, Play, RotateCcw, RotateCw, Sailboat, Waves, Zap } from 'lucide-react';
 import { cancelFrame, frame } from 'motion/react';
 import { useAway } from '../../../hooks/useAway';
 import { useHover } from '../../../hooks/useHover';
@@ -18,6 +18,7 @@ import { newLook, settle, stepLook } from '../../../lib/sea/look';
 import { clamp, towards } from '../../../lib/sea/math';
 import { NIGHT_KEY, readNight } from '../../../lib/sea/nights';
 import { capture, mix, newPose, type Pose } from '../../../lib/sea/pose';
+import { DIVE } from '../../../lib/sea/diver';
 import { judge, newQuality } from '../../../lib/sea/quality';
 import { startNight, stepWorld } from '../../../lib/sea/step';
 import { PANEL, panelY, pieceAt } from '../../../lib/sea/tower';
@@ -123,6 +124,35 @@ function LockHints() {
   );
 }
 
+/** The keys under the water: swim, kick away and hold the torch. */
+function DiveHints() {
+  return (
+    <div className="sea-hints" aria-hidden="true">
+      <div className="sea-hints__row">
+        <span className="sea-hints__pair">
+          <kbd><ArrowLeft size={14} /></kbd>
+          <kbd><ArrowUp size={14} /></kbd>
+          <kbd><ArrowDown size={14} /></kbd>
+          <kbd><ArrowRight size={14} /></kbd>
+          <Waves size={18} />
+        </span>
+        <span className="sea-hints__pair">
+          <kbd><ArrowUp size={14} /></kbd>
+          <Zap size={18} />
+        </span>
+        <span className="sea-hints__pair">
+          <kbd className="sea-hints__space" />
+          <Flashlight size={18} />
+        </span>
+        <span className="sea-hints__pair">
+          <Mouse size={20} />
+          <Waves size={18} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
 interface Running {
   world: World;
   drawn: Pose;
@@ -139,6 +169,8 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
   /** The clue on its board, and whether a lock is before him. */
   const [board, setBoard] = useState<Criptico | null>(null);
   const [locked, setLocked] = useState(false);
+  /** He is under the water. */
+  const [diving, setDiving] = useState(false);
   /** The night has ended and waits to be played again. */
   const [again, setAgain] = useState(false);
   /** The father's lives left on this trip. */
@@ -193,6 +225,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
     let solved: Input['solved'] = null;
     let onBoard: Criptico | null = null;
     let atLock = false;
+    let below = false;
 
     const resize = () => {
       view.current.width = element.clientWidth || window.innerWidth;
@@ -297,7 +330,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
         over = waiting;
         setAgain(waiting);
       }
-      const left = Math.max(0, LIVES - world.wound.bites);
+      const left = Math.max(0, LIVES - world.wound.hits);
       if (left !== hearts) {
         hearts = left;
         setLives(left);
@@ -310,6 +343,11 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
         onBoard = board;
         setBoard(board);
       }
+      const swimming = playing && world.dive.stage === 'swim';
+      if (swimming !== below) {
+        below = swimming;
+        setDiving(swimming);
+      }
       const locked = playing && world.phase === 'lamp' && world.tower.lock !== null;
       if (locked !== atLock) {
         atLock = locked;
@@ -317,7 +355,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
       }
     };
 
-    const marks: Marks = { charge: false };
+    const marks: Marks = { charge: false, air: null };
 
     let shown = false;
     const render = ({ delta }: { delta: number }) => {
@@ -326,6 +364,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
       const passed = clamp(drawn.time - seen, 0, 0.1);
       seen = drawn.time;
       marks.charge = screenRef.current === 'playing' && playable(world.phase) && (drawn.boat.cold > 0.01 || drawn.boat.ring < 0.995);
+      marks.air = screenRef.current === 'playing' && (world.dive.stage === 'swim' || world.dive.stage === 'over') ? world.dive.air / DIVE.air : null;
       if (stage.draw(drawn, view.current, passed, marks) && !shown) {
         shown = true;
         element.dataset.drawn = 'true';
@@ -411,6 +450,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
           </div>
         )}
         {locked && <LockHints />}
+        {diving && <DiveHints />}
         {board && <CripticoBoard key={board.id} clue={board} onSolved={onSolved} onDone={onDone} />}
       </div>
     </>

@@ -1,13 +1,15 @@
 /**
  * The sea, cut open like an aquarium: its surface running back to the horizon, the glass in front that shows the deep,
- * and the drift in the water. The swells come from the same numbers the boat floats on; the small ripples from a wind of
- * many waves; and the deep stays dark until a light falls on it.
+ * and the drift in the water. The swells, tides and ridges come from the same numbers the boat floats on; the small
+ * ripples from a wind of many waves; and the deep stays dark until a light falls on it. It freezes, cracks and churns.
  */
 import * as THREE from 'three';
 import { islandHeight, homeHeight, restingAt, HOME_ROCKS, ISLAND_ROCKS } from '../../../lib/sea/ground';
 import { LIGHT } from '../../../lib/sea/light';
 import { BEAM } from '../../../lib/sea/step';
-import { BORE_WIDTH, CREST, LEAN, WAVES, waveNumber } from '../../../lib/sea/water';
+import { CRACK } from '../../../lib/sea/threats/crack';
+import { BORE_WIDTH, CREST, LEAN, RIDGE, RIDGES, WAVES, waveNumber } from '../../../lib/sea/water';
+import type { SeaPose } from '../../../lib/sea/weatherLook';
 import { dice } from './models/materials';
 import { NOISE, SKY_COLOR } from './sky';
 
@@ -17,11 +19,17 @@ export const LAMPS = 6;
 /** Ripples spreading at once. */
 export const RINGS = 12;
 /** The ground covered by the map of foam along the shores, in metres. */
-const SHORES = { x: -45, width: 185, z: -6, depth: 9 } as const;
+const SHORES = { x: -45, width: 215, z: -6, depth: 9 } as const;
+
+/** Cracks in the ice drawn at once. */
+const CRACKS = CRACK.count;
 
 /** The swell, as the shader reads it. Kept beside the numbers it is built from. */
 export const waveUniforms = () => ({
   uTime: { value: 0 },
+  uTide: { value: 0 },
+  uSwell: { value: 1 },
+  uRidges: { value: Array.from({ length: RIDGES }, () => new THREE.Vector4(0, 0, -1, 0)) },
   uHeight: { value: new THREE.Vector3(...WAVES.map((wave) => wave.height)) },
   uNumber: { value: new THREE.Vector3(...WAVES.map((wave) => waveNumber(wave.length))) },
   uSpeed: { value: new THREE.Vector3(...WAVES.map((wave) => wave.speed)) },
@@ -32,12 +40,30 @@ export const waveUniforms = () => ({
 });
 
 const SWELL = `
-  uniform float uTime, uLean, uCrest;
+  uniform float uTime, uLean, uCrest, uTide, uSwell;
   uniform vec3 uHeight, uNumber, uSpeed, uStart, uBore;
+  uniform vec4 uRidges[${RIDGES}];
+  // A ridge rolls across the sea, but its ends die away far off.
+  float ridgeAt(vec4 r, float x, float z) {
+    if (r.y <= 0.001) return 0.0;
+    float ahead = (x - r.x) * r.z;
+    return r.y * exp(-pow(ahead / (ahead > 0.0 ? ${RIDGE.front.toFixed(3)} : ${RIDGE.back.toFixed(3)}), 2.0)) * smoothstep(-48.0, -10.0, z);
+  }
   float swell(float x, float z) {
     vec3 phase = uNumber * (x + uLean * z + uSpeed * uTime) + uStart;
     float bore = uBore.y * exp(-pow((x - uBore.x) / uBore.z, 2.0));
-    return dot(uHeight, sin(phase) - uCrest * cos(2.0 * phase)) + bore;
+    float h = dot(uHeight, sin(phase) - uCrest * cos(2.0 * phase)) * uSwell + bore;
+    for (int i = 0; i < ${RIDGES}; i++) h += ridgeAt(uRidges[i], x, z);
+    return h + uTide;
+  }
+  // How far a breaking crest leans over the way it rolls.
+  float lip(float x) {
+    float over = 0.0;
+    for (int i = 0; i < ${RIDGES}; i++) {
+      vec4 r = uRidges[i];
+      over += r.z * r.w * r.y * 0.24 * exp(-pow((x - r.x - r.z * 0.25) / 0.42, 2.0));
+    }
+    return over;
   }
 `;
 
@@ -45,14 +71,14 @@ const SWELL = `
 const REVEAL = `
   uniform vec4 uBeam;
   uniform vec2 uSweep;
-  uniform vec3 uStar;
+  uniform vec3 uStar, uDiver;
   vec3 reveal(vec2 p) {
     vec2 d = p - uBeam.xy;
     float far = length(d);
     float angle = acos(clamp(dot(d / max(far, 0.001), vec2(cos(uBeam.z), sin(uBeam.z))), -1.0, 1.0));
     float beam = uBeam.w * smoothstep(${(LIGHT.spread * 1.45).toFixed(3)}, ${(LIGHT.spread * 0.7).toFixed(3)}, angle) * smoothstep(${(LIGHT.range + 1).toFixed(1)}, ${(LIGHT.range * 0.7).toFixed(1)}, far);
     float sweep = uSweep.y * smoothstep(${(BEAM.width * 1.5).toFixed(2)}, ${(BEAM.width * 0.45).toFixed(2)}, abs(p.x - uSweep.x));
-    float star = uStar.z * smoothstep(9.0, 3.0, length(p - uStar.xy));
+    float star = uStar.z * smoothstep(9.0, 3.0, length(p - uStar.xy)) + uDiver.z * smoothstep(2.6, 0.6, length(p - uDiver.xy)) * 0.75;
     return vec3(beam, sweep, star);
   }
 `;
@@ -67,7 +93,6 @@ export interface WaterValues {
   time: number;
   dawn: number;
   cameraX: number;
-  bore: { x: number; height: number };
   lamps: Lamp[];
   moonDirection: THREE.Vector3;
   /** How much of the moon is lit: the darker it is, the darker the water. */
@@ -84,6 +109,15 @@ export interface WaterValues {
   reflection: THREE.Texture | null;
   /** The size of the picture, in device pixels. */
   viewport: THREE.Vector2;
+  sea: SeaPose;
+  cracks: readonly { x: number; open: number; alpha: number; lit: number }[];
+  /** The orca's shadow under the ice. */
+  shadow: { x: number; alpha: number; lit: number };
+  /** Where a waterspout touches the sea, and how far it has lifted. */
+  spout: { x: number; lift: number; alpha: number; lit: number };
+  rain: number;
+  /** Where he is under the water, which the water keeps clear of. */
+  diver: { x: number; y: number; power: number };
 }
 
 export interface WaterModel {
@@ -146,7 +180,7 @@ function ripples(): THREE.DataTexture {
 
 /** Where foam lies: a band of water round every shore and every rock that breaks the surface. */
 function foamMap(): THREE.DataTexture {
-  const [wide, deep, step] = [1480, 72, 0.125];
+  const [wide, deep, step] = [1720, 72, 0.125];
   const rocks = [
     ...HOME_ROCKS.map((rock) => ({ ...rock, y: restingAt(rock, homeHeight) })),
     ...ISLAND_ROCKS.map((rock) => ({ ...rock, y: restingAt(rock, islandHeight) })),
@@ -233,6 +267,12 @@ export function makeWater(): WaterModel {
     uBeam: { value: new THREE.Vector4() },
     uSweep: { value: new THREE.Vector2() },
     uStar: { value: new THREE.Vector3() },
+    uDiver: { value: new THREE.Vector3() },
+    uIce: { value: 0 },
+    uRain: { value: 0 },
+    uCracks: { value: Array.from({ length: CRACKS }, () => new THREE.Vector4()) },
+    uShadow: { value: new THREE.Vector3() },
+    uSpout: { value: new THREE.Vector4() },
     uBoat: { value: new THREE.Vector4(0, 1, 0, 0) },
     uAir: { value: 0 },
     uRipple: { value: tiles.ripple },
@@ -252,7 +292,9 @@ export function makeWater(): WaterModel {
       void main() {
         vec4 world = modelMatrix * vec4(position, 1.0);
         float calm = smoothstep(-190.0, -45.0, world.z);
-        world.y = swell(world.x, min(world.z, 0.0)) * calm;
+        float z = min(world.z, 0.0);
+        world.y = mix(uTide, swell(world.x, z), calm);
+        world.x += lip(world.x) * smoothstep(-30.0, -6.0, z);
         vWorld = world.xyz;
         gl_Position = projectionMatrix * viewMatrix * world;
       }`,
@@ -261,8 +303,9 @@ export function makeWater(): WaterModel {
       ${SKY_COLOR}
       ${NOISE}
       uniform vec3 uMoonDirection, uLampAt[${LAMPS}], uLampColor[${LAMPS}];
-      uniform float uMoonLit, uAir, uReflect;
-      uniform vec4 uBoat, uRings[${RINGS}];
+      uniform float uMoonLit, uAir, uReflect, uIce, uRain;
+      uniform vec4 uBoat, uRings[${RINGS}], uCracks[${CRACKS}], uSpout;
+      uniform vec3 uShadow;
       uniform vec2 uShoreAway, uViewport;
       uniform sampler2D uRipple, uShore, uReflection;
       varying vec3 vWorld;
@@ -275,9 +318,20 @@ export function makeWater(): WaterModel {
       void main() {
         float x = vWorld.x, z = min(vWorld.z, 0.0);
         vec3 phase = uNumber * (x + uLean * z + uSpeed * uTime) + uStart;
-        vec3 slope = uHeight * uNumber * (cos(phase) + 2.0 * uCrest * sin(2.0 * phase));
+        vec3 slope = uHeight * uNumber * (cos(phase) + 2.0 * uCrest * sin(2.0 * phase)) * uSwell;
         float dx = slope.x + slope.y + slope.z;
         float dz = dx * uLean;
+        // The walls of water: their slopes, their white lips and the light through their thin tops.
+        float crest = 0.0;
+        for (int i = 0; i < ${RIDGES}; i++) {
+          vec4 r = uRidges[i];
+          if (r.y <= 0.001) continue;
+          float ahead = (x - r.x) * r.z;
+          float wide = ahead > 0.0 ? ${RIDGE.front.toFixed(3)} : ${RIDGE.back.toFixed(3)};
+          float fade = smoothstep(-48.0, -10.0, z);
+          dx += ridgeAt(r, x, z) * (-2.0 * ahead / (wide * wide)) * r.z;
+          crest += exp(-pow((ahead - 0.1) / 0.42, 2.0)) * r.w * smoothstep(0.25, 0.8, r.y) * fade;
+        }
         vec2 p = vWorld.xz;
         float dist = length(p - cameraPosition.xz);
         // Ripples of a wind blowing towards home, at three sizes, each drifting at its own pace.
@@ -286,15 +340,31 @@ export function makeWater(): WaterModel {
         vec3 b = texture2D(uRipple, turnB * p / 4.3 + uTime * vec2(0.05, -0.017)).rgb;
         vec3 c = texture2D(uRipple, turnC * p / 1.6 + uTime * vec2(-0.031, 0.092)).rgb;
         vec2 wind = (a.rg - 0.5) * 0.5 + transpose(turnB) * (b.rg - 0.5) * 0.36 + transpose(turnC) * (c.rg - 0.5) * 0.3 * smoothstep(90.0, 25.0, dist);
+        // Under ice nothing ripples; in a storm everything does.
+        wind *= (1.0 - uIce * 0.93) * (1.0 + uRain * 0.6);
         // Far off, broad patches of wind break the swell's straight lines.
         vec3 broad = texture2D(uRipple, turnB * p / 47.0 + uTime * vec2(0.006, 0.0025)).rgb;
         wind += (broad.rg - 0.5) * 0.42 * smoothstep(12.0, 60.0, dist);
         dx *= 1.0 - 0.55 * smoothstep(30.0, 110.0, dist);
         dz *= 1.0 - 0.55 * smoothstep(30.0, 110.0, dist);
+        float calmer = mix(1.0, 1.0 / max(uSwell, 1.0), smoothstep(8.0, 34.0, dist));
+        dx *= calmer;
+        dz *= calmer;
         dx += wind.x;
         dz += wind.y;
         float grain = c.b * 0.6 + b.b * 0.4;
         float foam = 0.0;
+        // Rain: little rings all over.
+        if (uRain > 0.01 && dist < 60.0) {
+          vec2 cell = floor(p * 2.4);
+          float t = fract(uTime * 1.7 + hash(cell));
+          vec2 from = fract(p * 2.4) - 0.3 - 0.4 * vec2(hash(cell + 3.0), hash(cell + 9.0));
+          float d = length(from);
+          float ring = exp(-pow((d - t * 0.45) * 16.0, 2.0)) * (1.0 - t) * uRain;
+          vec2 out_ = from / max(d, 0.001);
+          dx += out_.x * ring * 0.9;
+          dz += out_.y * ring * 0.9;
+        }
         // Rings from whatever broke the surface.
         for (int i = 0; i < ${RINGS}; i++) {
           float age = uTime - uRings[i].z;
@@ -310,7 +380,14 @@ export function makeWater(): WaterModel {
           foam += band * smoothstep(0.45, 1.0, uRings[i].w) * smoothstep(0.35, 0.6, grain);
         }
         // Foam: on the crests, along the hull and round every shore.
-        foam += smoothstep(0.17, 0.27, vWorld.y) * smoothstep(0.5, 0.68, grain) * 0.8;
+        foam += smoothstep(0.17, 0.27, vWorld.y - uTide) * smoothstep(0.5, 0.68, grain) * 0.8 * (1.0 - uIce);
+        foam += crest * smoothstep(0.3, 0.62, grain + crest * 0.25) * 1.1;
+        // Churned white where the spout touches.
+        if (uSpout.z > 0.01) {
+          float d = length(vec2(x - uSpout.x, p.y * 1.3));
+          float down = (1.0 - uSpout.y) * uSpout.z;
+          foam += down * (exp(-pow((d - 0.9 - 0.2 * sin(uTime * 5.0)) * 2.0, 2.0)) + smoothstep(1.3, 0.2, d) * smoothstep(0.3, 0.6, grain));
+        }
         vec2 rel = p - vec2(uBoat.x, 0.0);
         vec2 hull = vec2(rel.x * uBoat.y - rel.y * uBoat.z, rel.x * uBoat.z + rel.y * uBoat.y);
         float around = length(hull / vec2(2.3, 0.92));
@@ -320,7 +397,7 @@ export function makeWater(): WaterModel {
           float away = x < 50.0 ? uShoreAway.x : uShoreAway.y;
           float near = texture2D(uShore, shore).r;
           float surge = 0.55 + 0.45 * sin(uTime * 1.5 + x * 2.1 + grain * 4.0);
-          foam += smoothstep(0.1, 1.0, near * (0.6 + 0.6 * surge)) * smoothstep(0.34, 0.6, grain) * away;
+          foam += smoothstep(0.1, 1.0, near * (0.6 + 0.6 * surge)) * smoothstep(0.34, 0.6, grain) * away * (1.0 - smoothstep(0.15, 0.5, abs(uTide))) * (1.0 - uIce);
         }
         foam = clamp(foam, 0.0, 1.0);
 
@@ -338,7 +415,8 @@ export function makeWater(): WaterModel {
           col = mix(col, toned(seen.rgb), seen.a * clamp(fresnel * 1.6 + 0.42, 0.0, 0.85) * smoothstep(70.0, 25.0, dist));
         }
         // The moon's road across the water, fainter as it wanes.
-        col += vec3(0.7, 0.8, 1.0) * pow(max(dot(mirrored, uMoonDirection), 0.0), 140.0) * (0.15 + 0.85 * uMoonLit) * (1.0 - uDawn);
+        col += vec3(0.7, 0.8, 1.0) * pow(max(dot(mirrored, uMoonDirection), 0.0), 140.0) * (0.15 + 0.85 * uMoonLit) * (1.0 - uDawn) * (1.0 - uRain);
+        col += vec3(0.16, 0.42, 0.46) * crest * 0.75;
         col += vec3(1.0, 0.72, 0.45) * pow(max(dot(mirrored, uMoonDirection), 0.0), 30.0) * uDawn * 0.6;
         // Every lamp leaves its streak.
         vec3 lamplight = vec3(0.0);
@@ -352,7 +430,32 @@ export function makeWater(): WaterModel {
           lamplight += uLampColor[i] * fall;
         }
         vec3 froth = mix(vec3(0.3, 0.4, 0.52) * (0.55 + 0.45 * uMoonLit), vec3(0.95, 0.82, 0.74), uDawn) + lamplight * 0.6;
-        col = mix(col, froth, foam * 0.75 * smoothstep(120.0, 40.0, dist));
+        col = mix(col, froth, clamp(foam, 0.0, 1.0) * 0.75 * smoothstep(120.0, 40.0, dist));
+        // Frozen over: a pale sheet with snow blown across it, the orca's shadow under it and the cracks.
+        if (uIce > 0.001) {
+          float drift = noise(p * vec2(0.3, 0.38)) * 0.65 + noise(p * vec2(1.1, 1.4) + 7.0) * 0.35;
+          vec3 ice = mix(vec3(0.07, 0.13, 0.23), vec3(0.27, 0.37, 0.52), smoothstep(0.42, 0.78, drift)) * (0.65 + 0.35 * uMoonLit);
+          ice += sky * fresnel * 0.35 + lamplight * 0.55;
+          ice += vec3(0.6, 0.72, 0.9) * pow(hash(floor(p * 14.0)), 90.0) * 0.55 * smoothstep(40.0, 12.0, dist);
+          float under = exp(-pow((x - uShadow.x) / 1.7, 2.0) - pow((p.y + 0.3) / 0.75, 2.0)) * uShadow.y;
+          ice *= 1.0 - 0.6 * under;
+          ice += vec3(0.05, 0.3, 0.6) * under * uShadow.z * 0.6;
+          for (int i = 0; i < ${CRACKS}; i++) {
+            vec4 k = uCracks[i];
+            // Only near it is its jagged line worth working out.
+            if (k.z < 0.001 || abs(x - k.x) > 2.4) continue;
+            float jag = (noise(vec2(p.y * 2.3, k.x)) - 0.5) * 0.45 + (noise(vec2(p.y * 7.0, k.x + 3.0)) - 0.5) * 0.12;
+            float d = abs(x - k.x - jag - p.y * 0.1);
+            float run = k.z * smoothstep(-11.0, -2.0, p.y);
+            float open = smoothstep(0.45 * k.y, 0.45 * k.y - 0.07, d) * step(0.02, k.y) * run;
+            float hair = smoothstep(0.07, 0.0, d) * run * 0.7;
+            ice = mix(ice, vec3(0.01, 0.04, 0.07), max(open, hair));
+            float glow = k.w;
+            ice += vec3(0.08, 0.42, 0.95) * exp(-d * d * 2.4) * glow * run * 0.7;
+          }
+          col = mix(col, ice, uIce * (1.0 - smoothstep(60.0, 260.0, dist)));
+        }
+        col *= 1.0 - 0.3 * uRain;
         col = mix(col, skyColor(0.0) * 1.08, smoothstep(45.0, 330.0, dist));
         gl_FragColor = vec4(col, 1.0);
       }`,
@@ -378,7 +481,8 @@ export function makeWater(): WaterModel {
       ${SWELL}
       ${NOISE}
       ${REVEAL}
-      uniform float uDawn, uGlow, uMoonLit;
+      uniform float uDawn, uGlow, uMoonLit, uIce;
+      uniform vec4 uCracks[${CRACKS}];
       uniform vec3 uLantern;
       varying vec3 vWorld;
       void main() {
@@ -411,7 +515,24 @@ export function makeWater(): WaterModel {
         col = mix(col, vec3(0.2, 0.42, 0.55), under * 0.25);
         col = mix(col, mix(vec3(0.5, 0.68, 0.84), vec3(1.0, 0.82, 0.68), uDawn), edge * 0.7);
         col += vec3(1.0, 0.66, 0.32) * edge * near * 0.8;
-        gl_FragColor = vec4(col, max(alpha, edge * 0.7));
+        float solid = max(alpha, edge * 0.7);
+        // A slab of ice along the top, broken where the cracks are.
+        if (uIce > 0.001) {
+          float thick = 0.24 + 0.08 * noise(vec2(vWorld.x * 3.0, 7.0));
+          float slab = (1.0 - smoothstep(thick - 0.03, thick, depth)) * uIce;
+          float glow = 0.0;
+          for (int i = 0; i < ${CRACKS}; i++) {
+            vec4 k = uCracks[i];
+            float d = abs(vWorld.x - k.x - (noise(vec2(depth * 9.0, k.x)) - 0.5) * 0.12);
+            slab *= 1.0 - smoothstep(0.45 * k.y, 0.45 * k.y - 0.07, d) * step(0.02, k.y) * k.z;
+            glow += exp(-d * d * 2.4) * k.w * k.z;
+          }
+          vec3 ice = mix(vec3(0.62, 0.76, 0.9), vec3(0.14, 0.3, 0.46), smoothstep(0.02, thick, depth)) * (0.7 + 0.3 * uMoonLit);
+          ice += vec3(0.08, 0.42, 0.95) * glow * 0.6 + vec3(0.6, 0.35, 0.1) * near;
+          col = mix(col, ice, slab);
+          solid = max(solid, slab * 0.92);
+        }
+        gl_FragColor = vec4(col, solid);
       }`,
   });
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(170, 2, 680, 1), front);
@@ -426,7 +547,7 @@ export function makeWater(): WaterModel {
   const motes = new THREE.BufferGeometry();
   motes.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
   const drift = new THREE.ShaderMaterial({
-    uniforms: { uTime: shared.uTime, uCamera: { value: 0 }, uRatio: { value: 1 }, uLantern: shared.uLantern, uGlow: shared.uGlow, uBeam: shared.uBeam, uSweep: shared.uSweep, uStar: shared.uStar },
+    uniforms: { uTime: shared.uTime, uCamera: { value: 0 }, uRatio: { value: 1 }, uLantern: shared.uLantern, uGlow: shared.uGlow, uBeam: shared.uBeam, uSweep: shared.uSweep, uStar: shared.uStar, uDiver: shared.uDiver },
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -467,13 +588,23 @@ export function makeWater(): WaterModel {
       shared.uTime.value = values.time;
       shared.uDawn.value = values.dawn;
       shared.uMoonLit.value = values.moonLit;
-      shared.uBore.value.set(values.bore.x, values.bore.height, BORE_WIDTH);
+      shared.uBore.value.set(values.sea.bore.x, values.sea.bore.height, BORE_WIDTH);
       shared.uMoonDirection.value.copy(values.moonDirection);
       shared.uLantern.value.copy(values.lantern);
       shared.uGlow.value = values.glow;
       shared.uBeam.value.set(values.lantern.x, values.lantern.y, values.beam.aim, values.beam.power);
       shared.uSweep.value.set(values.sweep.x, values.sweep.power);
       shared.uStar.value.set(values.star.x, values.star.y, values.star.power);
+      shared.uDiver.value.set(values.diver.x, values.diver.y, values.diver.power);
+      const { sea } = values;
+      shared.uTide.value = sea.tide;
+      shared.uSwell.value = sea.swell;
+      shared.uIce.value = sea.ice;
+      sea.ridges.forEach((ridge, i) => shared.uRidges.value[i]!.set(ridge.x, ridge.height, ridge.face, ridge.foam));
+      shared.uRain.value = values.rain;
+      values.cracks.forEach((crack, i) => shared.uCracks.value[i]!.set(crack.x, crack.open, crack.alpha, crack.lit));
+      shared.uShadow.value.set(values.shadow.x, values.shadow.alpha, values.shadow.lit);
+      shared.uSpout.value.set(values.spout.x, values.spout.lift, values.spout.alpha, values.spout.lit);
       shared.uBoat.value.set(boat.x, Math.cos(boat.yaw), Math.sin(boat.yaw), boat.speed);
       shared.uAir.value = boat.air;
       shared.uShoreAway.value.set(values.shores.home, values.shores.island);

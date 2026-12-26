@@ -1,9 +1,11 @@
 /**
  * The mother, at home. She is always at something, never the same thing twice running, and drops it for her family:
  * to wave them off, to run into the sea to meet them, and to bring them blankets when the sea brings them back. She
- * turns the asado on its iron cross over the fire and makes salteñas in the kitchen.
+ * turns the asado on its iron cross over the fire and makes salteñas in the kitchen. When weather comes she sees to the
+ * house, its own way for each weather.
  */
 import { towards, wrapAngle } from './math';
+import type { WeatherKind } from './weather';
 import { BEACH, PLACES } from './world';
 
 export type Chore = 'washing' | 'fishing' | 'asado' | 'chopping' | 'baking' | 'porch';
@@ -33,8 +35,25 @@ export function onTheWay(metres: number): { x: number; y: number; z: number; yaw
   return { x: from[0] + (to[0] - from[0]) * part, y: from[1] + (to[1] - from[1]) * part, z: from[2] + (to[2] - from[2]) * part, yaw: wrapAngle(Math.atan2(from[2] - to[2], to[0] - from[0])) };
 }
 
-/** What calls her away from it. */
-export type Errand = 'greet' | 'wave' | 'meet' | 'comfort' | null;
+/**
+ * What calls her away from it: to wave, to meet them, to eat with them by the fire, to nurse them; and for a moment, a
+ * hit at sea, the lighthouse lit, a falling star, or a paper lantern to send.
+ */
+export type Errand = 'greet' | 'wave' | 'meet' | 'comfort' | 'feast' | 'alarm' | 'cheer' | 'point' | 'send' | null;
+
+/** What a weather asks of her. */
+export type Task = 'bringIn' | 'shelter' | 'watch' | 'mussels' | 'saveAsado' | 'indoors' | 'shovel' | 'feed' | 'brew' | 'shutters';
+
+/** Her round in each weather. The last task of a round goes on as long as it lasts; on the ice she goes round again. */
+export const ROUTINES: Record<WeatherKind, readonly Task[]> = {
+  waves: ['bringIn', 'shelter', 'watch'],
+  low: ['mussels'],
+  high: ['saveAsado', 'bringIn', 'indoors'],
+  ice: ['shovel', 'feed', 'brew'],
+  hurricane: ['bringIn', 'saveAsado', 'shutters', 'indoors'],
+};
+
+export const TASK_SECONDS: Record<Task, number> = { bringIn: 3, shelter: 3, watch: 6, mussels: 8, saveAsado: 2.4, indoors: 8, shovel: 5, feed: 2.6, brew: 6, shutters: 3 };
 
 export const CHORE_SECONDS = { least: 6, more: 6 };
 const WALK = 2.1;
@@ -81,9 +100,54 @@ export interface Mother {
   errand: Errand;
   /** Seconds on the errand, once there. */
   errandTime: number;
+  /** The weather she is seeing to, which task of its round, and seconds at it. */
+  routine: WeatherKind | null;
+  step: number;
+  taskTime: number;
+  /** What she has done to the house: the washing and the asado taken in, the fire sheltered, the shutters closed. */
+  asadoIn: boolean;
+  sheltered: boolean;
+  shut: boolean;
 }
 
-export const newMother = (): Mother => ({ chore: 'washing', time: 0, length: 9, x: SPOT.washing, facing: -1, indoor: 0, walking: false, stride: 0, caught: false, shirts: 1, lamps: 0, errand: null, errandTime: 0 });
+export const newMother = (): Mother => ({
+  chore: 'washing',
+  time: 0,
+  length: 9,
+  x: SPOT.washing,
+  facing: -1,
+  indoor: 0,
+  walking: false,
+  stride: 0,
+  caught: false,
+  shirts: 1,
+  lamps: 0,
+  errand: null,
+  errandTime: 0,
+  routine: null,
+  step: 0,
+  taskTime: 0,
+  asadoIn: false,
+  sheltered: false,
+  shut: false,
+});
+
+/** The task before her, if a weather has her busy. */
+export const taskOf = (mother: Mother): Task | null => (mother.routine && mother.errand === null ? ROUTINES[mother.routine][mother.step]! : null);
+
+/** Where she stands for each task; indoors, at the foot of the steps to go in. */
+const TASK_SPOT: Record<Task, number> = {
+  bringIn: PLACES.line + 0.55,
+  shelter: PLACES.fire - 0.75,
+  watch: -4.4,
+  mussels: 0.4,
+  saveAsado: PLACES.fire - 0.95,
+  indoors: KITCHEN_WAY[0]![0],
+  shovel: -4.2,
+  feed: PLACES.fire - 0.85,
+  brew: PLACES.fire + 0.75,
+  shutters: PLACES.house + 1.9,
+};
 
 export function chooseChore(mother: Mother, random: () => number): Chore {
   const open = CHORES.filter((chore) => chore !== mother.chore);
@@ -93,7 +157,12 @@ export function chooseChore(mother: Mother, random: () => number): Chore {
 function spotFor(mother: Mother): number {
   if (mother.errand === 'meet') return PLACES.beach - 0.2;
   if (mother.errand === 'comfort') return -2.45;
+  if (mother.errand === 'feast') return PLACES.fire - 0.9;
+  // With a lamp, down to the water.
+  if (mother.errand === 'alarm' || mother.errand === 'cheer' || mother.errand === 'point' || mother.errand === 'send') return PLACES.beach - 0.6;
   if (mother.errand !== null) return mother.x;
+  const task = taskOf(mother);
+  if (task) return TASK_SPOT[task];
   if (mother.chore !== 'porch') return SPOT[mother.chore];
   // Along the porch, lamp by lamp.
   return PORCH.from + (PORCH.to - PORCH.from) * Math.min(1, mother.time / (LAMP_TIMES[2] + 0.5));
@@ -106,17 +175,53 @@ function begin(mother: Mother, chore: Chore, random: () => number): void {
   mother.length = CHORE_SECONDS.least + random() * CHORE_SECONDS.more;
 }
 
-export function stepMother(mother: Mother, errand: Errand, seconds: number, random: () => number): void {
+/** How fast she goes about each: she runs when she is called to the water. */
+const RUNS: readonly Errand[] = ['meet', 'comfort', 'alarm', 'cheer', 'point'];
+const HURRIES: readonly Task[] = ['bringIn', 'saveAsado', 'shutters'];
+
+/** One step of a task of a weather's round, once she is there. */
+function work(mother: Mother, task: Task, seconds: number): void {
+  mother.taskTime += seconds;
+  const done = mother.taskTime >= TASK_SECONDS[task];
+  // The washing comes in a shirt at a time.
+  if (task === 'bringIn') mother.shirts = Math.min(mother.shirts, Math.max(0, SHIRTS - Math.floor((mother.taskTime / TASK_SECONDS[task]) * (SHIRTS + 1))));
+  // Halfway through, it is done: the asado off the fire, the board up, the shutters shut.
+  if (mother.taskTime >= TASK_SECONDS[task] / 2) {
+    if (task === 'saveAsado') mother.asadoIn = true;
+    if (task === 'shelter') mother.sheltered = true;
+    if (task === 'shutters') mother.shut = true;
+  }
+  if (!done) return;
+  const round = ROUTINES[mother.routine!];
+  if (mother.step < round.length - 1) mother.step += 1;
+  else if (mother.routine === 'ice') mother.step = 0;
+  else return;
+  mother.taskTime = 0;
+}
+
+export function stepMother(mother: Mother, errand: Errand, seconds: number, random: () => number, routine: WeatherKind | null = null): void {
+  if (routine !== mother.routine) {
+    const was = mother.routine;
+    mother.routine = routine;
+    mother.step = 0;
+    mother.taskTime = 0;
+    if (routine === null && was !== null) {
+      // The weather over, everything goes back where it was.
+      Object.assign(mother, { asadoIn: false, sheltered: false, shut: false });
+      begin(mother, chooseChore(mother, random), random);
+    }
+  }
   if (errand !== mother.errand) {
     const was = mother.errand;
     mother.errand = errand;
     mother.errandTime = 0;
-    if (errand === null && was !== null) begin(mother, chooseChore(mother, random), random);
+    if (errand === null && was !== null && !mother.routine) begin(mother, chooseChore(mother, random), random);
   }
 
   const spot = spotFor(mother);
-  const pace = mother.errand === 'meet' || mother.errand === 'comfort' ? RUN : WALK;
-  const inside = mother.errand === null && mother.chore === 'baking';
+  const task = taskOf(mother);
+  const pace = RUNS.includes(mother.errand) || (task && HURRIES.includes(task)) ? RUN : WALK;
+  const inside = mother.errand === null && (task ? task === 'indoors' : mother.chore === 'baking');
   let walking: boolean;
   if (mother.indoor > 0 && !inside) {
     // Out of the kitchen first, the way she went in.
@@ -127,7 +232,7 @@ export function stepMother(mother: Mother, errand: Errand, seconds: number, rand
   } else {
     const away = spot - mother.x;
     // The porch moves under her feet as she goes along it, so she counts as there while close.
-    walking = Math.abs(away) > (mother.chore === 'porch' && mother.errand === null ? 0.6 : 0.03);
+    walking = Math.abs(away) > (mother.chore === 'porch' && mother.errand === null && !task ? 0.6 : 0.03);
     const before = mother.x;
     mother.x = towards(mother.x, spot, pace * seconds);
     mother.stride += Math.abs(mother.x - before);
@@ -150,6 +255,13 @@ export function stepMother(mother: Mother, errand: Errand, seconds: number, rand
     return;
   }
   if (walking) return;
+
+  if (task) {
+    // Turned to her work: the fire and the sea to her right, the line and the house to her left.
+    mother.facing = task === 'bringIn' || task === 'shutters' || task === 'indoors' || task === 'shovel' ? -1 : 1;
+    work(mother, task, seconds);
+    return;
+  }
 
   // At her spot, turned to her work.
   mother.facing = mother.chore === 'fishing' || mother.chore === 'asado' || mother.chore === 'chopping' ? 1 : -1;

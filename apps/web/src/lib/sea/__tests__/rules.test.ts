@@ -68,7 +68,7 @@ describe('three lives', () => {
       expect(events).not.toContain('lost');
       expect(world.phase).toBe('out');
     }
-    expect(world.wound.bites).toBe(LIVES - 1);
+    expect(world.wound.hits).toBe(LIVES - 1);
     expect(bite(world)).toContain('lost');
     expect(world.phase).toBe('washing');
     // The sea carries them safely home.
@@ -78,7 +78,7 @@ describe('three lives', () => {
     // And the next trip starts with all three again.
     expect(startNight(world)).toBe(true);
     run(world, 1.3);
-    expect(world.wound.bites).toBe(0);
+    expect(world.wound.hits).toBe(0);
   });
 
   it('starts the eight seconds of dark again at a bite in the dark', () => {
@@ -91,7 +91,7 @@ describe('three lives', () => {
   it('marks the father, and only him, with every bite', () => {
     const world = atSea();
     bite(world);
-    expect(world.wound.bites).toBe(1);
+    expect(world.wound.hits).toBe(1);
   });
 });
 

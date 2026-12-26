@@ -38,7 +38,8 @@ const xAt = (s: number) => (HEAD - s) * LENGTH;
 const gape = (s: number) => 0.006 + 0.03 * THREE.MathUtils.smoothstep(s, 0.02, 0.19);
 const MOUTH = { from: 0.03, hinge: 0.215 };
 
-function loft(stations: number, rings: number, from: number, to: number, at: (s: number, angle: number) => [number, number, number], arc: [number, number] = [0, Math.PI * 2]) {
+/** A skin stretched over stations along a body, `at` giving each point round it. */
+export function loft(stations: number, rings: number, from: number, to: number, at: (s: number, angle: number) => [number, number, number], arc: [number, number] = [0, Math.PI * 2]) {
   const points: number[] = [];
   const uvs: number[] = [];
   const faces: number[] = [];
@@ -190,7 +191,7 @@ function hide(): THREE.CanvasTexture {
 }
 
 /** A fin drawn as an outline in the shark's side view, with a soft edge. */
-function fin(outline: (shape: THREE.Shape) => void, thickness = 0.04): THREE.BufferGeometry {
+export function fin(outline: (shape: THREE.Shape) => void, thickness = 0.04): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   outline(shape);
   const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.018, bevelSegments: 2, curveSegments: 18 });

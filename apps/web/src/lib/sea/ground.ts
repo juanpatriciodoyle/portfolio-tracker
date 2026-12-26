@@ -102,7 +102,7 @@ export const ISLAND_ROCKS: Rock[] = rocks(
     [8.3, -4.2, 1.6],
     [-2.8, -3.6, 1.1],
     [0.3, 1.1, 0.7],
-    [6.2, 1.14, 0.8],
+    [6.2, 1.1, 0.8],
     [3.7, -2.6, 0.55],
     [-8, -1.5, 1.6],
   ],
@@ -111,7 +111,7 @@ export const ISLAND_ROCKS: Rock[] = rocks(
 
 /** Loose boulders on the open sea bed. */
 export const BED_ROCKS: Rock[] = rocks(
-  Array.from({ length: 34 }, (_, i) => {
+  Array.from({ length: 46 }, (_, i) => {
     const a = noise(i * 7.3, 0.5, 3);
     const b = noise(0.5, i * 3.1, 9);
     return [14 + i * 2.6 + (a - 0.5) * 2, -7 + b * 7.6, 0.35 + noise(i * 1.7, 2.5, 5) * 0.9] as const;

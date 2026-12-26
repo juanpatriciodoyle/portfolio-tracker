@@ -3,16 +3,19 @@
  * played in a test. Places are metres along the sea, from the shore at home towards the island.
  */
 import { newBoat, type Boat, type Helm } from './boat';
+import { newDive, type Dive } from './diver';
 import { newLantern, type Lantern, type Point } from './light';
 import type { Lock, Turn } from './locks/lock';
+import { newPaper, type Paper } from './paper';
 import { newStar, type Star } from './star';
 import { newShark, type Shark } from './threats/shark';
-import { waveHeight } from './water';
+import { stillSea, waveHeight, type Sea } from './water';
+import { newWeather, type Weather, type WeatherKind } from './weather';
 
 /** The rules step this often: 120 times a second. */
 export const STEP = 1 / 120;
 
-/** The bites the father can take on one trip: the last of them ends it. */
+/** The hits the father can take on one trip, a bite or a blow: the last of them ends it. */
 export const LIVES = 3;
 
 export const PLACES = {
@@ -28,11 +31,11 @@ export const PLACES = {
   /** Up to here the sea is safe: the home shore. */
   homeHarbour: 10,
   /** From here on it is safe again: the island. */
-  islandHarbour: 100,
-  dock: 106.6,
-  pier: 109.1,
-  crank: 110.8,
-  lighthouse: 113.2,
+  islandHarbour: 130,
+  dock: 136.6,
+  pier: 139.1,
+  crank: 140.8,
+  lighthouse: 143.2,
 } as const;
 
 /** Heights of the wooden decks and of the rock the lighthouse stands on, above still water. */
@@ -95,10 +98,13 @@ export interface World {
     /** Where the sweeping beam falls on the water, while it sweeps. */
     beam: number | null;
   };
-  /** The father's: the only one the sea ever marks. */
-  wound: { bites: number; since: number };
-  /** The wave that carries a lost trip home. */
-  bore: { x: number; height: number };
+  /** The father's, the only one the sea ever marks: hits taken, whether any drew blood and when the last one was. */
+  wound: { hits: number; bled: boolean; since: number };
+  /** The water: the tide, the swell, the ridges rolling on it and the wave that carries a lost trip home. */
+  sea: Sea;
+  weather: Weather;
+  dive: Dive;
+  paper: Paper;
   /** Seconds into the fade between a night and the next, or null. */
   veil: number | null;
 }
@@ -133,6 +139,8 @@ export interface Input extends Helm {
   press: boolean;
   /** Where the mouse points, in metres; null aims by itself. */
   aim: Point | null;
+  /** Held up: under the water, he swims up. */
+  rise: boolean;
   /** Before a lock: on to the next or the last piece, or turn the chosen one. Each for one step only. */
   choose: -1 | 0 | 1;
   twist: -1 | 0 | 1;
@@ -144,9 +152,12 @@ export interface Input extends Helm {
   solved: { helps: number } | null;
 }
 
-export const NO_INPUT: Input = { drive: 0, target: null, hop: false, lower: false, light: false, press: false, aim: null, choose: 0, twist: 0, pick: null, word: 'none', solved: null };
+export const NO_INPUT: Input = { drive: 0, target: null, hop: false, lower: false, light: false, press: false, aim: null, rise: false, choose: 0, twist: 0, pick: null, word: 'none', solved: null };
 
-export type SeaEventType = 'leap' | 'splash' | 'lunge' | 'bite' | 'miss' | 'flash' | 'repel' | 'struck' | 'dark' | 'relit' | 'turn' | 'open' | 'lamp' | 'won' | 'lost' | 'star' | 'caught';
+export type SeaEventType =
+  | 'leap' | 'splash' | 'lunge' | 'bite' | 'blow' | 'miss' | 'flash' | 'repel' | 'struck' | 'dark' | 'relit' | 'turn' | 'open' | 'lamp' | 'won' | 'lost' | 'star' | 'caught'
+  /** The weather's: its sign, thunder, the chain that catches, into the water and out of it, the chain freed, the paper lantern sent, the orca through the ice. */
+  | 'sign' | 'thunder' | 'chain' | 'dive' | 'surface' | 'freed' | 'sent' | 'breach';
 
 export interface SeaEvent {
   type: SeaEventType;
@@ -154,28 +165,36 @@ export interface SeaEvent {
   y: number;
 }
 
-export const newWorld = (night: number): World => ({
-  night,
-  phase: 'moored',
-  since: 0,
-  time: 0,
-  boat: newBoat(PLACES.mooring),
-  lantern: newLantern(),
-  sharks: [newShark(), newShark()],
-  director: { atSea: 0, arrival: 1, extra: 0, keen: false, side: 1, struck: Number.NEGATIVE_INFINITY },
-  blood: Array.from({ length: 6 }, () => ({ x: 0, y: 0, age: -1 })),
-  star: newStar(),
-  tower: newTower(),
-  lighthouse: { lit: false, clock: 0, period: 9, beam: null },
-  wound: { bites: 0, since: 0 },
-  bore: { x: 0, height: 0 },
-  veil: null,
-});
+/** A new night. The weathers still to come are carried over, so that all five are seen. */
+export function newWorld(night: number, bag: readonly WeatherKind[] = [], last: WeatherKind | null = null): World {
+  const weather = newWeather(bag, last);
+  return {
+    night,
+    phase: 'moored',
+    since: 0,
+    time: 0,
+    boat: newBoat(PLACES.mooring),
+    lantern: newLantern(),
+    sharks: [newShark(), newShark()],
+    director: { atSea: 0, arrival: 1, extra: 0, keen: false, side: 1, struck: Number.NEGATIVE_INFINITY },
+    blood: Array.from({ length: 6 }, () => ({ x: 0, y: 0, age: -1 })),
+    star: newStar(),
+    tower: newTower(),
+    lighthouse: { lit: false, clock: 0, period: 9, beam: null },
+    wound: { hits: 0, bled: false, since: -9 },
+    // The ridges of big waves are the weather's own, rolling on the sea.
+    sea: { ...stillSea(), ridges: weather.waves },
+    weather,
+    dive: newDive(),
+    paper: newPaper(),
+    veil: null,
+  };
+}
 
 /** Where the lantern hangs, on the mast of the boat. */
 export function lanternAt(world: World): Point {
-  const { boat, time, bore } = world;
-  return { x: boat.x + boat.facing * 0.45, y: waveHeight(boat.x, 0, time, bore) + boat.air + 2.25 };
+  const { boat, time, sea } = world;
+  return { x: boat.x + boat.facing * 0.45, y: waveHeight(boat.x, 0, time, sea) + boat.air + 2.25 };
 }
 
 export function goTo(world: World, phase: Phase): void {

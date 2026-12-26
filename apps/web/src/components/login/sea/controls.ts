@@ -1,8 +1,8 @@
 /**
  * Keyboard and mouse, turned into what the rules understand. Arrows or A and D sail, up hops, down lowers the sail and
  * Space holds the light; with the mouse the boat follows the pointer, a flick up hops, a flick down lowers the sail and
- * the button holds the light. Before a lock, left and right choose a piece, up and down turn it, and a click turns the
- * piece under it.
+ * the button holds the light. Under the water the same keys or the pointer swim him, up kicks and Space holds the torch.
+ * Before a lock, left and right choose a piece, up and down turn it, and a click turns the piece under it.
  */
 import { NO_INPUT, type Input } from '../../../lib/sea/world';
 
@@ -152,6 +152,7 @@ export function createControls(events: ControlEvents): Controls {
         lower: pressed('down') || performance.now() < lowerUntil,
         light: pressed('light') || button,
         aim: at,
+        rise: pressed('up'),
         choose,
         twist,
       };

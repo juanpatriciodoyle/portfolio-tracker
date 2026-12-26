@@ -1,8 +1,8 @@
 /**
  * The trips played hundreds of times over by simulated players, to hold their balance. It is meant to be forgiving: the
- * father has three lives, and no lunge is too quick to answer. These players are a model, not people: how much harder a
- * shark is to see in the dark is a guess (`DARK` in `players.ts`), and the balance a person feels has to be judged by
- * playing.
+ * father has three lives, and no lunge is too quick to answer. Each trip has two of the five weathers, drawn at random.
+ * These players are a model, not people: how much harder a shark or a reef is to see in the dark is a guess (`DARK` in
+ * `players.ts`), and the balance a person feels has to be judged by playing.
  */
 import { describe, expect, it } from 'vitest';
 import { NIGHTS_BUILT } from '../nights';
@@ -10,7 +10,7 @@ import { AVERAGE, GOOD, PERFECT, RUSHER, winRate } from './players';
 
 const ROUNDS = 300;
 
-describe('the first trip', () => {
+describe('the first trip', { timeout: 120_000 }, () => {
   it('is never won by rushing there and back without reading anything', () => {
     expect(winRate(RUSHER, ROUNDS).rate).toBe(0);
   });
@@ -26,20 +26,20 @@ describe('the first trip', () => {
   });
 
   it('is usually lost by a good player who never uses the light', () => {
-    expect(winRate({ ...GOOD, lights: false }, ROUNDS).rate).toBeLessThan(0.4);
+    expect(winRate({ ...GOOD, lights: false }, ROUNDS).rate).toBeLessThan(0.5);
   });
 
-  it('has no bite that could not be answered, and lasts about a minute and a half, the climb included', () => {
+  it('has nothing that could not be answered, and lasts about two minutes, the climb included', () => {
     const { rate, seconds } = winRate(PERFECT, ROUNDS);
     expect(rate).toBeGreaterThan(0.97);
-    expect(seconds).toBeGreaterThan(60);
-    expect(seconds).toBeLessThan(105);
+    expect(seconds).toBeGreaterThan(75);
+    expect(seconds).toBeLessThan(135);
   });
 });
 
-describe('the hardest trip', () => {
+describe('the hardest trip', { timeout: 120_000 }, () => {
   it('is seldom won by an average player, and not always by a good one', () => {
-    expect(winRate(AVERAGE, ROUNDS, NIGHTS_BUILT).rate).toBeLessThan(0.2);
+    expect(winRate(AVERAGE, ROUNDS, NIGHTS_BUILT).rate).toBeLessThan(0.3);
     const { rate } = winRate(GOOD, ROUNDS, NIGHTS_BUILT);
     expect(rate).toBeGreaterThan(0.6);
     expect(rate).toBeLessThan(0.9);

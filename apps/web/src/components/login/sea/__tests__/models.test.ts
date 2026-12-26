@@ -1,16 +1,20 @@
 /** What can be checked of the drawing without a screen. */
 import { Box3, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { bedHeight } from '../../../../lib/sea/ground';
+import { newPose } from '../../../../lib/sea/pose';
 import { BORE_WIDTH, LEAN, WAVES, waveHeight } from '../../../../lib/sea/water';
 import { makePerson } from '../models/person';
 import { palette } from '../models/materials';
+import { makeLowTide } from '../models/reef';
 import { waveUniforms } from '../water';
 
 vi.mock('../models/materials', async (original) => {
   const actual = await original<typeof import('../models/materials')>();
   const { CanvasTexture } = await import('three');
   // No canvas here to paint on.
-  return { ...actual, paint: () => new CanvasTexture({} as HTMLCanvasElement) };
+  const blank = () => new CanvasTexture({} as HTMLCanvasElement);
+  return { ...actual, paint: blank, grain: blank, planks: blank };
 });
 
 describe('the water drawn', () => {
@@ -27,6 +31,26 @@ describe('the water drawn', () => {
     expect(uLean.value).toBe(LEAN);
     expect(uniforms.uBore.value.z).toBe(BORE_WIDTH);
     expect(WAVES).toHaveLength(3);
+  });
+});
+
+describe('a low tide drawn', () => {
+  it('leaves no reef, nor the wreck, hanging in the water wherever they lie', () => {
+    const model = makeLowTide();
+    const pose = newPose();
+    for (let at = 20; at < 120; at += 3.7) {
+      pose.weather.reefs.forEach((reef, index) => Object.assign(reef, { x: at + index * 9, alpha: 1 }));
+      Object.assign(pose.weather.wreck, { x: at, snag: at + 1.4, alpha: 1 });
+      model.set(pose);
+      model.root.updateMatrixWorld(true);
+      // The three pillars themselves, not the rubble round them; then the wreck and the stump its chain is caught on.
+      const [first, second, third, wreck, stump] = model.root.children;
+      for (const part of [first!.children[0]!, second!.children[0]!, third!.children[0]!, wreck!, stump!.children[0]!]) {
+        const box = new Box3().setFromObject(part);
+        const middle = box.getCenter(new Vector3());
+        expect(box.min.y).toBeLessThan(bedHeight(middle.x, middle.z));
+      }
+    }
   });
 });
 

@@ -1,5 +1,5 @@
 /** The boat as the rules know it: where it is, how fast, and whether it is in the air. */
-import { clamp } from './math';
+import { clamp, lerp } from './math';
 
 export const BOAT = {
   length: 4.6,
@@ -7,6 +7,8 @@ export const BOAT = {
   speed: 3.3,
   lowered: 1.1,
   accel: 5.5,
+  /** Towed on skis over the ice: a little faster, and slow to start and to stop. */
+  ice: { speed: 4, accel: 2.6 },
   /** A hop: the hull dips, leaps, falls back and settles. */
   crouch: 0.1,
   leap: 6.4,
@@ -49,14 +51,31 @@ export interface BoatNews {
   splashed: boolean;
 }
 
-export function stepBoat(boat: Boat, helm: Helm, seconds: number, from: number, to: number): BoatNews {
+/** What the sea does to the boat besides carrying it: a current or a gust (m/s), and how frozen it is (0 to 1). */
+export interface Going {
+  push: number;
+  ice: number;
+}
+
+export const OPEN_WATER: Going = { push: 0, ice: 0 };
+
+/** Seconds until a hop under way is over, and another could be made; 0 when none is. */
+export function hopLeft(boat: Boat): number {
+  if (boat.hop === 'none') return 0;
+  if (boat.hop === 'settle') return Math.max(0, BOAT.settle - boat.hopTime);
+  if (boat.hop === 'crouch') return Math.max(0, BOAT.crouch - boat.hopTime) + (2 * BOAT.leap) / BOAT.gravity + BOAT.settle;
+  return (boat.vy + Math.sqrt(boat.vy ** 2 + 2 * BOAT.gravity * Math.max(0, boat.air))) / BOAT.gravity + BOAT.settle;
+}
+
+export function stepBoat(boat: Boat, helm: Helm, seconds: number, from: number, to: number, going: Going = OPEN_WATER): BoatNews {
   const news: BoatNews = { leapt: false, splashed: false };
   boat.lowered = helm.lower;
-  const top = helm.lower ? BOAT.lowered : BOAT.speed;
+  const top = helm.lower ? BOAT.lowered : lerp(BOAT.speed, BOAT.ice.speed, going.ice);
+  const accel = lerp(BOAT.accel, BOAT.ice.accel, going.ice);
   const wanted = helm.target === null ? helm.drive * top : clamp((helm.target - boat.x) * 1.7, -top, top);
   // In the air there is nothing to push against.
-  if (boat.hop !== 'air') boat.vx += clamp((wanted - boat.vx) * 3.2, -BOAT.accel, BOAT.accel) * seconds;
-  boat.x += boat.vx * seconds;
+  if (boat.hop !== 'air') boat.vx += clamp((wanted - boat.vx) * 3.2, -accel, accel) * seconds;
+  boat.x += (boat.vx + going.push) * seconds;
   if (boat.x <= from) {
     boat.x = from;
     boat.vx = Math.max(0, boat.vx);

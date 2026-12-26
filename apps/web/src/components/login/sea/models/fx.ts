@@ -1,10 +1,13 @@
 /**
- * Spray, bubbles, blood, smoke and sparks. Each mote grows from nothing and fades away; none of it changes the game.
+ * Spray, bubbles, blood, smoke and sparks: the splash of a blow or an orca through the ice, the crest of a breaking
+ * wave, the foot of a waterspout and his breath under the water. Each mote grows from nothing and fades away; none of it
+ * changes the game.
  */
 import * as THREE from 'three';
 import type { Pose } from '../../../../lib/sea/pose';
+import { hipHeight } from '../../../../lib/sea/rig';
 import type { SeaEvent } from '../../../../lib/sea/world';
-import { waveHeight } from '../../../../lib/sea/water';
+import { waveHeight, type Sea } from '../../../../lib/sea/water';
 import { dice } from './materials';
 
 interface Mote {
@@ -81,7 +84,7 @@ function pool(max: number, additive: boolean, order: number) {
       next = (next + 1) % max;
       Object.assign(slot, { age: 0, z: 0, vx: 0, vy: 0, vz: 0, grow: 0, fall: 0, drag: 0, submerged: false }, mote);
     },
-    step(seconds: number, time: number) {
+    step(seconds: number, time: number, sea: Sea) {
       motes.forEach((mote, index) => {
         if (mote.age >= mote.life) {
           out.alpha[index] = 0;
@@ -96,7 +99,7 @@ function pool(max: number, additive: boolean, order: number) {
         mote.x += mote.vx * seconds;
         mote.y += mote.vy * seconds;
         mote.z += mote.vz * seconds;
-        if (mote.submerged && mote.y > waveHeight(mote.x, 0, time) - 0.04) mote.age = mote.life;
+        if (mote.submerged && mote.y > waveHeight(mote.x, 0, time, sea) - 0.04) mote.age = mote.life;
         const part = Math.min(1, mote.age / mote.life);
         out.position.set([mote.x, mote.y, mote.z], index * 3);
         out.color.set([mote.color.r, mote.color.g, mote.color.b], index * 3);
@@ -141,7 +144,9 @@ export function makeFx(blood: THREE.Color): Fx {
   const plankton = new THREE.Color('#4cc9ff');
   const starry = new THREE.Color('#dfe9ff');
   let lastBoat = Number.NaN;
-  const owed = { bubbles: [0, 0], glow: [0, 0], fin: 0, wake: 0, chimney: 0, fire: 0, sparks: 0, star: 0 };
+  const owed = { bubbles: [0, 0], glow: [0, 0], fin: 0, wake: 0, chimney: 0, fire: 0, sparks: 0, star: 0, breath: 0, spout: 0, crest: 0, reef: 0 };
+  /** Where the water stands, for splashes that only know where along the sea they are. */
+  let tide = 0;
   const last = [new THREE.Vector2(), new THREE.Vector2()];
 
   const splash = (x: number, y: number, many: number, force: number) => {
@@ -167,12 +172,20 @@ export function makeFx(blood: THREE.Color): Fx {
     root,
     burst(events) {
       for (const event of events) {
-        if (event.type === 'splash') splash(event.x, 0, 70, 0.95);
-        if (event.type === 'leap') splash(event.x, 0, 26, 0.6);
+        if (event.type === 'splash') splash(event.x, tide, 70, 0.95);
+        if (event.type === 'leap') splash(event.x, tide, 26, 0.6);
         if (event.type === 'lunge') continue;
-        if (event.type === 'bite' || event.type === 'miss' || event.type === 'struck') splash(event.x, 0, 90, 1.3);
+        if (event.type === 'bite' || event.type === 'miss' || event.type === 'struck' || event.type === 'blow') splash(event.x, tide, 90, 1.3);
+        if (event.type === 'dive' || event.type === 'surface') splash(event.x, tide, 40, 0.7);
+        // Through the ice: water and lumps of it thrown high.
+        if (event.type === 'breach') {
+          splash(event.x, tide, 120, 1.5);
+          for (let i = 0; i < 26; i += 1) {
+            spray.emit({ x: event.x + (random() - 0.5) * 1.6, y: tide + 0.1, z: random() - 0.3, vx: (random() - 0.5) * 4, vy: 2 + random() * 4, fall: 9, life: 0.8 + random() * 0.6, size: 0.18 + random() * 0.2, alpha: 0.95, color: white });
+          }
+        }
         if (event.type === 'flash') {
-          splash(event.x, 0, 60, 1.2);
+          splash(event.x, tide, 60, 1.2);
           for (let i = 0; i < 46; i += 1) {
             const angle = random() * Math.PI * 2;
             const speed = 2 + random() * 5;
@@ -189,7 +202,9 @@ export function makeFx(blood: THREE.Color): Fx {
     },
     update(pose, seconds, homeAt) {
       const time = pose.time;
-      const every = (key: 'fin' | 'wake' | 'chimney' | 'fire' | 'sparks' | 'star', rate: number, emit: () => void) => {
+      const sea = pose.sea;
+      tide = sea.tide;
+      const every = (key: 'fin' | 'wake' | 'chimney' | 'fire' | 'sparks' | 'star' | 'breath' | 'spout' | 'crest' | 'reef', rate: number, emit: () => void) => {
         owed[key] += rate * seconds;
         while (owed[key] >= 1) {
           owed[key] -= 1;
@@ -222,7 +237,7 @@ export function makeFx(blood: THREE.Color): Fx {
           // The fin cuts the water.
           const behind = shark.x - Math.cos(shark.yaw) * 1.1;
           every('fin', 34, () =>
-            spray.emit({ x: behind + (random() - 0.5) * 0.3, y: waveHeight(behind, 0, time) + 0.03, z: shark.z + (random() - 0.5) * 0.7, vx: -Math.cos(shark.yaw) * (0.4 + random()), vy: random() * 0.5, fall: 1.6, life: 0.7 + random() * 0.6, size: 0.06 + random() * 0.09, alpha: 0.6, color: foam }),
+            spray.emit({ x: behind + (random() - 0.5) * 0.3, y: waveHeight(behind, 0, time, sea) + 0.03, z: shark.z + (random() - 0.5) * 0.7, vx: -Math.cos(shark.yaw) * (0.4 + random()), vy: random() * 0.5, fall: 1.6, life: 0.7 + random() * 0.6, size: 0.06 + random() * 0.09, alpha: 0.6, color: foam }),
           );
         }
       });
@@ -230,11 +245,11 @@ export function makeFx(blood: THREE.Color): Fx {
       // Foam behind the stern while the boat makes way.
       const speed = Number.isNaN(lastBoat) || seconds <= 0 ? 0 : (pose.boat.x - lastBoat) / seconds;
       lastBoat = pose.boat.x;
-      if (Math.abs(speed) > 0.7 && Math.abs(speed) < 20 && pose.boat.y < 0.6) {
+      if (Math.abs(speed) > 0.7 && Math.abs(speed) < 20 && pose.boat.y - sea.tide < 0.6 && sea.ice < 0.5) {
         const way = Math.sign(speed);
         every('wake', Math.abs(speed) * 11, () => {
           const x = pose.boat.x - way * (2.1 + random() * 0.3);
-          spray.emit({ x, y: waveHeight(x, 0, time) + 0.02, z: random() * 1.6 - 0.5, vx: -way * random() * 0.4, vy: random() * 0.35, fall: 0.8, life: 0.8 + random() * 0.9, size: 0.07 + random() * 0.12, grow: 0.1, alpha: 0.5, color: foam });
+          spray.emit({ x, y: waveHeight(x, 0, time, sea) + 0.02, z: random() * 1.6 - 0.5, vx: -way * random() * 0.4, vy: random() * 0.35, fall: 0.8, life: 0.8 + random() * 0.9, size: 0.07 + random() * 0.12, grow: 0.1, alpha: 0.5, color: foam });
         });
       }
 
@@ -265,16 +280,51 @@ export function makeFx(blood: THREE.Color): Fx {
       });
       stain.done();
 
+      // White water where the swell breaks over a reef's tip, the only sign of it in the dark.
+      if (sea.tide < -0.4) {
+        for (const reef of pose.weather.reefs) {
+          if (reef.alpha < 0.5) continue;
+          every('reef', 7, () =>
+            spray.emit({ x: reef.x + (random() - 0.5) * 0.9, y: waveHeight(reef.x, 0, time, sea) + 0.02, z: random() * 0.6, vx: (random() - 0.5) * 0.7, vy: 0.25 + random() * 0.6, fall: 1.6, life: 0.6 + random() * 0.6, size: 0.05 + random() * 0.09, alpha: 0.55, color: foam }),
+          );
+        }
+      }
+
+      // His breath, while he is down.
+      if (pose.gear.diving > 0.5 && pose.gear.tether > 0.5) {
+        const dad = pose.father;
+        const up = hipHeight('father') + 0.75;
+        const [x, y] = [dad.x - Math.sin(dad.roll) * up, dad.y + Math.cos(dad.roll) * up];
+        every('breath', 11, () => bubbles.emit({ x: x + (random() - 0.5) * 0.12, y, z: dad.z + 0.15, vx: (random() - 0.5) * 0.2, vy: 0.8 + random() * 0.7, life: 1.4 + random(), size: 0.04 + random() * 0.08, alpha: 0.75, color: air, submerged: true }));
+      }
+
+      // Spray torn off the foot of a waterspout while it touches.
+      const { spout } = pose.weather;
+      if (spout.alpha > 0.4 && spout.lift < 0.5) {
+        every('spout', 60 * spout.alpha, () => {
+          const side = random() * 2 - 1;
+          spray.emit({ x: spout.x + side * 0.9, y: sea.tide + 0.05, z: random() - 0.4, vx: side * (0.6 + random() * 2), vy: 1.2 + random() * 3, fall: 6, life: 0.5 + random() * 0.6, size: 0.06 + random() * 0.14, alpha: 0.7, color: random() < 0.5 ? white : foam });
+        });
+      }
+
+      // And off the lip of a wave about to break.
+      for (const ridge of sea.ridges) {
+        if (ridge.foam < 0.6 || ridge.height < 0.5) continue;
+        every('crest', 34 * ridge.foam, () =>
+          spray.emit({ x: ridge.x + ridge.face * (0.25 + random() * 0.2), y: sea.tide + ridge.height * (0.85 + random() * 0.2), z: random() * 2.4 - 1.6, vx: ridge.face * (1.5 + random() * 2), vy: 0.3 + random(), fall: 5, life: 0.4 + random() * 0.5, size: 0.06 + random() * 0.12, alpha: 0.75, color: white }),
+        );
+      }
+
       // A fallen star sheds sparks, on its way down and where it floats.
       every('star', 90 * pose.star.glow, () =>
         sparks.emit({ x: pose.star.x + (random() - 0.5) * 0.18, y: pose.star.y + (random() - 0.5) * 0.18, z: 0.3, vx: (random() - 0.5) * 0.5, vy: random() * 0.7, fall: 0.5, drag: 1.5, life: 0.6 + random() * 1, size: 0.05 + random() * 0.09, alpha: 0.9, color: starry }),
       );
 
-      spray.step(seconds, time);
-      bubbles.step(seconds, time);
-      smoke.step(seconds, time);
-      sparks.step(seconds, time);
-      glow.step(seconds, time);
+      spray.step(seconds, time, sea);
+      bubbles.step(seconds, time, sea);
+      smoke.step(seconds, time, sea);
+      sparks.step(seconds, time, sea);
+      glow.step(seconds, time, sea);
     },
     resize(deviceHeight) {
       for (const each of [spray, bubbles, smoke, sparks, glow, stain]) each.material.uniforms.uHalf!.value = deviceHeight / 2;

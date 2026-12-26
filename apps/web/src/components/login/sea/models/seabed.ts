@@ -13,7 +13,7 @@ export interface SeaBedModel {
   set(pose: Pose): void;
 }
 
-const WIDE = { from: -48, to: 140 } as const;
+const WIDE = { from: -48, to: 170 } as const;
 
 function sand(time: { value: number }): THREE.Mesh {
   const geometry = new THREE.PlaneGeometry(WIDE.to - WIDE.from, 32, 320, 48);
@@ -57,8 +57,8 @@ function weed(time: { value: number }): THREE.InstancedMesh {
   const places: THREE.Matrix4[] = [];
   const turn = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  for (let clump = 0; clump < 150; clump += 1) {
-    const x = -2 + random() * 128;
+  for (let clump = 0; clump < 185; clump += 1) {
+    const x = -2 + random() * 158;
     const z = -6 + random() * 7.8;
     const y = x < 50 ? homeHeight(x, z) : islandHeight(x, z);
     if (y > -1.4) continue;
@@ -102,6 +102,7 @@ const SCHOOLS = [
   { x: 41, y: -4.4, z: -0.4 },
   { x: 66, y: -3.4, z: -2.4 },
   { x: 89, y: -4.2, z: -1 },
+  { x: 112, y: -3.8, z: -2 },
 ] as const;
 const FISH = 14;
 

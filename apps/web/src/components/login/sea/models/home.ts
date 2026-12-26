@@ -1,7 +1,8 @@
 /**
  * The home shore: a timber house on posts with an attic and a kitchen window, its porch lamps, the jetty with a lantern
  * for every trip won, the washing line, the chopping block, the asado on its iron cross over the fire, and whatever the
- * mother has in her hands.
+ * mother has in her hands. For the weather: shutters, snow, a board round the fire, a pot of api and a shirt the wind
+ * takes.
  */
 import * as THREE from 'three';
 import { HOME_ROCKS, homeHeight, restingAt } from '../../../../lib/sea/ground';
@@ -494,6 +495,122 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
   blanket.add(box(0.5, 0.2, 0.34, wool, 0.1, 0.05, -0.15), box(0.46, 0.07, 0.3, standard('#c9b79a', { emissive: '#c9b79a', emissiveIntensity: 0.14 }), 0.1, 0.19, -0.15));
   inHand(blanket);
 
+  // A lamp to watch by, a shovel for the snow, the paper lantern before she lets it go, and a spoon for the pot.
+  const brass = standard('#b98a3c', { roughness: 0.35, metalness: 0.75, emissive: '#5c3d0e', emissiveIntensity: 0.5 });
+  const lamp = new THREE.Group();
+  const lampShine = glowSprite(halo, palette.warm, 1.6);
+  lampShine.position.y = -0.2;
+  lamp.add(
+    mesh(new THREE.ConeGeometry(0.08, 0.05, 8), brass, 0, -0.1, 0),
+    mesh(new THREE.CylinderGeometry(0.05, 0.058, 0.12, 10), new THREE.MeshBasicMaterial({ color: palette.lamp, toneMapped: false }), 0, -0.19, 0),
+    cylinder(0.07, 0.06, 0.03, brass, 0, -0.27, 0, 8),
+    lampShine,
+  );
+  inHand(lamp);
+  const shovel = new THREE.Group();
+  shovel.rotation.z = 0.4;
+  shovel.add(cylinder(0.018, 0.02, 0.9, oldWood, 0, -0.36, 0, 6), box(0.24, 0.2, 0.025, standard('#8d97a1', { metalness: 0.7, roughness: 0.4, emissive: '#30363c' }), 0, -0.88, 0));
+  inHand(shovel);
+  const sending = new THREE.Group();
+  const lit = new THREE.MeshStandardMaterial({ color: '#ffe3b0', emissive: '#ff9a3c', emissiveIntensity: 1.1, roughness: 1 });
+  const sendingShine = glowSprite(halo, '#ffab55', 1.4);
+  sending.add(cylinder(0.14, 0.11, 0.28, lit, 0, 0.06, 0, 14), sendingShine);
+  sending.position.set(0.02, 0, -0.14);
+  inHand(sending);
+  const spoon = new THREE.Group();
+  spoon.add(cylinder(0.012, 0.012, 0.4, oldWood, 0, -0.18, 0, 5), mesh(new THREE.SphereGeometry(0.035, 8, 6), oldWood, 0, -0.39, 0));
+  inHand(spoon);
+  // Boots for the wet sand, and a woven shawl for the cold.
+  const leather = standard('#3a2b22', { roughness: 0.6, emissive: '#1a120d', emissiveIntensity: 0.6 });
+  const boots = [mother.shins.left, mother.shins.right].map((shin) => {
+    const boot = new THREE.Group();
+    boot.add(cylinder(0.062, 0.056, 0.24, leather, 0, 0.1, 0, 10), box(0.17, 0.08, 0.11, leather, 0.04, -0.01, 0));
+    boot.position.y = -mother.shin;
+    shin.add(boot);
+    return boot;
+  });
+  const weave = standard('#9c2f6a', { map: canvasCloth(21), roughness: 1, side: THREE.DoubleSide, emissive: '#9c2f6a', emissiveIntensity: 0.22 });
+  const shawl = mesh(new THREE.LatheGeometry([new THREE.Vector2(0.24, 0.1), new THREE.Vector2(0.22, 0.3), new THREE.Vector2(0.17, 0.46), new THREE.Vector2(0.07, 0.55)], 18, Math.PI * 0.8, Math.PI * 1.4), weave);
+  mother.chest.add(shawl);
+
+  // Shutters on the windows, folded back against the wall until a gale.
+  const paintwork = standard('#3f6b63', { map: planks('#8fb3a8', 6, 23), roughness: 0.8, side: THREE.DoubleSide });
+  const shutters = (
+    [
+      [-1.28, FLOOR + 1.12, 0.72, 0.78],
+      [(WINDOW.from + WINDOW.to) / 2, (WINDOW.sill + WINDOW.lintel) / 2, WINDOW.to - WINDOW.from, WINDOW.lintel - WINDOW.sill],
+      [0, FLOOR + 2.62, 0.46, 0.46],
+    ] as const
+  ).flatMap(([x, y, wide, tall]) =>
+    [-1, 1].map((side) => {
+      const hinge = new THREE.Group();
+      hinge.position.set(x + (side * wide) / 2, y, 0.27);
+      hinge.add(box(wide / 2, tall, 0.035, paintwork, (-side * wide) / 4, 0, 0), box(wide / 2 - 0.06, 0.04, 0.02, darkWood, (-side * wide) / 4, 0, 0.026));
+      house.add(hinge);
+      return { hinge, side };
+    }),
+  );
+  const atticShine = glowSprite(halo, palette.warm, 2.6);
+  atticShine.position.set(0, FLOOR + 2.62, 0.55);
+  house.add(atticShine);
+
+  // Snow on the roof, the awning and the ground.
+  const snowfall = new THREE.MeshStandardMaterial({ color: '#c9d6e8', roughness: 0.95, emissive: '#5d7392', emissiveIntensity: 0.3, transparent: true, opacity: 0, depthWrite: false });
+  const roofSnow = [-1, 1].map((side) => {
+    const layer = box(slope, 0.07, 2.2, snowfall, side * (1.05 + 0.13) + side * 0.05, FLOOR + 2.72 + 0.09, -0.45);
+    layer.rotation.z = -side * pitch;
+    house.add(layer);
+    return layer;
+  });
+  const porchSnow = box(4.95, 0.05, 1.28, snowfall, 0, FLOOR + 2.1, 0.67);
+  porchSnow.rotation.x = 0.17;
+  house.add(porchSnow);
+  const drifts = new THREE.PlaneGeometry(22, 6, 110, 30);
+  drifts.rotateX(-Math.PI / 2);
+  const ground = drifts.attributes.position!;
+  for (let i = 0; i < ground.count; i += 1) {
+    const x = ground.getX(i) - 10;
+    const z = ground.getZ(i) - 2.1;
+    // Lying in soft drifts, thin and melted away round the fire.
+    const bare = 1 - smooth(0.5, 1.2, Math.hypot(x - PLACES.fire, z));
+    const lumps = noise(x * 1.6, z * 2.2, 31) * 0.07 * (1 - bare);
+    ground.setXYZ(i, x, homeHeight(x, z) + 0.035 + lumps - bare * 0.08, z);
+  }
+  drifts.computeVertexNormals();
+  const blanketOfSnow = mesh(drifts, snowfall);
+  root.add(blanketOfSnow);
+
+  // A board leant up against the wind by the fire, and the pot of api on three legs over it.
+  const screen = new THREE.Group();
+  screen.position.set(PLACES.fire + 0.92, BEACH, 0.2);
+  screen.add(box(0.07, 0.8, 0.95, oldWood, 0, 0.4, 0), box(0.4, 0.06, 0.06, darkWood, 0.2, 0.35, 0));
+  screen.rotation.z = 0.12;
+  root.add(screen);
+  const pot = new THREE.Group();
+  pot.position.set(PLACES.fire, BEACH, 0.08);
+  const clay2 = standard('#7a4a35', { roughness: 0.8, emissive: '#2a1208', emissiveIntensity: 0.5 });
+  const belly = mesh(new THREE.SphereGeometry(0.21, 18, 12, 0, Math.PI * 2, Math.PI * 0.2, Math.PI * 0.8), clay2, 0, 0.55, 0);
+  const api = mesh(new THREE.CircleGeometry(0.15, 18), standard('#6a2b86', { emissive: '#6a2b86', emissiveIntensity: 0.8 }), 0, 0.69, 0);
+  api.rotation.x = -Math.PI / 2;
+  pot.add(belly, api);
+  for (let i = 0; i < 3; i += 1) {
+    const leg = cylinder(0.014, 0.014, 0.95, iron, Math.cos(i * 2.1) * 0.24, 0.45, Math.sin(i * 2.1) * 0.24, 5);
+    leg.rotation.set(Math.sin(i * 2.1) * 0.24, 0, -Math.cos(i * 2.1) * 0.24);
+    pot.add(leg);
+  }
+  const steam = [0, 1, 2].map(() => {
+    const puff = glowSprite(halo, '#c9a6ff', 0.3);
+    pot.add(puff);
+    return puff;
+  });
+  root.add(pot);
+
+  // The shirt the gale takes.
+  const loose = shirts[1]!.clone();
+  loose.material = (shirts[1]!.material as THREE.MeshStandardMaterial).clone();
+  (loose.material as THREE.MeshStandardMaterial).transparent = true;
+  root.add(loose);
+
   // Her line and float, and what she lands.
   const thread = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 16 }, () => new THREE.Vector3()));
   const fishingLine = new THREE.Line(thread, new THREE.LineBasicMaterial({ color: '#b9c6d8', transparent: true, opacity: 0.55 }));
@@ -553,6 +670,29 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
         shine(sprite, 0.6 * lit * (0.93 + 0.07 * Math.sin(time * 7 + index * 2)));
       });
       cross.rotation.y = pose.home.turn;
+      // Taken in, the asado is gone from the fire.
+      stake.visible = pose.home.asado > 0.02;
+      stake.scale.setScalar(Math.max(0.001, pose.home.asado));
+      attic.emissiveIntensity = 1.25 + pose.home.attic * 2.4;
+      shine(atticShine, pose.home.attic * 0.5 * (0.94 + 0.06 * Math.sin(time * 3)));
+      for (const { hinge, side } of shutters) hinge.rotation.y = side * (1 - pose.home.shutters) * 2.85;
+      snowfall.opacity = pose.home.snow * 0.92;
+      for (const layer of [...roofSnow, porchSnow, blanketOfSnow]) layer.visible = pose.home.snow > 0.02;
+      screen.visible = pose.home.board > 0.02;
+      screen.scale.setScalar(Math.max(0.001, pose.home.board));
+      pot.visible = pose.home.pot > 0.02;
+      pot.scale.setScalar(Math.max(0.001, pose.home.pot));
+      steam.forEach((puff, index) => {
+        const part = (time * 0.45 + index / 3) % 1;
+        puff.position.set(Math.sin(time + index * 2) * 0.06, 0.74 + part * 0.6, 0);
+        puff.scale.setScalar(0.18 + part * 0.35);
+        (puff.material as THREE.SpriteMaterial).opacity = (1 - part) * 0.3 * pose.home.pot;
+      });
+      const { flyer } = pose.home;
+      loose.visible = flyer.alpha > 0.01;
+      loose.position.set(flyer.x, flyer.y, 0.9);
+      loose.rotation.set(Math.sin(flyer.turn * 1.7) * 0.9, Math.sin(flyer.turn) * 1.1, flyer.turn);
+      (loose.material as THREE.MeshStandardMaterial).opacity = flyer.alpha;
       embers.emissiveIntensity = 0.7 + pose.home.fire * 0.9 + Math.sin(time * 6.3) * 0.08;
       const burn = pose.home.fire;
       flames.forEach((flame, index) => {
@@ -573,6 +713,13 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
         [washing, pose.props.shirt],
         [blanket, pose.props.blanket],
         [basket, pose.props.basket],
+        [lamp, pose.props.lamp],
+        [shovel, pose.props.shovel],
+        [sending, pose.props.lantern],
+        [spoon, pose.props.spoon],
+        [shawl, pose.props.shawl],
+        [boots[0]!, pose.props.boots],
+        [boots[1]!, pose.props.boots],
       ] as const) {
         part.visible = amount > 0.02;
         part.scale.setScalar(Math.max(0.001, amount));
@@ -602,7 +749,7 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
         root.updateMatrixWorld();
         tip.getWorldPosition(hanging);
         root.worldToLocal(hanging);
-        const at = new THREE.Vector3(PLACES.jettyEnd + 2.4, waveHeight(PLACES.jettyEnd + 2.4, 0, time), 0.2);
+        const at = new THREE.Vector3(PLACES.jettyEnd + 2.4, waveHeight(PLACES.jettyEnd + 2.4, 0, time, pose.sea), 0.2);
         const rest = new THREE.Vector3(hanging.x + 0.05, hanging.y - 0.7, hanging.z);
         float.position.copy(rest.lerp(at, out));
         float.position.y += Math.sin(Math.PI * out) * 0.9 + Math.sin(time * 3) * 0.015 * out;

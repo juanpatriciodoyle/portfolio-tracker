@@ -27,7 +27,7 @@ describe('the ground under the sea', () => {
   });
 
   it('runs both shores down to the sea bed without a step', () => {
-    for (let x = -30; x < 140; x += 0.5) {
+    for (let x = -30; x < 170; x += 0.5) {
       const height = x < 50 ? homeHeight : islandHeight;
       // Far out towards us it is the bed, and nowhere does it drop like a wall.
       expect(height(x, 2.6)).toBeCloseTo(bedHeight(x, 2.6), 5);

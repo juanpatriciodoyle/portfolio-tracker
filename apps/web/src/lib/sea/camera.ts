@@ -83,8 +83,10 @@ function onStairs(world: World, view: View): Goal {
 /** Where the camera wants to be: the springs take it there. */
 export function cameraGoal(world: World, view: View, playing: boolean): Goal {
   if (!playing) return restFrame(view);
-  const { boat, phase, tower } = world;
+  const { boat, phase, tower, dive, weather } = world;
   const wide = Math.min(view.width / 26, view.height / 15);
+  // Down with him under the water: the surface near the top, the sea bed in view.
+  if (dive.stage !== 'none' && phase !== 'washing' && phase !== 'ashore') return { x: boat.x + dive.way * 0.9, ppm: Math.min(view.width / 17, view.height / 9.6), line: view.height * 0.2, eye: 0.9, focus: 0 };
   switch (phase) {
     case 'lamp':
       // With him up the tower once he is in; until then, from the pier.
@@ -100,8 +102,15 @@ export function cameraGoal(world: World, view: View, playing: boolean): Goal {
     default: {
       const ahead = clamp(boat.vx * 1.2, -4.5, 4.5) + (phase === 'washing' ? -2 : boat.facing * 1.8);
       const frame = { x: boat.x + ahead, ppm: clamp(wide, 30, 84), line: view.height * 0.56, eye: 3.1, focus: 0 };
+      // Back and up a little for the squid, to see its arms and the eye below.
+      const { mode } = weather.squid;
+      if (weather.kind === 'hurricane' && (mode === 'deep' || mode === 'arms' || mode === 'eye')) {
+        frame.x = boat.x + boat.facing * 0.6;
+        frame.ppm *= 0.92;
+        frame.line = view.height * 0.47;
+      }
       // Leaning in on danger.
-      const lunge = world.sharks.find((shark) => shark.mode === 'lunge');
+      const lunge = world.sharks.find((shark) => shark.mode === 'lunge' && shark.prey === 'boat');
       if (lunge) {
         frame.x += (boat.x + lunge.x) / 2 - frame.x > 0 ? 0.6 : -0.6;
         frame.ppm *= 1.09;

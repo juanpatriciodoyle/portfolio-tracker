@@ -14,6 +14,12 @@ export interface PersonModel {
   root: THREE.Group;
   hands: { left: THREE.Group; right: THREE.Group };
   chest: THREE.Group;
+  /** Where a hat goes: its own metres, the crown `headSize` above. */
+  head: THREE.Group;
+  headSize: number;
+  /** The shins, their ankles `shin` down: for boots, fins and skis. */
+  shins: { left: THREE.Group; right: THREE.Group };
+  shin: number;
   /** The father's alone: the red on his shirt and the cloth round his arm. */
   wound?: { stain: THREE.Mesh; cloth: THREE.Mesh };
   set(pose: FigurePose): void;
@@ -195,6 +201,10 @@ export function makePerson(kind: Kind, palette: Palette, clothes: THREE.Color): 
     root,
     hands: { left: armL.hand, right: armR.hand },
     chest: spine,
+    head: neck,
+    headSize: h,
+    shins: { left: left.knee, right: right.knee },
+    shin: b.shin,
     wound,
     set(pose) {
       root.position.set(pose.x, pose.y, pose.z);

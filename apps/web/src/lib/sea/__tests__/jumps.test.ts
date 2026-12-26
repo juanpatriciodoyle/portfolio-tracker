@@ -7,6 +7,7 @@ import { distanceOf, type View } from '../camera';
 import { newLook, settle, stepLook } from '../look';
 import { around, capture, mix, newPose, ROUND, type Pose } from '../pose';
 import { startNight, stepWorld } from '../step';
+import type { WeatherKind } from '../weather';
 import { groundAt, newWorld, NO_INPUT, PLACES, STEP, type Input } from '../world';
 import { AVERAGE, PERFECT, playNight, RUSHER, seeded, type Skill } from './players';
 
@@ -49,7 +50,15 @@ function unseen(name: string, before: Map<string, number>, after: Map<string, nu
   const faded = (of: string) => before.get(of)! < 0.05 && after.get(of)! < 0.05;
   const [first, second] = name.split('.');
   if (first === 'sharks' || first === 'blood') return !name.endsWith('alpha') && faded(`${first}.${second}.alpha`);
-  if (name === 'bore.x') return faded('bore.height');
+  if (name === 'sea.bore.x') return faded('sea.bore.height');
+  if (/^sea\.ridges\.\d\.(x|face|foam)$/.test(name)) return faded(name.replace(/\w+$/, 'height'));
+  // The weather's dangers, and what else fades in and out: nothing of one is seen while its alpha is gone.
+  const danger = /^weather\.(squid\.arms\.\d|reefs\.\d|logs\.\d|jellies\.\d|cracks\.\d|wreck|orca|spout|squid|paper)\.(?!alpha)/.exec(name);
+  if (danger) return faded(`weather.${danger[1]}.alpha`);
+  // Lightning is new each time: it lights up where it strikes.
+  if (name === 'weather.bolt') return before.get('weather.flash')! < 0.05;
+  if (name.startsWith('home.flyer.') && !name.endsWith('alpha')) return faded('home.flyer.alpha');
+  if (name === 'window.x' || name === 'window.y') return faded('window.shown');
   if (name === 'island.beam') return faded('island.glow');
   if (name === 'star.x' || name === 'star.y') return faded('star.glow');
   if (name === 'star.streak') return faded('star.sky');
@@ -111,17 +120,30 @@ function film() {
 }
 
 describe('nothing jumps', () => {
-  it.each<[string, Skill, number]>([
+  it.each<[string, Skill, number, (readonly WeatherKind[])?]>([
     ['a night won', PERFECT, 3],
     ['a night lost by rushing', RUSHER, 2],
     ['an average night', AVERAGE, 11],
-  ])('through %s and what follows it', (_name, skill, seed) => {
+    ['big waves and a low tide', PERFECT, 4, ['waves', 'low']],
+    ['a low tide and big waves', AVERAGE, 6, ['low', 'waves']],
+    ['a high tide and ice', PERFECT, 5, ['high', 'ice']],
+    ['ice and a high tide', AVERAGE, 8, ['ice', 'high']],
+    ['a hurricane both ways', PERFECT, 7, ['hurricane', 'hurricane']],
+    ['a hurricane lost by rushing', RUSHER, 3, ['hurricane', 'hurricane']],
+    ['a low tide lost by rushing', RUSHER, 4, ['low', 'low']],
+  ])('through %s and what follows it', (_name, skill, seed, weathers) => {
     const camera = film();
     let last: Parameters<NonNullable<Parameters<typeof playNight>[2]>>[0] | null = null;
-    playNight(skill, seed, (world) => {
-      if (last) camera.step(world, true);
-      last = world;
-    });
+    playNight(
+      skill,
+      seed,
+      (world) => {
+        if (last) camera.step(world, true);
+        last = world;
+      },
+      1,
+      weathers,
+    );
     const world = last!;
     // The last step of the rules has not been drawn yet.
     camera.step(world, true);
@@ -158,6 +180,23 @@ describe('nothing jumps', () => {
       camera.step(world, true);
     }
     expect(world.boat.x).toBeGreaterThan(PLACES.homeHarbour);
+  });
+
+  it('settles the sea while a night is left half way', () => {
+    const look = newLook();
+    const world = newWorld(1);
+    Object.assign(world, { phase: 'out' });
+    Object.assign(world.weather, { kind: 'hurricane', leg: 1, stage: 'on', strength: 1 });
+    Object.assign(world.sea, { tide: 0.5, swell: 1.9 });
+    const random = seeded(3);
+    const pose = newPose();
+    for (const playing of [true, false]) {
+      for (let i = 0; i < 600; i += 1) stepLook(look, world, { view: VIEW, playing, invited: false }, STEP, random);
+      capture(world, look, VIEW, 0, pose);
+      expect(pose.weather.rain).toBeCloseTo(playing ? 1 : 0, 1);
+      expect(pose.sea.tide).toBeCloseTo(playing ? 0.5 : 0, 1);
+      expect(pose.sea.swell).toBeCloseTo(playing ? 1.9 : 1, 1);
+    }
   });
 
   it('puts the lights away while a night is left half way', () => {

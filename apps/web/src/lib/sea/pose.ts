@@ -8,6 +8,7 @@ import { clamp } from './math';
 import { JOINTS, type Figure, type Joint } from './rig';
 import { NIGHTS_BUILT } from './nights';
 import { veilOf } from './step';
+import { captureWeather, newSeaPose, newWeatherPose, type SeaPose, type WeatherPose } from './weatherLook';
 import { BLOOD_SECONDS, type World } from './world';
 
 export type FigurePose = Record<Joint, number> & { x: number; y: number; z: number; yaw: number; roll: number; hair: number; skirt: number };
@@ -40,7 +41,33 @@ export interface Pose {
   props: Record<Prop, number>;
   cycle: number;
   wrap: number;
-  home: { z: number; shirts: number[]; porch: number[]; fire: number; chimney: number; door: number; oven: number; saltenas: number; turn: number; won: number };
+  home: {
+    z: number;
+    shirts: number[];
+    porch: number[];
+    fire: number;
+    chimney: number;
+    door: number;
+    oven: number;
+    saltenas: number;
+    turn: number;
+    won: number;
+    /** The asado on its cross (1) or taken in (0), the attic lamp, the shutters, the snow, the board round the fire and the pot on it. */
+    asado: number;
+    attic: number;
+    shutters: number;
+    snow: number;
+    board: number;
+    pot: number;
+    /** A shirt the wind takes. */
+    flyer: { x: number; y: number; turn: number; alpha: number };
+  };
+  /** The family's gear: fins, mask and tank; the torch in his hand and the rope he is held by; the skis; their hats. */
+  gear: { diving: number; torch: number; tether: number; skis: number; hats: number };
+  /** The round window on her, and where it looks. */
+  window: { shown: number; x: number; y: number };
+  sea: SeaPose;
+  weather: WeatherPose;
   /** The mate gourd, where it is held, and the flask poured from. */
   mate: { x: number; y: number; z: number; shown: number; potX: number; potY: number; potZ: number; flask: number };
   /** A shooting star: where it is once down, its streak across the sky and its light once caught. */
@@ -61,7 +88,6 @@ export interface Pose {
     beam: number;
     lantern: { x: number; y: number; z: number; shown: number };
   };
-  bore: { x: number; height: number };
   blood: { x: number; y: number; age: number; alpha: number }[];
   dawn: number;
   moon: { lit: number; side: number };
@@ -83,12 +109,15 @@ export const newPose = (): Pose => ({
   props: Object.fromEntries(PROPS.map((prop) => [prop, 0])) as Record<Prop, number>,
   cycle: 0,
   wrap: 0,
-  home: { z: 0, shirts: [0, 0, 0], porch: [0, 0, 0], fire: 0, chimney: 0, door: 0, oven: 0, saltenas: 0, turn: 0, won: 0 },
+  home: { z: 0, shirts: [0, 0, 0], porch: [0, 0, 0], fire: 0, chimney: 0, door: 0, oven: 0, saltenas: 0, turn: 0, won: 0, asado: 1, attic: 0, shutters: 0, snow: 0, board: 0, pot: 0, flyer: { x: 0, y: 0, turn: 0, alpha: 0 } },
+  gear: { diving: 0, torch: 0, tether: 0, skis: 0, hats: 0 },
+  window: { shown: 0, x: 0, y: 0 },
+  sea: newSeaPose(),
+  weather: newWeatherPose(),
   mate: { x: 0, y: 0, z: 0, shown: 0, potX: 0, potY: 0, potZ: 0, flask: 0 },
   star: { x: 0, y: 0, glow: 0, sky: 0, streak: 0, held: 0 },
   island: { z: 0, lit: 0, crank: 0, beam: 0, glow: 0 },
   tower: { cut: 0, shown: 0, kind: 0, floor: 0, from: 0, to: 0, pieces: Array.from({ length: PIECES }, () => 0), glow: Array.from({ length: PIECES }, () => 0), lamp: 0, flame: 0, beam: 0, lantern: { x: 0, y: 0, z: 0, shown: 0 } },
-  bore: { x: 0, height: 0 },
   blood: Array.from({ length: 6 }, () => ({ x: 0, y: 0, age: 0, alpha: 0 })),
   dawn: 0,
   moon: { lit: 1, side: 1 },
@@ -147,7 +176,7 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   writePerson(out.father, look.father);
   writePerson(out.twinA, look.twinA);
   writePerson(out.twinB, look.twinB);
-  const mum = motherAt(look.mum, motherGround);
+  const mum = motherAt(look, motherGround);
   writeFigure(out.mother, look.mother, mum.x, mum.y, mum.z, 0);
   out.wound.shirt = clamp(look.wound.shirt.x, 0, 1);
   out.wound.cloth = clamp(look.wound.cloth.x, 0, 1);
@@ -164,6 +193,23 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   out.home.saltenas = look.home.saltenas;
   out.home.turn = look.home.turn.x;
   out.home.won = clamp(look.home.won.x, 0, NIGHTS_BUILT - 1);
+  out.home.asado = clamp(look.home.asado.x, 0, 1);
+  out.home.attic = clamp(look.home.attic.x, 0, 1);
+  out.home.shutters = clamp(look.home.shutters.x, 0, 1);
+  out.home.snow = clamp(look.home.snow.x, 0, 1);
+  out.home.board = clamp(look.home.board.x, 0, 1);
+  out.home.pot = clamp(look.home.pot.x, 0, 1);
+  const { flyer } = look.home;
+  Object.assign(out.home.flyer, { x: flyer.x, y: flyer.y, turn: flyer.turn, alpha: clamp(flyer.alpha.x, 0, 1) });
+  Object.assign(out.gear, {
+    diving: clamp(look.gear.diving.x, 0, 1),
+    torch: clamp(look.gear.torch.x, 0, 1),
+    tether: clamp(look.gear.tether.x, 0, 1),
+    skis: clamp(look.gear.skis.x, 0, 1),
+    hats: clamp(look.gear.hats.x, 0, 1),
+  });
+  Object.assign(out.window, { shown: clamp(look.window.shown.x, 0, 1), x: look.window.x, y: look.window.y });
+  captureWeather(world, look.weather, out.sea, out.weather);
   const { mate, star } = look;
   Object.assign(out.mate, { x: mate.at.x, y: mate.at.y, z: mate.at.z, shown: clamp(mate.shown.x, 0, 1), potX: mate.pot.x, potY: mate.pot.y, potZ: mate.pot.z, flask: clamp(mate.flask.x, 0, 1) });
   Object.assign(out.star, { x: star.x, y: star.y, glow: clamp(star.glow.x, 0, 1), sky: clamp(star.sky.x, 0, 1), streak: star.streak, held: clamp(star.held.x, 0, 1) });
@@ -186,8 +232,6 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   tower.flame = clamp(inner.flame.x, 0, 1);
   tower.beam = clamp(inner.beam.x, 0, 3);
   Object.assign(tower.lantern, { x: inner.lantern.x, y: inner.lantern.y, z: inner.lantern.z, shown: clamp(inner.lantern.shown.x, 0, 1) });
-  out.bore.x = world.bore.x;
-  out.bore.height = world.bore.height;
   world.blood.forEach((cloud, index) => {
     const into = out.blood[index]!;
     into.x = cloud.x;

@@ -2,7 +2,8 @@
  * How hard the trip is. Each one won makes the next a level harder, up to the sixth: the sharks, never more than two at
  * once, grow quicker and the light holds them off for less long.
  */
-import { arrive, type Pace } from './threats/shark';
+import { arrive, flee, type Pace, type Shark } from './threats/shark';
+import { stirring } from './weather';
 import { atSea, BLOOD_SECONDS, playable, type World } from './world';
 
 export const NIGHTS_BUILT = 6;
@@ -16,12 +17,13 @@ export function readNight(kept: string | null): number {
 
 /**
  * The sea wakes on the way back: everything comes faster. With blood in the water they are frantic. In the lantern's
- * light the shark is slower.
+ * light the shark is slower. In a weather, which has dangers of its own, the one that hunts takes its time.
  */
-const PACE: Record<'out' | 'back' | 'frenzy', Pace> = {
+const PACE: Record<'out' | 'back' | 'frenzy' | 'storm', Pace> = {
   out: { stalk: [0.45, 0.95], lunge: [0.7, 1.05], circle: 0.6, away: 6 },
   back: { stalk: [0.33, 0.68], lunge: [0.7, 1], circle: 0.42, away: 5.5 },
   frenzy: { stalk: [0.12, 0.35], lunge: [0.7, 0.9], circle: 0.3, away: 4 },
+  storm: { stalk: [0.8, 1.6], lunge: [0.7, 1.05], circle: 1, away: 7 },
 };
 /**
  * No lunge is quicker than this, however hard the trip. A hop made as soon as one is seen clears it, with time to spare
@@ -39,7 +41,8 @@ export function paceOf(night: number, kind: keyof typeof PACE): Pace {
 
 /**
  * Seconds of calm out of harbour before the first fin, and between one arrival and the next; after so long at sea, or
- * with blood in the water, a second joins it.
+ * with blood in the water, a second joins it. In a weather, which brings dangers of its own, only one hunts; none under
+ * the ice.
  */
 export const DIRECTOR = { first: 6, between: 2.2, spread: 1.6, everySeconds: 8, most: 2 } as const;
 
@@ -51,9 +54,16 @@ export function stepDirector(world: World, seconds: number, random: () => number
   }
   director.atSea += seconds;
   director.arrival -= seconds;
+  const most = stirring(world.weather) ? (world.weather.kind === 'ice' ? 0 : 1) : DIRECTOR.most;
+  // Those that came in the calm make way for the weather: the one nearest to biting stays.
+  if (most < DIRECTOR.most) {
+    const eagerness = ({ mode }: Shark) => (mode === 'bite' || mode === 'lunge' ? 2 : mode === 'stalk' || mode === 'dive' ? 1 : 0);
+    const here = sharks.filter((shark) => shark.mode !== 'gone' && shark.mode !== 'flee').sort((a, b) => eagerness(b) - eagerness(a));
+    for (const shark of here.slice(most)) flee(shark, boat.x);
+  }
   if (director.arrival > 0) return;
 
-  const wanted = Math.min(DIRECTOR.most, 1 + Math.floor(director.atSea / DIRECTOR.everySeconds) + (phase === 'back' ? 1 : 0) + director.extra);
+  const wanted = Math.min(most, 1 + Math.floor(director.atSea / DIRECTOR.everySeconds) + (phase === 'back' ? 1 : 0) + director.extra);
   const hunting = sharks.filter((shark) => shark.mode !== 'gone' && shark.mode !== 'flee').length;
   const free = sharks.find((shark) => shark.mode === 'gone');
   if (hunting >= wanted || !free) return;

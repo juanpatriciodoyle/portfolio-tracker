@@ -1,7 +1,7 @@
 /**
- * The night sky: stars, thin cloud, the mist on the horizon, the moon as it is tonight, a shooting star now and then
- * and, at the end of a trip, the sunrise. Drawn behind everything, pixel by pixel. Its colours are also what the water
- * reflects.
+ * The night sky: stars, thin cloud, the mist on the horizon, the moon as it is tonight, a shooting star now and then, a
+ * hurricane's low cloud and lightning and, at the end of a trip, the sunrise. Drawn behind everything, pixel by pixel.
+ * Its colours are also what the water reflects.
  */
 import * as THREE from 'three';
 
@@ -36,6 +36,10 @@ export interface SkyModel {
     moon: { lit: number; side: number };
     /** A shooting star: how bright its streak, and how far along it has got. */
     streak: { alpha: number; along: number };
+    /** How dark the storm, how bright the flash, and where the bolt comes down, in device pixels across. */
+    storm: number;
+    flash: number;
+    bolt: number;
     horizon: number;
     focal: number;
     width: number;
@@ -60,6 +64,9 @@ export function makeSky(): SkyModel {
     uSide: { value: 1 },
     uStreak: { value: new THREE.Vector2() },
     uPan: { value: 0 },
+    uStorm: { value: 0 },
+    uFlash: { value: 0 },
+    uBolt: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -67,7 +74,7 @@ export function makeSky(): SkyModel {
     depthWrite: false,
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
-      uniform float uTime, uHorizon, uFocal, uRatio, uLit, uSide, uPan;
+      uniform float uTime, uHorizon, uFocal, uRatio, uLit, uSide, uPan, uStorm, uFlash, uBolt;
       uniform vec2 uSize, uMoon, uStreak;
       ${SKY_COLOR}
       ${NOISE}
@@ -116,6 +123,22 @@ export function makeSky(): SkyModel {
         col = mix(col, mix(skyColor(0.0) * 1.15, vec3(0.42, 0.5, 0.66), lit * (1.0 - uDawn)), cloud * 0.55);
         col = mix(col, vec3(1.0, 0.74, 0.6), cloud * uDawn * 0.45);
 
+        // A hurricane: low heavy cloud hurrying over, and nothing of the stars or the moon through it.
+        if (uStorm > 0.001) {
+          vec2 low = vec2((px.x + uPan * 0.2) / uFocal * 1.6 + uTime * 0.09, elev * 7.0 - uTime * 0.02);
+          float heavy = fbm(low) * 0.65 + fbm(low * 2.3 + vec2(uTime * 0.05, 1.0)) * 0.35;
+          vec3 cloudy = mix(vec3(0.012, 0.02, 0.036), vec3(0.09, 0.115, 0.165), smoothstep(0.3, 0.75, heavy));
+          col = mix(col, cloudy, uStorm * smoothstep(-0.01, 0.04, elev));
+          // Lightning lights the cloud from within, and forks down to the sea.
+          col += vec3(0.42, 0.48, 0.66) * uFlash * smoothstep(0.35, 0.8, heavy) * smoothstep(0.0, 0.05, elev);
+          if (uFlash > 0.01 && elev > 0.0) {
+            float h = px.y / uRatio;
+            float x = uBolt + ((noise(vec2(h * 0.035, 3.0)) - 0.5) * 70.0 + (noise(vec2(h * 0.17, 9.0)) - 0.5) * 18.0) * uRatio;
+            float d = abs(px.x - x);
+            col += vec3(0.8, 0.86, 1.0) * uFlash * (smoothstep(2.2 * uRatio, 0.3 * uRatio, d) + 0.25 * exp(-d / (9.0 * uRatio)));
+          }
+        }
+
         // The sun comes up over home.
         vec2 sun = vec2(uSize.x * 0.2, uHorizon - radius * 1.6 + uDawn * radius * 4.6);
         float d = length(px - sun);
@@ -137,7 +160,10 @@ export function makeSky(): SkyModel {
 
   return {
     mesh: quad,
-    set({ time, dawn, moon, streak, horizon, focal, width, height, ratio, pan }) {
+    set({ time, dawn, moon, streak, storm, flash, bolt, horizon, focal, width, height, ratio, pan }) {
+      uniforms.uStorm.value = storm;
+      uniforms.uFlash.value = flash;
+      uniforms.uBolt.value = bolt;
       uniforms.uTime.value = time % 600;
       uniforms.uDawn.value = dawn;
       uniforms.uLit.value = moon.lit;
