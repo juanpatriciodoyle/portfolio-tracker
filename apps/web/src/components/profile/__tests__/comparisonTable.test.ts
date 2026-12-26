@@ -100,17 +100,27 @@ describe('buildComparisonTable', () => {
 });
 
 describe('buildComparisonTable: the bar under each amount', () => {
-  it('is scaled to the largest amount in its row', () => {
-    const [fixedCosts] = rowsOf(lisbon, madrid).rows;
+  const porto = makeEntry({ phaseId: 'p5', city: 'Porto', countryCode: 'PT', startDate: '2017-01-01', monthlyFixedCostsMinor: 75000 });
 
-    expect(fixedCosts.cells[0].fill).toBeCloseTo(83.33, 1);
-    expect(fixedCosts.cells[1].fill).toBe(100);
+  it('is scaled to the largest amount in its row, among three homes or more', () => {
+    const [fixedCosts] = rowsOf(lisbon, madrid, porto).rows;
+
+    expect(fixedCosts.cells[0].fill).toBe(50);
+    expect(fixedCosts.cells[1].fill).toBeCloseTo(83.33, 1);
+    expect(fixedCosts.cells[2].fill).toBe(100);
   });
 
   it('measures a shortfall by its size', () => {
-    const rows = rowsOf({ ...lisbon, savingsCapacityMinor: -60000 }, { ...madrid, savingsCapacityMinor: 30000 }).rows;
+    const rows = rowsOf({ ...lisbon, savingsCapacityMinor: -60000 }, { ...madrid, savingsCapacityMinor: 30000 }, { ...porto, savingsCapacityMinor: 60000 }).rows;
 
-    expect(rows.find((row) => row.key === 'left-over')?.cells.map((cell) => cell.fill)).toEqual([100, 50]);
+    expect(rows.find((row) => row.key === 'left-over')?.cells.map((cell) => cell.fill)).toEqual([100, 100, 50]);
+  });
+
+  it('is not drawn between two homes, where the difference says it', () => {
+    const cells = rowsOf(lisbon, madrid).rows.flatMap((row) => row.cells);
+
+    expect(cells.length).toBeGreaterThan(0);
+    expect(cells.filter((cell) => cell.fill !== null)).toEqual([]);
   });
 
   it('is empty for an amount known to be nothing, and absent where nothing was recorded', () => {
@@ -185,6 +195,23 @@ describe('buildComparisonTable: the answer first', () => {
     const { rows } = buildComparisonTable([owned, madrid], 'en-GB', undefined, (phaseId) => (phaseId === 'p3' ? 'OWN' : 'RENT'));
 
     expect(rows.find((row) => row.key === 'RENT')?.difference).toBe('—');
+    expect(rows.find((row) => row.key === 'RENT')?.direction).toBeNull();
+  });
+
+  it('says which way each difference goes, so it can be coloured', () => {
+    const directionsOf = (...entries: Parameters<typeof buildComparisonTable>[0]) => Object.fromEntries(rowsOf(...entries).rows.map((row) => [row.key, row.direction]));
+
+    expect(directionsOf(lisbon, madrid)).toEqual({ 'fixed-costs': 'up' });
+    expect(directionsOf(madrid, { ...lisbon, startDate: '2024-01-01' })).toEqual({ 'fixed-costs': 'down' });
+    // A difference too small to be written as a point is none: "0 pts" has no direction.
+    expect(directionsOf({ ...lisbon, savingsRate: 0.01 }, { ...madrid, savingsRate: 0.013 })).toEqual({ 'fixed-costs': 'up', saved: null });
+  });
+
+  it('gives no direction among three homes, which have no difference column', () => {
+    const rows = rowsOf(lisbon, madrid, { ...lisbon, phaseId: 'p3', startDate: '2021-01-01', monthlyFixedCostsMinor: 75000 }).rows;
+
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((row) => row.direction === null)).toBe(true);
   });
 });
 

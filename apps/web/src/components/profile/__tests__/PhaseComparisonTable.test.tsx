@@ -43,7 +43,7 @@ const barsIn = (row: HTMLElement) => row.querySelectorAll('.phase-bar__fill').le
 describe('PhaseComparisonTable', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('lays two homes out as columns, earliest first, with a difference and a bar under each amount', () => {
+  it('lays two homes out as columns, earliest first, with a difference and no bars', () => {
     renderTable();
 
     expect(screen.getAllByRole('columnheader')).toHaveLength(3);
@@ -51,8 +51,20 @@ describe('PhaseComparisonTable', () => {
     expect(screen.getByRole('columnheader', { name: '🇪🇸 Madrid 2022 – now' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Difference' })).toBeInTheDocument();
     const row = screen.getByRole('row', { name: 'Fixed costs €1,250 €1,500 +€250' });
-    expect(barsIn(row)).toBe(2);
+    expect(barsIn(row)).toBe(0);
     expect(screen.getByRole('heading', { level: 2, name: 'Comparing 2 homes' })).toBeInTheDocument();
+  });
+
+  it('marks a difference that goes up apart from one that goes down', () => {
+    const difference = (view: ReturnType<typeof renderTable>) => view.container.querySelector('[data-row="fixed-costs"] .compare-table__difference');
+
+    const up = renderTable();
+    expect(difference(up)).toHaveClass('compare-table__difference--up');
+    up.unmount();
+
+    const down = renderTable({ entries: [madrid, { ...lisbon, startDate: '2024-01-01' }] });
+    expect(difference(down)).toHaveTextContent('-€250');
+    expect(difference(down)).toHaveClass('compare-table__difference--down');
   });
 
   it('keeps the same layout for three homes, without the difference', () => {
@@ -64,10 +76,18 @@ describe('PhaseComparisonTable', () => {
 
   it('draws no bar where nothing was recorded', () => {
     const owned = { ...lisbon, fixedCostsByCategoryMinor: { ...lisbon.fixedCostsByCategoryMinor, RENT: 0 } };
+    renderTable({ entries: [owned, madrid, porto] });
+
+    const row = screen.getByRole('row', { name: 'Rent €1,200 Not added €1,200' });
+    expect(barsIn(row)).toBe(2);
+  });
+
+  it('leaves a difference that cannot be worked out in the plain colour', () => {
+    const owned = { ...lisbon, fixedCostsByCategoryMinor: { ...lisbon.fixedCostsByCategoryMinor, RENT: 0 } };
     renderTable({ entries: [owned, madrid] });
 
     const row = screen.getByRole('row', { name: 'Rent Not added €1,200 —' });
-    expect(barsIn(row)).toBe(1);
+    expect(row.querySelector('.compare-table__difference')).toHaveAttribute('class', 'compare-table__difference');
   });
 
   it('offers the homes that are not in it, up to four', () => {

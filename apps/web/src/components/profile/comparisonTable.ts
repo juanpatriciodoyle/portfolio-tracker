@@ -23,7 +23,7 @@ export interface ComparisonColumn {
 
 export interface ComparisonCell {
   text: string;
-  /** The bar under the amount, as a percentage of the largest one in its row; null where nothing was recorded. */
+  /** The bar under the amount, as a percentage of the largest one in its row. Null with two homes, where the difference says it, and where nothing was recorded. */
   fill: number | null;
 }
 
@@ -34,6 +34,8 @@ export interface ComparisonRow {
   cells: ComparisonCell[];
   /** With two homes, the later minus the earlier; "—" when one of them has no figure. Null with more homes. */
   difference: string | null;
+  /** Which way that difference goes, for its colour; null where there is none, or it is too small to be written. */
+  direction: 'up' | 'down' | null;
 }
 
 export interface ComparisonTable {
@@ -61,6 +63,8 @@ interface Measure {
   valueOf: (entry: TimelineEntryDto) => number | null;
   format: (value: number, money: Money, locale: string) => string;
   formatDifference: (difference: number, money: Money, locale: string, t: Translate) => string;
+  /** The smallest difference the row can write: anything nearer to nothing has no direction. */
+  leastShown?: number;
   /** A fixed-cost category, which can be missing rather than zero. */
   category?: FixedCostCategory;
 }
@@ -91,7 +95,7 @@ const MEASURES: readonly Measure[] = [
   { key: 'income', label: 'compare.income', valueOf: (entry) => entry.monthlyIncomeMinor, format: amount, formatDifference: amountChange },
   { key: 'fixed-costs', label: 'compare.fixedCosts', valueOf: (entry) => entry.monthlyFixedCostsMinor, format: amount, formatDifference: amountChange },
   { key: 'left-over', label: 'compare.leftOver', valueOf: (entry) => entry.savingsCapacityMinor, format: amount, formatDifference: amountChange },
-  { key: 'saved', label: 'compare.saved', valueOf: (entry) => entry.savingsRate, format: (value, _money, locale) => formatPercent(value, locale), formatDifference: points },
+  { key: 'saved', label: 'compare.saved', valueOf: (entry) => entry.savingsRate, format: (value, _money, locale) => formatPercent(value, locale), formatDifference: points, leastShown: 0.005 },
   ...FIXED_COST_CATEGORIES.map(
     (category): Measure => ({
       key: category,
@@ -103,6 +107,12 @@ const MEASURES: readonly Measure[] = [
     })
   ),
 ];
+
+/** Which way a difference goes: none for nothing, or for less than its row writes. */
+function directionOf(difference: number, leastShown = 0): ComparisonRow['direction'] {
+  if (difference === 0 || Math.abs(difference) < leastShown) return null;
+  return difference > 0 ? 'up' : 'down';
+}
 
 /** Each home's city, with the year it began added where another one shares it. */
 export function homeNames(entries: readonly TimelineEntryDto[]): string[] {
@@ -201,6 +211,9 @@ export function buildComparisonTable(
     );
     const largest = Math.max(...present.map(Math.abs));
     const [earlier, later] = values;
+    // Two homes are told apart by their difference; three or four have no such column, and are measured by the bars.
+    const pair = values.length === 2;
+    const gap = pair && earlier !== null && later !== null && missing.every((label) => label === null) ? later - earlier : null;
     rows.push({
       key: measure.key,
       label: t(measure.label),
@@ -208,14 +221,10 @@ export function buildComparisonTable(
         if (value === null) return { text: '—', fill: null };
         const unrecorded = missing[index];
         if (unrecorded !== null) return { text: unrecorded, fill: null };
-        return { text: measure.format(value, money, locale), fill: barWidthPercent(Math.abs(value), largest) };
+        return { text: measure.format(value, money, locale), fill: pair ? null : barWidthPercent(Math.abs(value), largest) };
       }),
-      difference:
-        values.length !== 2
-          ? null
-          : earlier === null || later === null || missing.some((label) => label !== null)
-            ? '—'
-            : measure.formatDifference(later - earlier, money, locale, t),
+      difference: !pair ? null : gap === null ? '—' : measure.formatDifference(gap, money, locale, t),
+      direction: gap === null ? null : directionOf(gap, measure.leastShown),
     });
   }
 

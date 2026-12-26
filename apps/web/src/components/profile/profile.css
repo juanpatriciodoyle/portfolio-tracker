@@ -760,6 +760,9 @@
 }
 
 .compare-table td.compare-table__difference { color: var(--text-secondary); }
+/* Coloured by which way it goes: less than before in green, more in red. The sign is written too, so colour is not the only cue. */
+.compare-table td.compare-table__difference--up { color: var(--color-difference-up); }
+.compare-table td.compare-table__difference--down { color: var(--color-difference-down); }
 
 .phase-card__header {
   display: flex;

@@ -64,6 +64,9 @@
   --color-loss-bg: rgba(244, 63, 94, 0.12);
   --color-loss-glow: rgba(244, 63, 94, 0.25);
   --color-success: #10B981;
+  /* The difference between two homes: soft, and over 10:1 on a card */
+  --color-difference-up: #FCA5A5;
+  --color-difference-down: #6EE7B7;
   --color-warning: #F59E0B;
   --z-header: 500;
   --z-tooltip: 900;

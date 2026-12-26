@@ -174,7 +174,7 @@ export default function PhaseComparisonTable({ entries, others, phases = [], sta
                     </td>
                   ))}
                   {row.difference !== null && (
-                    <td role="cell" className="compare-table__difference">
+                    <td role="cell" className={`compare-table__difference${row.direction ? ` compare-table__difference--${row.direction}` : ''}`}>
                       <Amount text={row.difference} />
                     </td>
                   )}
