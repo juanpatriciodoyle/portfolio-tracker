@@ -1,5 +1,5 @@
 import { CircleMinus, Plus, X } from 'lucide-react';
-import { Fragment, useId, useRef } from 'react';
+import { Fragment, useEffect, useId, useRef } from 'react';
 import { MAX_COMPARED_PHASES, MIN_COMPARED_PHASES, type LivingPhaseDto, type TimelineEntryDto } from '../../contracts';
 import type { ComparisonState } from '../../hooks/usePhaseComparison';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -7,6 +7,7 @@ import { intlLocale } from '../../i18n/locale';
 import { useTranslation } from '../../i18n/useTranslation';
 import { COMPARISON_NARROW_QUERY } from '../../lib/breakpoints';
 import { formatPercent } from '../../lib/money';
+import { prefersReducedMotion } from '../../lib/prefersReducedMotion';
 import { barSlide } from '../../lib/scale';
 import { buildComparisonTable, describeConversion, homeNames, inAnswerCurrency, SIGNIFICANT_DIFFERENCE } from './comparisonTable';
 import { RATE_SOURCE_LABELS } from './labels';
@@ -23,6 +24,15 @@ interface PhaseComparisonTableProps {
   /** Adds a home to the comparison, or takes one out. */
   onToggle: (phaseId: string) => void;
   onClose: () => void;
+  /** True from the tap that opens the comparison until it has been followed here. */
+  justOpened?: boolean;
+  onShown?: () => void;
+}
+
+/** Focus moves to the title, which comes into view clear of the bar at the top (its scroll margin is in `profile.css`). */
+function showTitle(title: HTMLHeadingElement | null, where: ScrollIntoViewOptions) {
+  title?.focus({ preventScroll: true });
+  title?.scrollIntoView?.(where);
 }
 
 /** An amount that may take a second line between its currency and its number in a narrow column, and never inside either. */
@@ -40,15 +50,14 @@ function Amount({ text }: { text: string }) {
 }
 
 /** Two to four homes as columns, a bar under each amount. Only what differs by more than a few percent is listed. */
-export default function PhaseComparisonTable({ entries, others, phases = [], state, onToggle, onClose }: PhaseComparisonTableProps) {
+export default function PhaseComparisonTable({ entries, others, phases = [], state, onToggle, onClose, justOpened = false, onShown }: PhaseComparisonTableProps) {
   const { t, locale } = useTranslation();
   const headingId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   // The button just pressed leaves with the change it makes: focus stays in the comparison instead of falling to the page.
+  // Pressed far down the table, the title is above the screen and comes back into view.
   const toggle = (phaseId: string) => {
-    title.current?.focus({ preventScroll: true });
-    // Pressed far down the table, the title is above the screen: it comes back into view, clear of the bar at the top.
-    title.current?.scrollIntoView?.({ block: 'nearest' });
+    showTitle(title.current, { block: 'nearest' });
     onToggle(phaseId);
   };
   const currencyOnce = useMediaQuery(COMPARISON_NARROW_QUERY);
@@ -64,6 +73,13 @@ export default function PhaseComparisonTable({ entries, others, phases = [], sta
   const unconvertible = needsConversion && answer?.comparable === false ? answer.currencies : null;
   const waiting = needsConversion && state.status === 'loading';
   const threshold = formatPercent(SIGNIFICANT_DIFFERENCE);
+  // It opens above the card that was tapped, which on a phone is above the screen: the page travels up to it. Figures still
+  // on their way would make it taller under a moving page, which jumps, so it sets off once they are in.
+  useEffect(() => {
+    if (!justOpened || waiting) return;
+    showTitle(title.current, { block: 'start', behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
+    onShown?.();
+  }, [justOpened, waiting, onShown]);
 
   const homes = [...entries, ...others];
   const names = new Map(homeNames(homes).map((name, index) => [homes[index].phaseId, name]));

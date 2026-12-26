@@ -12,6 +12,9 @@ import { useProfile } from '../../hooks/useProfile';
 import { useBenchmarks } from '../../hooks/useBenchmarks';
 import { useCapitalHorizon } from '../../hooks/useCapitalHorizon';
 import { useArrangement } from '../../hooks/useArrangement';
+import { useGlide } from '../../hooks/useGlide';
+import { Glides } from '../Glide';
+import Unfold from '../Unfold';
 import { arrangementFacts } from '../../lib/arrangement';
 import { useSecondSalary } from '../../hooks/useSecondSalary';
 import BenchmarksCard from './BenchmarksCard';
@@ -83,6 +86,22 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
   const profileApi = useProfile();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
+  /** Set by the tap that opens the comparison, until it has been followed there: coming back to its tab moves nothing. */
+  const [comparisonJustOpened, setComparisonJustOpened] = useState(false);
+  /** Goes up to start the comparison's box over, which takes it away at once. */
+  const [comparisonBox, setComparisonBox] = useState(0);
+  const phasesHeader = useRef<HTMLDivElement>(null);
+  const { glide } = useGlide();
+  /**
+   * The comparison opens, closes and grows under the "Living phases" header. With that place on screen, what is below
+   * glides. With it above the screen, the browser moves the scroll to keep what is under the finger still, and a glide on
+   * top would throw that off. Says whether it glided.
+   */
+  const glideWhereSeen = useCallback(() => {
+    const seen = (phasesHeader.current?.getBoundingClientRect().bottom ?? 0) >= 0;
+    if (seen) glide();
+    return seen;
+  }, [glide]);
   // A refresh while the first-time flow was open brings it back on the step the person was on; coming back later does not.
   const onboardingFlow = useResumableFlow(ONBOARDING_KEY, onboardingDraftSchema);
   const [editor, setEditor] = useState<EditorState>(() => (onboardingFlow.resumable ? { mode: 'onboarding' } : null));
@@ -138,7 +157,17 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
     .filter((entry): entry is TimelineEntryDto => entry !== undefined);
   // Homes in different currencies need the server's exchange rates; one currency reads straight from the timeline.
   const needsConversion = new Set(picked.map((entry) => entry.currency)).size > 1;
-  const comparison = usePhaseComparison(phasesApi.compare, needsConversion ? picked.map((entry) => entry.phaseId) : null, entries);
+  // The figures in one currency arrive after the comparison has opened and make it taller: what is below glides for them too.
+  const askComparison = phasesApi.compare;
+  const compare = useCallback(
+    async (phaseIds: readonly string[]) => {
+      const result = await askComparison(phaseIds);
+      glideWhereSeen();
+      return result;
+    },
+    [askComparison, glideWhereSeen]
+  );
+  const comparison = usePhaseComparison(compare, needsConversion ? picked.map((entry) => entry.phaseId) : null, entries);
 
   const editingPhase = editor?.mode === 'edit' ? (phases.find((phase) => phase.id === editor.phaseId) ?? null) : null;
   const phaseWizardOpen = editor?.mode === 'create' || (editor?.mode === 'edit' && editingPhase !== null);
@@ -229,8 +258,25 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
     profileApi.reload();
   };
 
-  const toggleCompare = (phaseId: string) =>
+  /** Opening or closing. A comparison closing above the screen leaves no fading copy to be drawn over it. */
+  const shiftComparison = (closing: boolean) => {
+    if (!glideWhereSeen() && closing) setComparisonBox((box) => box + 1);
+  };
+
+  const toggleCompare = (phaseId: string) => {
+    const adding = !compareIds.includes(phaseId);
+    const opens = adding && picked.length === MIN_COMPARED_PHASES - 1;
+    const closes = !adding && picked.length === MIN_COMPARED_PHASES;
+    if (opens) setComparisonJustOpened(true);
+    // A home joining an open comparison moves nothing.
+    if (opens || closes) shiftComparison(closes);
     setCompareIds((previous) => (previous.includes(phaseId) ? previous.filter((id) => id !== phaseId) : [...previous.slice(-(MAX_COMPARED_PHASES - 1)), phaseId]));
+  };
+
+  const closeComparison = () => {
+    shiftComparison(true);
+    setCompareIds([]);
+  };
 
   const submitPhase = async (payload: PhasePayload): Promise<MutationResult<unknown>> => {
     if (editor?.mode === 'edit') {
@@ -264,6 +310,8 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
     const result = await phasesApi.deletePhase(phaseId);
     if (result.ok) {
       setExpandedId((current) => (current === phaseId ? null : current));
+      // A deleted home leaves the comparison as from its card, before the reload takes it from under the screen.
+      if (compareIds.includes(phaseId)) toggleCompare(phaseId);
       announce(t('profile.announce.phaseDeleted'));
     }
     return result;
@@ -273,8 +321,9 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
     <div className="profile-page">
       <SkipLink />
       <header className="profile-page__header">
-        <button type="button" className="profile-back" onClick={onBack}>
-          <ArrowLeft size={16} aria-hidden="true" /> {t('profile.back')}
+        {/* Named in full for screen readers too where the narrowest phones show the arrow alone. */}
+        <button type="button" className="profile-back" aria-label={t('profile.back')} onClick={onBack}>
+          <ArrowLeft size={16} aria-hidden="true" /> <span className="profile-back__label">{t('profile.back')}</span>
         </button>
         <h1 className="profile-page__title">{t('profile.title')}</h1>
         <LanguageSelector />
@@ -343,7 +392,7 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
               {tab === 'living' && (
                 <div role="tabpanel" id={panelId('living')} aria-labelledby={tabId('living')} className="profile-panel">
                 <section aria-labelledby="living-phases-heading" className="profile-phases">
-                  <div className="profile-section__header">
+                  <div className="profile-section__header" ref={phasesHeader}>
                     <h2 className="profile-section__title" id="living-phases-heading">
                       {t('profile.livingPhases')}
                     </h2>
@@ -359,17 +408,20 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
                     )}
                   </div>
 
-                  {picked.length >= MIN_COMPARED_PHASES && (
+                  <Unfold key={comparisonBox} open={picked.length >= MIN_COMPARED_PHASES}>
                     <PhaseComparisonTable
                       entries={picked}
                       others={entries.filter((entry) => !compareIds.includes(entry.phaseId))}
                       phases={phases}
                       state={comparison}
                       onToggle={toggleCompare}
-                      onClose={() => setCompareIds([])}
+                      onClose={closeComparison}
+                      justOpened={comparisonJustOpened}
+                      onShown={() => setComparisonJustOpened(false)}
                     />
-                  )}
+                  </Unfold>
 
+                  <Glides>
                   {phases.length === 0 ? (
                     // With no profile either, the single first-time card below leads the way: one button, not two.
                     profileEmpty ? null : (
@@ -397,17 +449,21 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
                       announce={announce}
                     />
                   )}
+                  </Glides>
                 </section>
-              {profileApi.status === 'ready' && profileApi.profile && profileEmpty && (
-                <section className="profile-card profile-empty" aria-label={t('profile.aboutYou')}>
-                  <h2 className="profile-empty__title">{t('profile.aboutYou')}</h2>
-                  <button type="button" className="btn-primary-apply profile-empty__action" onClick={openOnboarding}>
-                    {t('profile.tellUs')}
-                  </button>
-                </section>
-              )}
-              {profileApi.status === 'ready' && profileApi.profile && !profileEmpty && (
-                <ProfileForm profile={profileApi.profile} onSave={profileApi.save} announce={announce} />
+              {profileApi.status === 'ready' && profileApi.profile && (
+                <Glides>
+                  {profileEmpty ? (
+                    <section className="profile-card profile-empty" aria-label={t('profile.aboutYou')}>
+                      <h2 className="profile-empty__title">{t('profile.aboutYou')}</h2>
+                      <button type="button" className="btn-primary-apply profile-empty__action" onClick={openOnboarding}>
+                        {t('profile.tellUs')}
+                      </button>
+                    </section>
+                  ) : (
+                    <ProfileForm profile={profileApi.profile} onSave={profileApi.save} announce={announce} />
+                  )}
+                </Glides>
               )}
                 </div>
               )}
@@ -453,10 +509,12 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
             </>
           )}
 
-          <footer className="profile-account">
-            <a href={PRIVACY_PATH}>{t('privacy.link')}</a>
-            {!isGuest && <DeleteAccount onDeleted={onAccountDeleted ?? onSignedOut} />}
-          </footer>
+          <Glides>
+            <footer className="profile-account">
+              <a href={PRIVACY_PATH}>{t('privacy.link')}</a>
+              {!isGuest && <DeleteAccount onDeleted={onAccountDeleted ?? onSignedOut} />}
+            </footer>
+          </Glides>
         </div>
       </main>
 

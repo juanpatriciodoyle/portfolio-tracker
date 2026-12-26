@@ -2,8 +2,10 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ENCRYPTION_NOT_CONFIGURED, type BillingRecordDto, type LivingPhaseDto, type ProfileData, type TimelineEntryDto } from '../../../contracts';
+import { GlideContext } from '../../../hooks/useGlide';
 import * as client from '../../../lib/apiClient';
 import { ApiError, type RequestOptions } from '../../../lib/apiClient';
+import { REDUCED_MOTION_QUERY } from '../../../lib/prefersReducedMotion';
 import { makeBill, makeCapitalHorizon, makeEntry, makePhase, makeProfile, makeSecondSalary, makeUsageAnalytics } from '../../../test/fixtures';
 import { chooseCountry, clickContinue } from '../../../test/wizardHelpers';
 import ProfilePage from '../ProfilePage';
@@ -262,6 +264,167 @@ describe('ProfilePage comparing', () => {
 
     expect(screen.queryByRole('button', { name: 'Close comparison' })).not.toBeInTheDocument();
     expect(within(cardFor('Madrid')).getByRole('button', { name: 'Compare' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  const porto = makeEntry({ phaseId: 'p3', name: 'Porto', city: 'Porto', countryCode: 'PT', status: 'past', startDate: '2017-01-01', endDate: '2019-12-31' });
+  const threeHomes = () =>
+    serve({
+      phases: [madrid, lisbon, makePhase({ id: 'p3', name: 'Porto', city: 'Porto', startDate: '2017-01-01', endDate: '2019-12-31', fixedCosts: [] })],
+      entries: [madridEntry, lisbonEntry, porto],
+    });
+  const pick = (name: string) => fireEvent.click(within(cardFor(name)).getByRole('button', { name: 'Compare' }));
+  const comparisonTitle = (homes: number) => screen.getByRole('heading', { level: 2, name: `Comparing ${homes} homes` });
+  const watchScrolling = () => vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+
+  it('goes to the comparison on the tap that opens it, and for no tap after that', async () => {
+    const shown = watchScrolling();
+    threeHomes();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Living phases' });
+
+    pick('Madrid');
+    expect(shown).not.toHaveBeenCalled();
+
+    pick('Lisbon');
+    expect(comparisonTitle(2)).toHaveFocus();
+    expect(shown.mock.contexts).toEqual([comparisonTitle(2)]);
+    expect(shown).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+
+    pick('Porto'); // a third
+    pick('Porto'); // and back to two
+    expect(shown).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close comparison' }));
+    pick('Madrid');
+    pick('Lisbon');
+    expect(shown).toHaveBeenCalledTimes(2);
+    shown.mockRestore();
+  });
+
+  it('waits for the figures in one currency before going there, and glides as they arrive', async () => {
+    // They make the comparison much taller: a page travelling while that happens jumps.
+    const shown = watchScrolling();
+    const glide = vi.fn();
+    serve({ entries: [madridEntry, { ...lisbonEntry, currency: 'USD' }] });
+    render(
+      <GlideContext.Provider value={{ glide, gliding: false, asked: 0 }}>
+        <ProfilePage onBack={vi.fn()} onSignedOut={vi.fn()} />
+      </GlideContext.Provider>
+    );
+    await screen.findByRole('heading', { name: 'Living phases' });
+
+    pick('Madrid');
+    pick('Lisbon');
+    expect(shown).not.toHaveBeenCalled();
+    expect(glide).toHaveBeenCalledTimes(1); // the opening
+
+    await screen.findByRole('table');
+    expect(comparisonTitle(2)).toHaveFocus();
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(glide).toHaveBeenCalledTimes(2); // the figures
+    shown.mockRestore();
+  });
+
+  it('goes there without the travel when less motion is asked for', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === REDUCED_MOTION_QUERY, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const shown = watchScrolling();
+    serve();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Living phases' });
+
+    pick('Madrid');
+    pick('Lisbon');
+
+    expect(shown).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
+    shown.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('stays put when the tab is left and come back to', async () => {
+    const shown = watchScrolling();
+    serve();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Living phases' });
+    pick('Madrid');
+    pick('Lisbon');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Goals' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Money in and out' }));
+
+    expect(comparisonTitle(2)).not.toHaveFocus();
+    expect(shown).toHaveBeenCalledTimes(1);
+    shown.mockRestore();
+  });
+
+  it('glides what is below only as the comparison opens or closes', async () => {
+    const glide = vi.fn();
+    threeHomes();
+    render(
+      <GlideContext.Provider value={{ glide, gliding: false, asked: 0 }}>
+        <ProfilePage onBack={vi.fn()} onSignedOut={vi.fn()} />
+      </GlideContext.Provider>
+    );
+    await screen.findByRole('heading', { name: 'Living phases' });
+
+    pick('Madrid');
+    expect(glide).not.toHaveBeenCalled();
+    pick('Lisbon');
+    expect(glide).toHaveBeenCalledTimes(1);
+    pick('Porto');
+    expect(glide).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close comparison' }));
+    expect(glide).toHaveBeenCalledTimes(2);
+
+    pick('Madrid');
+    pick('Lisbon');
+    pick('Lisbon'); // closed from a card
+    expect(glide).toHaveBeenCalledTimes(4);
+  });
+
+  it('glides nothing, and leaves no fading copy, when the comparison’s place is above the screen', async () => {
+    // Far down the page the browser keeps the tapped card still by moving the scroll: a glide on top would throw it off.
+    const above = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -900, 300, 40));
+    const shown = watchScrolling();
+    const glide = vi.fn();
+    serve();
+    const view = render(
+      <GlideContext.Provider value={{ glide, gliding: false, asked: 0 }}>
+        <ProfilePage onBack={vi.fn()} onSignedOut={vi.fn()} />
+      </GlideContext.Provider>
+    );
+    await screen.findByRole('heading', { name: 'Living phases' });
+
+    pick('Madrid');
+    pick('Lisbon');
+    expect(comparisonTitle(2)).toHaveFocus(); // still followed there
+    pick('Lisbon');
+
+    expect(glide).not.toHaveBeenCalled();
+    expect(view.container.querySelector('.phase-comparison')).toBeNull();
+    above.mockRestore();
+    shown.mockRestore();
+  });
+
+  it('lets a deleted home leave the comparison as it would from its card', async () => {
+    // Before the reload takes it: far down the page, that would draw a fading copy of the comparison over the screen.
+    const glide = vi.fn();
+    serve();
+    render(
+      <GlideContext.Provider value={{ glide, gliding: false, asked: 0 }}>
+        <ProfilePage onBack={vi.fn()} onSignedOut={vi.fn()} />
+      </GlideContext.Provider>
+    );
+    await screen.findByRole('heading', { name: 'Living phases' });
+    pick('Madrid');
+    pick('Lisbon');
+
+    fireEvent.click(within(cardFor('Lisbon')).getByRole('button', { name: /Lisbon/ }));
+    fireEvent.click(within(cardFor('Lisbon')).getByRole('button', { name: /Delete phase/ }));
+    fireEvent.click(within(cardFor('Lisbon')).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(glide).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('button', { name: 'Close comparison' })).not.toBeInTheDocument();
   });
 
   it('keeps the four most recent choices', async () => {

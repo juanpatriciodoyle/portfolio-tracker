@@ -66,10 +66,17 @@
 @media (max-width: 360px) {
   .profile-page__header { gap: 8px; }
 }
+/* Narrower still, the row has no room for Back's word beside the title: the arrow stands for it. */
+@media (max-width: 359px) {
+  .profile-back { min-width: var(--touch-target); }
+  .profile-back__label { display: none; }
+}
 
 .profile-page__title {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--text-title);
+  /* One line in the bar: the bar stays as tall as its buttons. */
+  line-height: 1.2;
   font-weight: 700;
   letter-spacing: -0.5px;
   color: var(--text-heading);
@@ -1218,6 +1225,9 @@
 }
 
 /* ---------- Comparison ---------- */
+
+/* The browser holds the scroll by a card below, never by the comparison or its box, which may be leaving or changing size. */
+.profile-phases > .unfold { overflow-anchor: none; }
 
 .phase-comparison {
   display: flex;
