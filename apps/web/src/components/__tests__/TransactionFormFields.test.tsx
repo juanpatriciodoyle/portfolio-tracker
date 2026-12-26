@@ -172,7 +172,7 @@ describe('TransactionForm: what the asset search fills in', () => {
 
     expect(screen.getByLabelText('Region / Geography')).toHaveValue('');
     const button = screen.getByRole('button', { name: 'Save transaction' });
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAccessibleDescription('To save, choose the region this is in.');
     fireEvent.submit(button.closest('form')!);
     expect(authorizedFetch).not.toHaveBeenCalled();

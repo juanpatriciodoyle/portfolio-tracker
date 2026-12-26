@@ -83,13 +83,13 @@ describe('TransactionForm: correcting a transaction', () => {
   it('cannot be saved until something has changed', () => {
     render(<TransactionForm editing={buy} currency="EUR" />);
     const save = screen.getByRole('button', { name: 'Save changes' });
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.change(screen.getByLabelText('Total amount paid'), { target: { value: '1850' } });
-    expect(save).toBeEnabled();
+    expect(save).not.toHaveAttribute('aria-disabled');
 
     fireEvent.change(screen.getByLabelText('Total amount paid'), { target: { value: '1800.00' } });
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('cannot be saved with a figure left empty, even when another one changed', () => {
@@ -97,10 +97,10 @@ describe('TransactionForm: correcting a transaction', () => {
     const save = screen.getByRole('button', { name: 'Save changes' });
 
     fireEvent.change(screen.getByLabelText('Broker fee'), { target: { value: '3' } });
-    expect(save).toBeEnabled();
+    expect(save).not.toHaveAttribute('aria-disabled');
 
     fireEvent.change(screen.getByLabelText('Total amount paid'), { target: { value: '' } });
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute('aria-disabled', 'true');
     expect(save).toHaveAccessibleDescription('To save, enter the amount.');
   });
 
@@ -148,7 +148,7 @@ describe('TransactionForm: correcting a transaction', () => {
 
     expect(await screen.findByText(/a later transaction depends on it \(sale of AAPL, Apr 1, 2026\)/)).toBeInTheDocument();
     expect(onSuccess).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save changes' })).not.toHaveAttribute('aria-disabled');
   });
 
   it('says so when the transaction is already gone', async () => {
@@ -184,6 +184,6 @@ describe('TransactionForm: correcting a transaction', () => {
     const box = screen.getByRole('checkbox', { name: /Paid with cash/ });
     expect(within(box.closest('label')!).getByText('Available: €3,000')).toBeInTheDocument();
     fireEvent.click(box);
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save changes' })).not.toHaveAttribute('aria-disabled');
   });
 });

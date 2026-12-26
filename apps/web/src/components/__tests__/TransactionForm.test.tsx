@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { openDetails } from '../../test/formHelpers';
 import TransactionForm from '../TransactionForm';
@@ -122,7 +122,7 @@ describe('TransactionForm: the Sold tab only sells what is owned', () => {
   it('says nothing can be sold, and cannot be confirmed, with no open positions', () => {
     openSold([]);
     expect(screen.getByText('You do not hold anything you can sell yet')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toHaveAttribute('aria-disabled', 'true');
     // There is nothing to choose, so nothing is asked for.
     expect(screen.queryByText(/^To save/)).not.toBeInTheDocument();
   });
@@ -165,7 +165,7 @@ describe('TransactionForm: the Sold tab only sells what is owned', () => {
     fireEvent.change(screen.getByPlaceholderText(/10.5 or 0.025/i), { target: { value: '11' } });
     fireEvent.change(screen.getByPlaceholderText(/1500.00/), { target: { value: '100' } });
     expect(screen.getByRole('alert')).toHaveTextContent('You only hold 10 units.');
-    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Save transaction' })).toHaveAccessibleDescription('To save, correct the quantity.');
   });
 
@@ -173,10 +173,10 @@ describe('TransactionForm: the Sold tab only sells what is owned', () => {
     openSold();
     pick('AAPL');
     fireEvent.change(screen.getByPlaceholderText(/10.5 or 0.025/i), { target: { value: '4' } });
-    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.change(screen.getByPlaceholderText(/1500.00/), { target: { value: '100' } });
-    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).not.toHaveAttribute('aria-disabled');
   });
 });
 
@@ -191,15 +191,15 @@ describe('TransactionForm: it can be saved only once it is complete', () => {
 
   it('keeps a purchase waiting, saying what for, until everything is in', () => {
     render(<TransactionForm />);
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
     expect(save()).toHaveAccessibleDescription('To save, choose a stock, fund or crypto.');
 
     type(instrument(), 'AAPL');
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
     expect(save()).toHaveAccessibleDescription('To save, enter the amount.');
 
     type(screen.getByLabelText('Total amount paid'), '1800');
-    expect(save()).toBeEnabled();
+    expect(save()).not.toHaveAttribute('aria-disabled');
     expect(save()).not.toHaveAccessibleDescription();
     expect(screen.queryByText(/^To save/)).not.toBeInTheDocument();
   });
@@ -210,20 +210,38 @@ describe('TransactionForm: it can be saved only once it is complete', () => {
   ])('keeps a %s waiting for its amount', (kind, amount) => {
     render(<TransactionForm />);
     fireEvent.click(screen.getByRole('button', { name: kind }));
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
 
     type(screen.getByLabelText(amount), '0');
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
 
     type(screen.getByLabelText(amount), '500');
-    expect(save()).toBeEnabled();
+    expect(save()).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('stays in reach while it waits: it takes focus, sending saves nothing, and the line is announced', async () => {
+    render(<TransactionForm />);
+    const sent = () => vi.mocked(globalThis.fetch).mock.calls.filter(([url]) => url === '/api/transactions');
+    const send = () => act(async () => void fireEvent.submit(save().closest('form')!));
+    type(instrument(), 'AAPL');
+
+    save().focus();
+    expect(save()).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('To save, enter the amount.');
+    await send();
+    expect(sent()).toHaveLength(0);
+
+    // The same sending does save once it is complete, so the check above means something.
+    type(screen.getByLabelText('Total amount paid'), '1800');
+    await send();
+    expect(sent()).toHaveLength(1);
   });
 
   it('waits again when something that was in is taken out', () => {
     render(<TransactionForm />);
     type(instrument(), 'AAPL');
     type(screen.getByLabelText('Total amount paid'), '1800');
-    expect(save()).toBeEnabled();
+    expect(save()).not.toHaveAttribute('aria-disabled');
 
     for (const [label, hint] of [
       ['Quantity', 'To save, enter the quantity.'],
@@ -232,10 +250,10 @@ describe('TransactionForm: it can be saved only once it is complete', () => {
       const field = screen.getByLabelText(label) as HTMLInputElement;
       const was = field.value;
       type(field, '');
-      expect(save()).toBeDisabled();
+      expect(save()).toHaveAttribute('aria-disabled', 'true');
       expect(save()).toHaveAccessibleDescription(hint);
       type(field, was);
-      expect(save()).toBeEnabled();
+      expect(save()).not.toHaveAttribute('aria-disabled');
     }
   });
 });

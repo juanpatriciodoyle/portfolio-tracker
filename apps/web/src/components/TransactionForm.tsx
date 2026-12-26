@@ -686,17 +686,17 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
             </div>
           )}
 
-          {hint && (
-            <p className="tx-footer__hint" id={`${fieldId}-hint`}>
-              {hint}
-            </p>
-          )}
+          {/* Always here, so that a screen reader says each new line; empty, it takes no room. */}
+          <p className="tx-footer__hint" id={`${fieldId}-hint`} role="status">
+            {hint}
+          </p>
 
           {/* Primary Blue Confirm Button */}
           <button
             type="submit"
             className="tx-submit"
-            disabled={cannotSave}
+            // Not `disabled`: the button stays in reach, and pressing it or Enter lets the browser go to what is empty.
+            aria-disabled={cannotSave || undefined}
             aria-busy={isSubmitting}
             aria-describedby={hint ? `${fieldId}-hint` : undefined}
             style={{

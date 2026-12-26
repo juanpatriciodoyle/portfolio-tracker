@@ -76,7 +76,7 @@ describe('TransactionForm: the short form for a first investment', () => {
     fireEvent.change(screen.getByLabelText('Total paid, in euros'), { target: { value: '10' } });
     expect(details()).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('To save, choose the region this is in.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toHaveAttribute('aria-disabled', 'true');
 
     // It can be folded again, and it is not opened a second time.
     fireEvent.click(details());
@@ -97,7 +97,7 @@ describe('TransactionForm: the short form for a first amount of cash', () => {
 
     expect(screen.getByLabelText('Amount, in euros')).toHaveFocus();
     expect(screen.queryByLabelText(/Stock, fund or crypto/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(details());
     expect(screen.getByLabelText('Broker fee')).toBeInTheDocument();
     expect(screen.queryByLabelText('Region / Geography')).not.toBeInTheDocument();

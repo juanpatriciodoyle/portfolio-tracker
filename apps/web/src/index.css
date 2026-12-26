@@ -242,7 +242,7 @@ button {
   transition: transform var(--spring-press);
 }
 /* Every button gives under the finger; `:where` keeps it easy for a large surface to ask for less. */
-button:where(:not(:disabled)):active {
+button:where(:not(:disabled, [aria-disabled='true'])):active {
   transform: scale(0.97);
 }
 /* The choices of a segmented control hold the sliding mark: a transformed button would trap it above its neighbours'
@@ -2610,6 +2610,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .tx-details__body { display: flex; flex-direction: column; gap: 16px; }
 .tx-footer { display: flex; flex-direction: column; gap: 12px; }
 .tx-footer__hint { margin: 8px 0 0; font-size: 13px; color: var(--text-secondary); }
+.tx-footer__hint:empty { position: absolute; margin: 0; }
 /* Today's date reads as the word: the native field stays underneath, with its calendar and typing. */
 .date-field { position: relative; display: block; }
 .date-field__input { color: var(--text-primary); }
