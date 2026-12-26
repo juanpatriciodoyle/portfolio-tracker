@@ -2251,7 +2251,6 @@
   gap: 12px;
   margin-top: var(--space-block);
   padding-top: var(--space-row);
-  border-top: 1px solid var(--border-divider-color);
 }
 .profile-account a { font-size: var(--text-xs); color: var(--text-muted); }
 .profile-account a:hover { color: var(--text-primary); }

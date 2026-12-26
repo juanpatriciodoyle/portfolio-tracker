@@ -156,7 +156,6 @@
   /* The faint light along the top edge of the one raised panel */
   --rim-light: rgba(255, 255, 255, 0.16);
   --space-section: 80px;
-  --section-inset: 40px;
   /* How wide a screen's content gets: Home and Profile share it, so their left edge stays put between the two. */
   --content-width: 1200px;
   /* Titles: clearly above the body text, so each section announces itself */
@@ -579,7 +578,6 @@ select:disabled {
   flex-wrap: wrap;
   margin: 0;
   list-style: none;
-  border-top: 1px solid var(--border-card-color);
   padding: 14px 0 0;
 }
 
@@ -871,7 +869,8 @@ select:disabled {
   text-align: right;
 }
 
-.dashboard-table__body tr {
+/* Between rows only: under the last one there is just the room before what follows. */
+.dashboard-table__body tr:not(:last-child) {
   border-bottom: 1px solid var(--border-divider-color);
 }
 
@@ -985,7 +984,6 @@ select:disabled {
   align-items: center;
   justify-content: space-between;
   padding: 14px 16px 8px 16px;
-  border-top: 1px solid var(--border-divider-color);
 }
 
 .dashboard-flat-button {
@@ -1352,14 +1350,11 @@ select:disabled {
   flex-wrap: wrap;
   gap: 12px;
 }
-/* Cash is one line between two section lines: the same room under it as over it, so it sits in the middle. */
-.cash-row.home-section { margin-bottom: calc(var(--section-inset) - var(--space-section)); }
 /* With room for both, cash and allocation share a row instead of each taking an almost empty band. */
 .home-split { display: flex; flex-direction: column; gap: var(--space-section); }
 @media (min-width: 1000px) {
   .home-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; align-items: start; }
   .home-split > .cash-row { flex-direction: column; align-items: flex-start; }
-  .home-split > .cash-row.home-section { margin-bottom: 0; }
   /* The summary stays in its column; what "Explore" opens runs across both, so it opens wide and not tall: the donut in
      the room under Cash, its list under the summary. The two columns are equal, hence the arithmetic. */
   .home-split .allocation-explorer { width: calc(200% + 48px); margin-left: calc(-100% - 48px); }
@@ -1595,12 +1590,6 @@ input, textarea { caret-color: var(--accent-blue-light); }
   letter-spacing: -0.025em;
   color: var(--text-heading);
 }
-/* Where one section ends and the next begins: a line across, then room, then the title. */
-.home-section {
-  padding-top: var(--section-inset);
-  border-top: 1px solid var(--border-hover);
-}
-
 /* Home and Profile settle in when one replaces the other */
 .home__inner,
 .profile-page { animation: view-in var(--motion-step) var(--ease-out) backwards; }
@@ -2031,7 +2020,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
   /* The groups of the actions take part in the header's own rows, so the Demo chip can share one of them. */
   .app-header__actions { display: contents; }
   .home { padding: 28px 16px 72px; }
-  :root { --space-section: 48px; --section-inset: 32px; --text-title: 1.5rem; }
+  :root { --space-section: 48px; --text-title: 1.5rem; }
   .hero__split { gap: 28px; }
 }
 @media (max-width: 520px) {
@@ -2390,12 +2379,11 @@ input, textarea { caret-color: var(--accent-blue-light); }
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px 40px;
+  /* Room for the quiet prompt, which has no surface of its own: it also keeps the chart's drag handle off its link. */
   padding: 24px 0;
-  border-top: 1px solid var(--border-divider-color);
-  border-bottom: 1px solid var(--border-divider-color);
 }
-/* The two cards are surfaces of their own: no rules around them. */
-.goals-strip--cards { flex-direction: column; flex-wrap: nowrap; align-items: stretch; padding: 0; border: 0; }
+/* The two cards are surfaces of their own and need none. */
+.goals-strip--cards { flex-direction: column; flex-wrap: nowrap; align-items: stretch; padding: 0; }
 .goals-strip--cards .goals-strip__link { align-self: flex-end; }
 .goals-strip__cards { display: flex; flex-wrap: wrap; gap: 16px; }
 .goal-card { flex: 1 1 280px; display: flex; flex-direction: column; gap: 8px; padding: 20px 24px; border-radius: 16px; }
