@@ -1,12 +1,8 @@
-import { AnimatePresence } from 'motion/react';
-import { useRef, useState } from 'react';
 import { useLandingFocus } from '../hooks/useLandingFocus';
 import { useLivingPhases } from '../hooks/useLivingPhases';
 import { useProfile } from '../hooks/useProfile';
-import { useResumableFlow } from '../hooks/useStepDraft';
 import { useTranslation } from '../i18n/useTranslation';
 import OnboardingWizard from './profile/OnboardingWizard';
-import { ONBOARDING_KEY, onboardingDraftSchema } from './profile/onboardingFlow';
 import type { RecordedTransaction } from './TransactionForm';
 // The questions are the profile page's own, and so are their styles.
 import './profile/profile.css';
@@ -18,81 +14,71 @@ interface FirstMonthProps {
   currency: string;
   /** What the account already greets the person with: it becomes their name, so nobody is asked for it. */
   accountName: string;
+  /** Which question is up, for the progress the dialog shows. */
+  onStepChange: (step: number) => void;
   /** The home lived in today was saved. */
   onSaved: () => void;
   onSkip: () => void;
-  onOpenProfile: () => void;
 }
 
-/** The second step of a new account: the three questions about their month, asked right here on Home. */
-export default function FirstMonth({ recorded, currency, accountName, onSaved, onSkip, onOpenProfile }: FirstMonthProps) {
+/** The second step of the first run: the three questions about their month, in the same dialog, fitted to what was saved. */
+export default function FirstMonth({ recorded, currency, accountName, onStepChange, onSaved, onSkip }: FirstMonthProps) {
   const { t } = useTranslation();
-  const question = useLandingFocus<HTMLHeadingElement>();
   const profile = useProfile();
   const homes = useLivingPhases();
-  // A refresh while the questions were open brings them back, as on the profile page.
-  const flow = useResumableFlow(ONBOARDING_KEY, onboardingDraftSchema);
-  const [open, setOpen] = useState(flow.resumable);
-  const saved = useRef(false);
+  const lead =
+    recorded?.type === 'BOUGHT' && recorded.name
+      ? t('firstSteps.month.leadInvestment', { name: recorded.name })
+      : recorded?.type === 'DEPOSIT'
+        ? t('firstSteps.month.leadCash')
+        : t('firstSteps.month.lead');
   const unreadable = [profile.status, homes.status].some((status) => status !== 'ready' && status !== 'loading');
 
-  const start = () => {
-    // The profile page says what is wrong and offers to try again.
-    if (unreadable) return onOpenProfile();
-    if (saved.current) return;
-    flow.opened();
-    setOpen(true);
-  };
-  const close = () => {
-    flow.closed();
-    setOpen(false);
-  };
-
-  const heading =
-    recorded?.type === 'BOUGHT' && recorded.name
-      ? t('firstSteps.month.afterInvestment', { name: recorded.name })
-      : recorded?.type === 'DEPOSIT'
-        ? t('firstSteps.month.afterCash')
-        : t('firstSteps.month.question');
-
-  return (
-    <>
-      <h2 ref={question} tabIndex={-1} className="first-steps__question">
-        {heading}
-      </h2>
-      <p className="first-steps__note">{t('firstSteps.month.note')}</p>
-      <div className="first-steps__actions">
-        <button type="button" className="header-primary" onClick={start}>
-          {t('profile.tellUs')}
+  if (unreadable) {
+    return (
+      <Message text={t('profile.errorFallback')}>
+        <button
+          type="button"
+          className="btn-secondary-cancel"
+          onClick={() => {
+            profile.reload();
+            homes.reload();
+          }}
+        >
+          {t('common.tryAgain')}
         </button>
         <button type="button" className="first-steps__quiet" onClick={onSkip}>
           {t('firstSteps.skip')}
         </button>
-      </div>
+      </Message>
+    );
+  }
+  if (!profile.profile || !homes.asOf) return <Message text={t('common.loading')} />;
 
-      {/* The home is reported once the dialog has left, so the card never goes from under it. */}
-      <AnimatePresence
-        onExitComplete={() => {
-          if (saved.current) onSaved();
-        }}
-      >
-        {open && profile.profile && homes.asOf && (
-          <OnboardingWizard
-            key="onboarding"
-            profile={profile.profile}
-            accountName={accountName}
-            defaultCurrency={currency}
-            today={homes.asOf}
-            onSaveProfile={profile.save}
-            onCreatePhase={(payload) => homes.createPhase(payload.create)}
-            onFinished={() => {
-              saved.current = true;
-              close();
-            }}
-            onClose={close}
-          />
-        )}
-      </AnimatePresence>
-    </>
+  return (
+    <OnboardingWizard
+      inline={{ lead, closeLabel: t('firstSteps.skip'), onStepChange }}
+      profile={profile.profile}
+      accountName={accountName}
+      defaultCurrency={currency}
+      today={homes.asOf}
+      onSaveProfile={profile.save}
+      onCreatePhase={(payload) => homes.createPhase(payload.create)}
+      onFinished={onSaved}
+      onClose={onSkip}
+    />
+  );
+}
+
+/** What stands in for the questions while they cannot be asked; focus stays in the dialog meanwhile. */
+function Message({ text, children }: { text: string; children?: React.ReactNode }) {
+  const line = useLandingFocus<HTMLParagraphElement>();
+  return (
+    <div className="first-steps__choose">
+      <p ref={line} tabIndex={-1} className="first-steps__note" role="status">
+        {text}
+      </p>
+      {children && <div className="first-steps__actions">{children}</div>}
+    </div>
   );
 }

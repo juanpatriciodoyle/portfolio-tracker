@@ -46,40 +46,31 @@ describe('homeView: which home to show', () => {
   });
 });
 
-describe('firstSteps: the one thing a new account is asked next', () => {
-  const nothingYet = { hasPortfolio: false, hasHome: false, skipped: [] } as const;
+describe('firstSteps: what a new account is asked next', () => {
+  const nothingYet = { hasPortfolio: false, hasHome: false, monthSkipped: false } as const;
 
   it('asks what the person has when nothing is known yet', () => {
-    expect(firstSteps(nothingYet)).toEqual({ ask: 'have', skipped: [], done: { have: false, month: false } });
+    expect(firstSteps(nothingYet)).toEqual({ ask: 'have', skipped: false, done: { have: false, month: false } });
+  });
+
+  it('never lets what the person has be put off, whatever else is known', () => {
+    for (const hasHome of [true, false, null]) expect(firstSteps({ hasPortfolio: false, hasHome, monthSkipped: true })).toMatchObject({ ask: 'have', skipped: false });
   });
 
   it('asks about their month once something is saved', () => {
-    expect(firstSteps({ ...nothingYet, hasPortfolio: true })).toEqual({ ask: 'month', skipped: [], done: { have: true, month: false } });
+    expect(firstSteps({ ...nothingYet, hasPortfolio: true })).toEqual({ ask: 'month', skipped: false, done: { have: true, month: false } });
   });
 
-  it('asks what they have when the home was saved first', () => {
-    expect(firstSteps({ ...nothingYet, hasHome: true })).toEqual({ ask: 'have', skipped: [], done: { have: false, month: true } });
+  it('keeps the month as one line when it is put off', () => {
+    expect(firstSteps({ ...nothingYet, hasPortfolio: true, monthSkipped: true })).toMatchObject({ ask: null, skipped: true });
   });
 
-  it('keeps a step that was put off as one line, and moves to the next', () => {
-    expect(firstSteps({ ...nothingYet, skipped: ['have'] })).toMatchObject({ ask: 'month', skipped: ['have'] });
-    expect(firstSteps({ ...nothingYet, hasPortfolio: true, skipped: ['month'] })).toMatchObject({ ask: null, skipped: ['month'] });
-  });
-
-  it('asks for nothing when both were put off, and still offers both', () => {
-    expect(firstSteps({ ...nothingYet, skipped: ['month', 'have'] })).toMatchObject({ ask: null, skipped: ['have', 'month'] });
-  });
-
-  it('forgets a skip once the step is done', () => {
-    expect(firstSteps({ ...nothingYet, hasPortfolio: true, skipped: ['have'] })).toMatchObject({ ask: 'month', skipped: [] });
-  });
-
-  it('is over for good when both are done', () => {
-    expect(firstSteps({ hasPortfolio: true, hasHome: true, skipped: ['have', 'month'] })).toEqual({ ask: null, skipped: [], done: { have: true, month: true } });
+  it('is over once both are there, whatever was put off before', () => {
+    expect(firstSteps({ hasPortfolio: true, hasHome: true, monthSkipped: true })).toEqual({ ask: null, skipped: false, done: { have: true, month: true } });
   });
 
   it('never asks for a home it could not read, nor lists it as put off', () => {
-    expect(firstSteps({ ...nothingYet, hasHome: null })).toMatchObject({ ask: 'have', skipped: [] });
-    expect(firstSteps({ hasPortfolio: true, hasHome: null, skipped: ['month'] })).toMatchObject({ ask: null, skipped: [] });
+    expect(firstSteps({ hasPortfolio: true, hasHome: null, monthSkipped: false })).toMatchObject({ ask: null, skipped: false });
+    expect(firstSteps({ hasPortfolio: true, hasHome: null, monthSkipped: true })).toMatchObject({ ask: null, skipped: false });
   });
 });

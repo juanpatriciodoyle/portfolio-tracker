@@ -8,6 +8,7 @@ import { correctionOf, type EditableTransaction } from '../lib/transactionRows';
 import { ASSET_CLASSES, normalizeAssetClass, sectorOf } from '../lib/assetClasses';
 import { listedSector, regionOf, REGIONS, SECTORS } from '../lib/instrumentFacts';
 import CurrencyIcon from './CurrencyIcon';
+import SlidingIndicator from './SlidingIndicator';
 import MoneyInput from './MoneyInput';
 import { useSubmitOnce } from '../hooks/useSubmitOnce';
 import OwnedHoldingPicker from './OwnedHoldingPicker';
@@ -26,7 +27,7 @@ export interface RecordedTransaction {
 interface TransactionFormProps {
   /** Saved. A new transaction says what it was; a correction says nothing. */
   onSuccess?: (recorded?: RecordedTransaction) => void;
-  /** The short form of a new account, for one kind: no heading or tabs, and what can be worked out is folded under "Details". */
+  /** The short form of a new account, for one kind: no heading or tabs. */
   first?: 'BOUGHT' | 'DEPOSIT';
   /** What the person holds today: the only things that can be sold. */
   positions?: SellablePosition[];
@@ -67,7 +68,7 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
   const [sector, setSector] = useState('Technology');
   /** The region the person chose, or a sale's holding carries; until then it is read from the symbol. */
   const [pickedRegion, setRegion] = useState('');
-  /** Only the short form folds its details away. */
+  /** The less common facts are folded away until asked for, or needed. A correction shows its fee outright. */
   const [showDetails, setShowDetails] = useState(false);
 
   // Autocomplete state
@@ -106,6 +107,7 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
 
   const chooseTransactionType = (next: typeof type) => {
     setType(next);
+    setShowDetails(false);
     clearSearch();
     // A sale starts from what is owned; a purchase from a search. Nothing carries over between them.
     setSymbol('');
@@ -350,8 +352,33 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
     </div>
   );
 
-  // The short form shows what it will record while the fields stay folded, so nothing is saved unseen.
-  const factsSummary = [dataLabel(t, 'assetClass', assetClass), hasSector && dataLabel(t, 'sector', sector || SECTORS[0]), region && dataLabel(t, 'region', region)]
+  /** What is being sold is already decided by the pick: its facts are shown, never asked again. */
+  const holdingFacts = sellingHolding && (
+    <dl className="tx-locked" aria-label={t('tx.aboutHolding')}>
+      <div>
+        <dt>{t('tx.assetClass')}</dt>
+        <dd>{dataLabel(t, 'assetClass', assetClass)}</dd>
+      </div>
+      {sector && (
+        <div>
+          <dt>{t('tx.sector')}</dt>
+          <dd>{dataLabel(t, 'sector', sector)}</dd>
+        </div>
+      )}
+      <div>
+        <dt>{t('tx.region')}</dt>
+        <dd>{dataLabel(t, 'region', region)}</dd>
+      </div>
+    </dl>
+  );
+
+  // The folded line says what will be recorded, so nothing is saved unseen: the asset's facts once one is named, and a fee.
+  const named = !isCashOp && (isSale ? sellingHolding !== null : symbol.trim() !== '');
+  const shownSector = isSale ? sector : hasSector ? sector || SECTORS[0] : '';
+  const factsSummary = [
+    ...(named ? [dataLabel(t, 'assetClass', assetClass), shownSector && dataLabel(t, 'sector', shownSector), region && dataLabel(t, 'region', region)] : []),
+    Number(fee) > 0 && t('tx.feeSummary', { amount: formatMinor(Math.round(Number(fee) * 10 ** currencyExponent(currency)), currency, intlLocale(words.locale)) }),
+  ]
     .filter(Boolean)
     .join(' · ');
   const details = (
@@ -359,11 +386,11 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
       <button type="button" className="tx-details__toggle" aria-expanded={showDetails} onClick={() => setShowDetails((open) => !open)}>
         <ChevronDown size={16} aria-hidden="true" />
         <span>{t('tx.details')}</span>
-        {!showDetails && !isCashOp && symbol.trim() !== '' && <span className="tx-details__summary">{factsSummary}</span>}
+        {!showDetails && factsSummary !== '' && <span className="tx-details__summary">{factsSummary}</span>}
       </button>
       {showDetails && (
         <div className="tx-details__body">
-          {!isCashOp && facts}
+          {!isCashOp && (isSale ? holdingFacts : facts)}
           {feeField}
         </div>
       )}
@@ -371,7 +398,7 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
   );
 
   return (
-    <div style={{ fontFamily: 'inherit' }}>
+    <div className="tx-form" style={{ fontFamily: 'inherit' }}>
       {!isShort && (
       <h2
         style={{
@@ -442,255 +469,237 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
               aria-pressed={type === value}
               onClick={() => chooseTransactionType(value)}
             >
+              {type === value && <SlidingIndicator id={`${fieldId}-kind`} choice={type} className="tx-type__mark" layout="position" radius={6} />}
               <Icon size={14} aria-hidden="true" /> {t(label)}
             </button>
           ))}
         </div>
         )}
 
-        {/* Dynamic Fields */}
-        {!isCashOp ? (
-          <>
-            {isEditing ? null : isSale ? (
-              <OwnedHoldingPicker positions={positions} selected={sellingHolding} onSelect={selectHolding} inputStyle={inputStyle} />
-            ) : (
-              <>
-            <div style={{ position: 'relative' }} ref={searchContainerRef}>
-              <label htmlFor={`${fieldId}-symbol`} style={{ ...labelStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Search size={14} aria-hidden="true" /> {t('tx.instrument')}</span>
-                {isSearching && <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-accent)' }}>{t('tx.searching')}</span>}
-              </label>
-              <input
-                id={`${fieldId}-symbol`}
-                type="text"
-                placeholder={t('tx.tickerPlaceholder')}
-                value={symbol}
-                onChange={(e) => {
-                  setSymbol(e.target.value);
-                  setRegion('');
-                  setIsCompleted(false);
-                  if (e.target.value.trim().length < 3) clearSearch();
-                }}
-                onKeyDown={handleKeyDown}
-                required
-                autoFocus={isShort}
-                style={inputStyle}
-              />
-
-              {/* Autocomplete Dropdown List */}
-              {listOpen && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    right: 0,
-                    zIndex: 50,
-                    marginTop: '4px',
-                    backgroundColor: 'var(--bg-popover)',
-                    border: '1px solid var(--border-subtle-color)',
-                    borderRadius: '8px',
-                    maxHeight: '180px',
-                    overflowY: 'auto',
-                    boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
-                  }}
-                >
-                  {searchResults.map((item, idx) => (
-                    <div
-                      key={item.symbol}
-                      onClick={() => handleSelectSearchResult(item)}
-                      onMouseEnter={() => setHighlightedIndex(idx)}
-                      style={{
-                        padding: '10px 12px',
-                        cursor: 'pointer',
-                        borderBottom: '1px solid var(--border-subtle-color)',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        fontSize: '13px',
-                        backgroundColor: idx === highlightedIndex ? 'var(--accent-primary)' : 'transparent',
-                        color: idx === highlightedIndex ? 'var(--text-primary)' : 'inherit',
-                      }}
-                    >
-                      <div>
-                        <span style={{ fontWeight: 700, color: 'var(--text-heading)' }}>{item.symbol}</span>
-                        <span style={{ color: 'var(--text-secondary)', marginLeft: '8px', fontSize: 'var(--text-xs)' }}>{item.name}</span>
-                      </div>
-                      <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-profit)', backgroundColor: 'var(--color-profit-bg)', padding: '2px 6px', borderRadius: '4px' }}>
-                        {dataLabel(t, 'assetClass', item.assetClass)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-              </>
-            )}
-
-            {/* Quantity Field (Decimal / Float) */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px' }}>
-              <div>
-                <label htmlFor={`${fieldId}-qty`} style={labelStyle}>
-                  {t('tx.quantity')}
+        {/* Everything that changes with the kind comes in together */}
+        <div key={type} className="tx-fields">
+          {!isCashOp ? (
+            <>
+              {isEditing ? null : isSale ? (
+                <OwnedHoldingPicker positions={positions} selected={sellingHolding} onSelect={selectHolding} inputStyle={inputStyle} />
+              ) : (
+                <>
+              <div style={{ position: 'relative' }} ref={searchContainerRef}>
+                <label htmlFor={`${fieldId}-symbol`} style={{ ...labelStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Search size={14} aria-hidden="true" /> {t('tx.instrument')}</span>
+                  {isSearching && <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-accent)' }}>{t('tx.searching')}</span>}
                 </label>
-                <input id={`${fieldId}-qty`}
-                  type="number"
-                  step="any"
-                  placeholder={t('tx.quantityPlaceholder')}
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
+                <input
+                  id={`${fieldId}-symbol`}
+                  type="text"
+                  placeholder={t('tx.tickerPlaceholder')}
+                  value={symbol}
+                  onChange={(e) => {
+                    setSymbol(e.target.value);
+                    setRegion('');
+                    setIsCompleted(false);
+                    if (e.target.value.trim().length < 3) clearSearch();
+                  }}
+                  onKeyDown={handleKeyDown}
                   required
-                  aria-invalid={saleCheck ? !saleCheck.ok && quantity !== '' : undefined}
+                  autoFocus={isShort}
                   style={inputStyle}
                 />
-                {isSale && sellingHolding && (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '6px', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-                    <span>{t('tx.available', { units: formatUnits(sellingHolding.quantity) })}</span>
-                    <button
-                      type="button"
-                      className="tx-max"
-                      onClick={() => setQuantity(formatUnits(sellingHolding.quantity))}
-                    >
-                      {t('tx.max')}
-                    </button>
+
+                {/* Autocomplete Dropdown List */}
+                {listOpen && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: '100%',
+                      left: 0,
+                      right: 0,
+                      zIndex: 50,
+                      marginTop: '4px',
+                      backgroundColor: 'var(--bg-popover)',
+                      border: '1px solid var(--border-subtle-color)',
+                      borderRadius: '8px',
+                      maxHeight: '180px',
+                      overflowY: 'auto',
+                      boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
+                    }}
+                  >
+                    {searchResults.map((item, idx) => (
+                      <div
+                        key={item.symbol}
+                        onClick={() => handleSelectSearchResult(item)}
+                        onMouseEnter={() => setHighlightedIndex(idx)}
+                        style={{
+                          padding: '10px 12px',
+                          cursor: 'pointer',
+                          borderBottom: '1px solid var(--border-subtle-color)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          fontSize: '13px',
+                          backgroundColor: idx === highlightedIndex ? 'var(--accent-primary)' : 'transparent',
+                          color: idx === highlightedIndex ? 'var(--text-primary)' : 'inherit',
+                        }}
+                      >
+                        <div>
+                          <span style={{ fontWeight: 700, color: 'var(--text-heading)' }}>{item.symbol}</span>
+                          <span style={{ color: 'var(--text-secondary)', marginLeft: '8px', fontSize: 'var(--text-xs)' }}>{item.name}</span>
+                        </div>
+                        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-profit)', backgroundColor: 'var(--color-profit-bg)', padding: '2px 6px', borderRadius: '4px' }}>
+                          {dataLabel(t, 'assetClass', item.assetClass)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                )}
-                {saleCheck && !saleCheck.ok && quantity !== '' && (
-                  <p role="alert" style={{ margin: '6px 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-loss)' }}>
-                    {saleCheck.message}
-                  </p>
                 )}
               </div>
 
-              <div>
-                <label htmlFor={`${fieldId}-amount`} style={labelStyle}>
-                  {type === 'BOUGHT' ? t(isShort && currency === 'EUR' ? 'tx.totalPaidEur' : 'tx.totalInvested') : t('tx.totalReceived')}
-                </label>
-                <MoneyInput
-                  id={`${fieldId}-amount`}
-                  currency={currency}
-                  placeholder={t('tx.amountPlaceholder')}
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
+                </>
+              )}
 
-            {isEditing ? null : isSale ? (
-              // What is being sold is already decided by the pick: the three facts about it are shown, never asked again.
-              sellingHolding && (
-                <dl className="tx-locked" aria-label={t('tx.aboutHolding')}>
-                  <div>
-                    <dt>{t('tx.assetClass')}</dt>
-                    <dd>{dataLabel(t, 'assetClass', assetClass)}</dd>
-                  </div>
-                  {sector && (
-                    <div>
-                      <dt>{t('tx.sector')}</dt>
-                      <dd>{dataLabel(t, 'sector', sector)}</dd>
+              {/* Quantity Field (Decimal / Float) */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px' }}>
+                <div>
+                  <label htmlFor={`${fieldId}-qty`} style={labelStyle}>
+                    {t('tx.quantity')}
+                  </label>
+                  <input id={`${fieldId}-qty`}
+                    type="number"
+                    step="any"
+                    placeholder={t('tx.quantityPlaceholder')}
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    required
+                    aria-invalid={saleCheck ? !saleCheck.ok && quantity !== '' : undefined}
+                    style={inputStyle}
+                  />
+                  {isSale && sellingHolding && (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '6px', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
+                      <span>{t('tx.available', { units: formatUnits(sellingHolding.quantity) })}</span>
+                      <button
+                        type="button"
+                        className="tx-max"
+                        onClick={() => setQuantity(formatUnits(sellingHolding.quantity))}
+                      >
+                        {t('tx.max')}
+                      </button>
                     </div>
                   )}
-                  <div>
-                    <dt>{t('tx.region')}</dt>
-                    <dd>{dataLabel(t, 'region', region)}</dd>
-                  </div>
-                </dl>
-              )
-            ) : isShort ? null : (
-              facts
-            )}
-          </>
-        ) : (
+                  {saleCheck && !saleCheck.ok && quantity !== '' && (
+                    <p role="alert" style={{ margin: '6px 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-loss)' }}>
+                      {saleCheck.message}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor={`${fieldId}-amount`} style={labelStyle}>
+                    {type === 'BOUGHT' ? t(isShort && currency === 'EUR' ? 'tx.totalPaidEur' : 'tx.totalInvested') : t('tx.totalReceived')}
+                  </label>
+                  <MoneyInput
+                    id={`${fieldId}-amount`}
+                    currency={currency}
+                    placeholder={t('tx.amountPlaceholder')}
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+            </>
+          ) : (
+            <div>
+              <label htmlFor={`${fieldId}-cash`} style={labelStyle}>
+                {t(isShort && currency === 'EUR' ? 'tx.amountEur' : type === 'DEPOSIT' ? 'tx.amountDeposited' : 'tx.amountWithdrawn')}
+              </label>
+              <MoneyInput
+                id={`${fieldId}-cash`}
+                autoFocus={isShort}
+                currency={currency}
+                placeholder={t('tx.cashPlaceholder')}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+              />
+            </div>
+          )}
+
+          {/* Date Field Moved Above Broker Fee */}
           <div>
-            <label htmlFor={`${fieldId}-cash`} style={labelStyle}>
-              {t(isShort && currency === 'EUR' ? 'tx.amountEur' : type === 'DEPOSIT' ? 'tx.amountDeposited' : 'tx.amountWithdrawn')}
+            <label htmlFor={`${fieldId}-date`} style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Calendar size={14} aria-hidden="true" /> {t('tx.date')}
             </label>
-            <MoneyInput
-              id={`${fieldId}-cash`}
-              autoFocus={isShort}
-              currency={currency}
-              placeholder={t('tx.cashPlaceholder')}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+            <input
+              id={`${fieldId}-date`}
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
               required
+              style={inputStyle}
             />
           </div>
-        )}
 
-        {/* Date Field Moved Above Broker Fee */}
-        <div>
-          <label htmlFor={`${fieldId}-date`} style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Calendar size={14} aria-hidden="true" /> {t('tx.date')}
-          </label>
-          <input
-            id={`${fieldId}-date`}
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
-            style={inputStyle}
-          />
+          {/* A purchase brings new money unless it is paid with cash already held */}
+          {offersCash && (
+            <label className="tx-check">
+              <input type="checkbox" checked={paidWithCash} onChange={(e) => setPaidWithCash(e.target.checked)} />
+              <span>
+                <span style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{t('tx.payWithCash')}</span>
+                <span style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>{t('tx.payWithCashHint')}</span>
+                {cashAvailable > 0.005 && (
+                  <span style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
+                    {t('tx.cashAvailable', { amount: formatMinor(Math.round(cashAvailable * 10 ** currencyExponent(currency)), currency, intlLocale(words.locale)) })}
+                  </span>
+                )}
+              </span>
+            </label>
+          )}
+
+          {isEditing ? feeField : details}
         </div>
 
-        {/* A purchase brings new money unless it is paid with cash already held */}
-        {offersCash && (
-          <label className="tx-check">
-            <input type="checkbox" checked={paidWithCash} onChange={(e) => setPaidWithCash(e.target.checked)} />
-            <span>
-              <span style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{t('tx.payWithCash')}</span>
-              <span style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>{t('tx.payWithCashHint')}</span>
-              {cashAvailable > 0.005 && (
-                <span style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-                  {t('tx.cashAvailable', { amount: formatMinor(Math.round(cashAvailable * 10 ** currencyExponent(currency)), currency, intlLocale(words.locale)) })}
-                </span>
-              )}
-            </span>
-          </label>
-        )}
+        <div className="tx-footer">
+          {status && (
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: '8px',
+                fontSize: '13px',
+                fontWeight: 500,
+                backgroundColor: status.type === 'success' ? 'var(--color-profit-bg)' : 'var(--color-loss-bg)',
+                color: status.type === 'success' ? 'var(--color-profit)' : 'var(--color-loss)',
+                border: status.type === 'success' ? '1px solid var(--color-profit-glow)' : '1px solid var(--color-loss-glow)',
+              }}
+            >
+              {status.message}
+            </div>
+          )}
 
-        {isShort ? details : feeField}
-
-        {status && (
-          <div
+          {/* Primary Blue Confirm Button */}
+          <button
+            type="submit"
+            className="tx-submit"
+            disabled={isSubmitting || cannotConfirm || (isEditing && !hasChanges)}
+            aria-busy={isSubmitting}
             style={{
-              padding: '10px 14px',
+              marginTop: '8px',
+              padding: '12px',
+              minHeight: 'var(--touch-target)',
               borderRadius: '8px',
-              fontSize: '13px',
-              fontWeight: 500,
-              backgroundColor: status.type === 'success' ? 'var(--color-profit-bg)' : 'var(--color-loss-bg)',
-              color: status.type === 'success' ? 'var(--color-profit)' : 'var(--color-loss)',
-              border: status.type === 'success' ? '1px solid var(--color-profit-glow)' : '1px solid var(--color-loss-glow)',
+              border: 'none',
+              backgroundColor: 'var(--accent-primary)',
+              color: 'var(--text-primary)',
+              fontWeight: 700,
+              fontSize: '14px',
+              cursor: isSubmitting || cannotConfirm || (isEditing && !hasChanges) ? 'not-allowed' : 'pointer',
+              opacity: isSubmitting || cannotConfirm || (isEditing && !hasChanges) ? 0.5 : 1,
+              boxShadow: '0 4px 14px var(--accent-blue-glow)',
             }}
           >
-            {status.message}
-          </div>
-        )}
-
-        {/* Primary Blue Confirm Button */}
-        <button
-          type="submit"
-          className="tx-submit"
-          disabled={isSubmitting || cannotConfirm || (isEditing && !hasChanges)}
-          aria-busy={isSubmitting}
-          style={{
-            marginTop: '8px',
-            padding: '12px',
-            minHeight: 'var(--touch-target)',
-            borderRadius: '8px',
-            border: 'none',
-            backgroundColor: 'var(--accent-primary)',
-            color: 'var(--text-primary)',
-            fontWeight: 700,
-            fontSize: '14px',
-            cursor: isSubmitting || cannotConfirm || (isEditing && !hasChanges) ? 'not-allowed' : 'pointer',
-            opacity: isSubmitting || cannotConfirm || (isEditing && !hasChanges) ? 0.5 : 1,
-            boxShadow: '0 4px 14px var(--accent-blue-glow)',
-          }}
-        >
-          {isSubmitting ? t('tx.saving') : t(isEditing ? 'tx.saveChanges' : 'tx.confirm')}
-        </button>
+            {isSubmitting ? t('tx.saving') : t(isEditing ? 'tx.saveChanges' : 'tx.confirm')}
+          </button>
+        </div>
       </form>
     </div>
   );

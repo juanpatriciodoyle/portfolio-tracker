@@ -251,7 +251,7 @@ describe('a person never waits for the reference areas', () => {
   });
 });
 
-describe('reference areas refresh about every six months', () => {
+describe('reference areas refresh every two months', () => {
   const lock: JobLock = { runExclusive: async (_name, task) => (await task(), 'ran') };
 
   it('fetches the EU, the region and the world once for everybody, along with the countries in use', async () => {
@@ -262,7 +262,7 @@ describe('reference areas refresh about every six months', () => {
     expect(asked).toEqual(['AR', 'EU', 'ES', 'LCN', 'WLD'].sort());
   });
 
-  it('leaves an area alone for six months, while a country is refreshed after 35 days', async () => {
+  it('leaves an area alone for two months, while a country is refreshed after 35 days', async () => {
     const stats = world_();
     const refresher = new BenchmarkRefresher({ statistics: stats.statistics, lock, countriesInUse: async () => ['ES'] });
     await refresher.run();
@@ -273,7 +273,8 @@ describe('reference areas refresh about every six months', () => {
     expect(stats.providers[0].fetch.mock.calls.map(([code]: [string]) => code)).toEqual(['ES']);
 
     stats.providers[0].fetch.mockClear();
-    stats.clock.now += 150 * DAY;
+    // 75 days after the first run: the areas are due, and so is the country, 35 days after its last one.
+    stats.clock.now += 35 * DAY;
     await refresher.run();
     expect(stats.providers[0].fetch.mock.calls.map(([code]: [string]) => code).sort()).toEqual(['ES', 'EU', 'WLD']);
   });

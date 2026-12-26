@@ -62,6 +62,7 @@ export const home: Translated<typeof english> = {
   'tx.totalPaidEur': 'Total pagado, en euros',
   'tx.amountEur': 'Monto, en euros',
   'tx.details': 'Detalles',
+  'tx.feeSummary': 'Comisión {amount}',
   'tx.totalReceived': 'Monto total recibido',
   'tx.amountPlaceholder': 'p. ej. 1500,00',
   'tx.assetClass': 'Clase de activo',

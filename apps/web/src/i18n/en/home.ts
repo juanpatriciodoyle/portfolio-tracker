@@ -60,6 +60,7 @@ export const home = {
   'tx.totalPaidEur': 'Total paid, in euros',
   'tx.amountEur': 'Amount, in euros',
   'tx.details': 'Details',
+  'tx.feeSummary': 'Fee {amount}',
   'tx.totalReceived': 'Total amount received',
   'tx.amountPlaceholder': 'e.g. 1500.00',
   'tx.assetClass': 'Asset Class',

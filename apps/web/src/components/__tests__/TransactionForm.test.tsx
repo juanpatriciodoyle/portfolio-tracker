@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { openDetails } from '../../test/formHelpers';
 import TransactionForm from '../TransactionForm';
 
 describe('TransactionForm Autocomplete & Keyboard Controls', () => {
@@ -126,6 +127,7 @@ describe('TransactionForm: the Sold tab only sells what is owned', () => {
 
   it('shows nothing about asset class, sector or region until a holding is picked, then shows them as plain text', () => {
     openSold();
+    openDetails();
     expect(screen.queryByLabelText('About what you are selling')).not.toBeInTheDocument();
     expect(screen.queryByText('Asset Class')).not.toBeInTheDocument();
 
@@ -141,6 +143,9 @@ describe('TransactionForm: the Sold tab only sells what is owned', () => {
   it('reads an older asset class word as the class on the one list', () => {
     openSold();
     pick('AAPL');
+    // Folded, the line under the form already says what will be recorded.
+    expect(screen.getByRole('button', { name: /^Details/ })).toHaveTextContent('Stock · Technology · North America');
+    openDetails();
     expect(within(screen.getByLabelText('About what you are selling')).getByText('Stock')).toBeInTheDocument();
   });
 

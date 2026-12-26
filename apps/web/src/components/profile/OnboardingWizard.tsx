@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ProfileData } from '../../contracts';
 import { useBenchmarkPreview } from '../../hooks/useBenchmarkPreview';
 import { useStepDraft } from '../../hooks/useStepDraft';
@@ -11,6 +11,7 @@ import { currencyOptions } from '../../lib/currencies';
 import { clampDateYear, keepDecimal, keepNameCharacters } from '../../lib/inputFilters';
 import { parseMajorToMinor } from '../../lib/money';
 import WizardField from '../wizard/WizardField';
+import WizardFrame from '../wizard/WizardFrame';
 import WizardModal from '../wizard/WizardModal';
 import CountrySelect from './CountrySelect';
 import { describeFailure } from './failureMessage';
@@ -41,6 +42,8 @@ interface OnboardingWizardProps {
   onFinished: () => void;
   /** Closed without finishing; the answers are kept for next time. */
   onClose: () => void;
+  /** Inside the first run's own dialog: no dialog, title or progress of its own, a line saying why, and a way to put it off. */
+  inline?: { lead: string; closeLabel: string; onStepChange: (step: number) => void };
 }
 
 const hasText = (value: string) => value.trim() !== '';
@@ -67,7 +70,7 @@ function KnownLine({ known }: { known: Known | null }) {
  * "Tell us about yourself": three questions (where, what comes in, what the rent is) that make the home lived in today.
  * Each answer is met with what the public statistics already say. Everything else is asked later, from the Demographics card.
  */
-export default function OnboardingWizard({ profile, accountName, defaultCurrency, today, onSaveProfile, onCreatePhase, onFinished, onClose }: OnboardingWizardProps) {
+export default function OnboardingWizard({ profile, accountName, defaultCurrency, today, onSaveProfile, onCreatePhase, onFinished, onClose, inline }: OnboardingWizardProps) {
   const { t, locale } = useTranslation();
   const words = useTranslation();
   const currencies = useMemo(() => currencyOptions(intlLocale(locale)), [locale]);
@@ -81,6 +84,11 @@ export default function OnboardingWizard({ profile, accountName, defaultCurrency
   );
   const { answers } = values;
   const stepId: OnboardingStepId = ONBOARDING_STEPS[step];
+  // The first run draws the progress itself, so it is told which question is up.
+  const onStepChange = inline?.onStepChange;
+  useEffect(() => {
+    onStepChange?.(step);
+  }, [onStepChange, step]);
   const [tried, setTried] = useState<ReadonlySet<OnboardingStepId>>(new Set());
   const { run, pending: saving } = useSubmitOnce();
   const [formError, setFormError] = useState<string | null>(null);
@@ -173,21 +181,22 @@ export default function OnboardingWizard({ profile, accountName, defaultCurrency
   const id = (field: keyof OnboardingAnswers) => `onboarding-${field}`;
   const describedBy = (field: keyof OnboardingAnswers) => (errorOf(field) ? `${id(field)}-error` : undefined);
 
-  return (
-    <WizardModal
-      title={t('profile.tellUs')}
-      steps={steps}
-      stepIndex={step}
-      heading={t(`onboarding.${stepId}.heading`)}
-      hint={stepId === 'place' ? undefined : t(`onboarding.${stepId}.hint`)}
-      resumed={resumedAtStep === step}
-      error={formError}
-      busy={saving}
-      finishLabel={t('onboarding.finish')}
-      onBack={() => setStep(step - 1)}
-      onNext={next}
-      onClose={onClose}
-    >
+  const frame = {
+    title: t('profile.tellUs'),
+    steps,
+    stepIndex: step,
+    heading: t(`onboarding.${stepId}.heading`),
+    hint: stepId === 'place' ? undefined : t(`onboarding.${stepId}.hint`),
+    resumed: resumedAtStep === step,
+    error: formError,
+    busy: saving,
+    finishLabel: t('onboarding.finish'),
+    onBack: () => setStep(step - 1),
+    onNext: next,
+    onClose,
+  };
+  const questions = (
+    <>
       {stepId === 'place' && (
         <>
           <WizardField id={id('countryCode')} label={t('phaseFields.country')} error={errorOf('countryCode')} valid={hasText(answers.countryCode) && errorOf('countryCode') === undefined}>
@@ -285,6 +294,14 @@ export default function OnboardingWizard({ profile, accountName, defaultCurrency
       )}
 
       <KnownLine known={known} />
-    </WizardModal>
+    </>
+  );
+
+  return inline ? (
+    <WizardFrame {...frame} header={false} lead={step === 0 ? inline.lead : undefined} closeLabel={inline.closeLabel}>
+      {questions}
+    </WizardFrame>
+  ) : (
+    <WizardModal {...frame}>{questions}</WizardModal>
   );
 }

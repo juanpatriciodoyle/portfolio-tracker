@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import * as http from '../../lib/authorizedFetch';
+import { openDetails } from '../../test/formHelpers';
 import TransactionForm from '../TransactionForm';
 
 vi.mock('../../lib/authorizedFetch', () => ({ authorizedFetch: vi.fn(), readAuthToken: vi.fn() }));
@@ -26,6 +27,7 @@ describe('TransactionForm: plain labels, tied to their fields', () => {
 
     expect(screen.getByLabelText('Total amount paid')).toBeInTheDocument();
     expect(screen.getByLabelText('Transaction date')).toBeInTheDocument();
+    openDetails();
     expect(screen.getByLabelText('Broker fee')).toBeInTheDocument();
     expect(screen.getByLabelText('Stock, fund or crypto')).toBeInTheDocument();
   });
@@ -49,6 +51,7 @@ describe('TransactionForm: plain labels, tied to their fields', () => {
 describe('TransactionForm: crypto is an asset class, never a sector', () => {
   it('offers no sector once crypto is the class', () => {
     render(<TransactionForm />);
+    openDetails();
     expect(screen.getByLabelText('Sector')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Asset Class'), { target: { value: 'Crypto' } });
@@ -58,6 +61,7 @@ describe('TransactionForm: crypto is an asset class, never a sector', () => {
 
   it('never lists Crypto among the sectors', () => {
     render(<TransactionForm />);
+    openDetails();
 
     const options = [...screen.getByLabelText('Sector').querySelectorAll('option')].map((option) => option.value);
     expect(options).not.toContain('Crypto');
@@ -71,6 +75,7 @@ describe('TransactionForm: crypto is an asset class, never a sector', () => {
     fireEvent.change(screen.getByPlaceholderText(/SAN.MC, AAPL, NVDA/i), { target: { value: 'BTC' } });
     fireEvent.click(await screen.findByText('BTC-USD'));
     fireEvent.change(screen.getByLabelText('Total amount paid'), { target: { value: '500' } });
+    openDetails();
 
     expect(screen.getByLabelText('Asset Class')).toHaveValue('Crypto');
     expect(screen.queryByLabelText('Sector')).not.toBeInTheDocument();
@@ -144,6 +149,7 @@ describe('TransactionForm: what the asset search fills in', () => {
 
   it('fills in the region the symbol names, not always Europe', async () => {
     await pick({ symbol: 'AAPL', name: 'Apple Inc.', assetClass: 'Stock', sector: 'Technology' });
+    openDetails();
 
     expect(screen.getByLabelText('Region / Geography')).toHaveValue('North America');
     save();
@@ -153,6 +159,7 @@ describe('TransactionForm: what the asset search fills in', () => {
 
   it('saves the sector it shows when the search names one that is not on the list', async () => {
     await pick({ symbol: 'GOOGL', name: 'Alphabet Inc.', assetClass: 'Stock', sector: 'Communication Services' });
+    openDetails();
 
     expect(screen.getByLabelText('Sector')).toHaveValue('Other');
     save();
@@ -180,6 +187,7 @@ describe('TransactionForm: it records, it does not move money', () => {
     render(<TransactionForm />);
 
     expect(screen.getByText('For your records only. No trade or transfer is made.')).toBeInTheDocument();
+    openDetails();
     expect(screen.getByLabelText('Broker fee')).toHaveAccessibleDescription('Added to the total paid.');
     for (const [type, amount, hint] of [
       ['Deposit', 'Amount deposited', 'Taken off what reaches your cash.'],
@@ -188,6 +196,9 @@ describe('TransactionForm: it records, it does not move money', () => {
       fireEvent.click(screen.getByRole('button', { name: type }));
       expect(screen.getByRole('button', { name: type })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByLabelText(amount)).toBeInTheDocument();
+      // Each kind starts folded again.
+      expect(screen.getByRole('button', { name: /^Details/ })).toHaveAttribute('aria-expanded', 'false');
+      openDetails();
       expect(screen.getByLabelText('Broker fee')).toHaveAccessibleDescription(hint);
     }
   });

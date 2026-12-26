@@ -1,12 +1,17 @@
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useId, useState, type ReactNode } from 'react';
+import LanguageSelector from '../i18n/LanguageSelector';
 import { useTranslation } from '../i18n/useTranslation';
-import { FIRST_STEPS, type FirstStep, type FirstStepsView } from '../lib/emptyAccount';
+import type { FirstStepsView } from '../lib/emptyAccount';
 import { LEAVE } from '../lib/motionTokens';
 import FirstMonth from './FirstMonth';
 import FirstTransaction from './FirstTransaction';
+import Modal from './Modal';
+import { ONBOARDING_STEPS } from './profile/onboardingFlow';
+import SignOutButton from './SignOutButton';
 import type { RecordedTransaction } from './TransactionForm';
+import MilestoneBar from './wizard/MilestoneBar';
 
 interface FirstStepsProps {
   /** What to ask and what was put off; null while that is not known yet. */
@@ -15,71 +20,104 @@ interface FirstStepsProps {
   /** What the home lived in today costs each month, already written; null when that is not known. */
   monthlyCosts: string | null;
   accountName: string;
+  /** The administrator reaches Analytics from the dialog, whatever their own account holds. */
+  isAdmin: boolean;
   /** A transaction was saved, or its figures are asked for again. */
   onFiguresChanged: () => void;
   onHomeSaved: () => void;
-  onSkip: (step: FirstStep) => void;
-  onRestore: (step: FirstStep) => void;
+  onSkipMonth: () => void;
+  onRestoreMonth: () => void;
   onOpenProfile: () => void;
-  /** What takes the card's place once the answers are in. */
+  onSignOut: () => void;
+  /** What Home shows once the answers are in. */
   children?: ReactNode;
 }
 
 const LEAVING = { opacity: 0, transition: LEAVE };
 
 /**
- * The first steps of a new account: one card at a time, on Home, and one quiet line for each step put off. Nothing opens
- * by itself, and nothing here counts towards any figure.
+ * The first run of a new account, in one dialog over a blurred Home: what the person has, then the three questions about
+ * their month, each step fitted to the answers before it. The first cannot be put off; the questions can, and then keep
+ * one quiet line on Home. Nothing here counts towards any figure.
  */
-export default function FirstSteps({ view, currency, monthlyCosts, accountName, onFiguresChanged, onHomeSaved, onSkip, onRestore, onOpenProfile, children }: FirstStepsProps) {
+export default function FirstSteps({
+  view,
+  currency,
+  monthlyCosts,
+  accountName,
+  isAdmin,
+  onFiguresChanged,
+  onHomeSaved,
+  onSkipMonth,
+  onRestoreMonth,
+  onOpenProfile,
+  onSignOut,
+  children,
+}: FirstStepsProps) {
   const { t } = useTranslation();
-  const id = useId();
+  const skippedId = useId();
   const [recorded, setRecorded] = useState<RecordedTransaction | null>(null);
-  // The marks count the cards already passed, done or put off, so they fill from the left whichever came first.
-  const passed = view ? FIRST_STEPS.filter((step) => view.done[step] || view.skipped.includes(step)).length : 0;
+  const [question, setQuestion] = useState(0);
+
+  const questions = ONBOARDING_STEPS.map((id) => ({ id, label: t(`onboarding.${id}.label`) }));
+  const have = { id: 'have', label: t('firstSteps.milestone.have') };
+  // The progress reads in the order things were done: a home saved before anything is held comes first.
+  const homeFirst = view?.ask === 'have' && view.done.month;
+  const milestones = homeFirst ? [...questions, have] : [have, ...questions];
+  const current = view?.ask === 'month' ? 1 + question : homeFirst ? questions.length : 0;
 
   return (
     <>
-      <AnimatePresence initial={false}>
+      <AnimatePresence>
         {view?.ask && (
-          <m.section key="card" className="first-steps surface-lit hero__enter" aria-label={t('firstSteps.section')} exit={LEAVING}>
-            <div className="first-steps__marks" role="img" aria-label={t('firstSteps.progress', { step: passed + 1, total: FIRST_STEPS.length })}>
-              {FIRST_STEPS.map((step, position) => (
-                <span key={step} className="first-steps__mark" data-done={position < passed || undefined} />
-              ))}
+          <Modal key="first-steps" label={t('firstSteps.section')} calm steady onClose={view.ask === 'month' ? onSkipMonth : undefined}>
+            <div className="first-run">
+              <div className="first-run__header">
+                <p className="wizard__title">{t('firstSteps.section')}</p>
+                {/* The ways out of the app stay in reach: the first step cannot be put off, so this must never be a trap. */}
+                <div className="first-run__account">
+                  <LanguageSelector />
+                  <SignOutButton onSignOut={onSignOut} />
+                </div>
+              </div>
+              <MilestoneBar steps={milestones} current={current} />
+              <AnimatePresence mode="wait" initial={false}>
+                <m.div key={view.ask} className="first-steps__body" exit={LEAVING}>
+                  {view.ask === 'have' ? (
+                    <FirstTransaction
+                      currency={currency}
+                      monthlyCosts={monthlyCosts}
+                      onRecorded={(transaction) => {
+                        setRecorded(transaction ?? null);
+                        onFiguresChanged();
+                      }}
+                      onRetry={onFiguresChanged}
+                    />
+                  ) : (
+                    <FirstMonth recorded={recorded} currency={currency} accountName={accountName} onStepChange={setQuestion} onSaved={onHomeSaved} onSkip={onSkipMonth} />
+                  )}
+                </m.div>
+              </AnimatePresence>
+              {isAdmin && (
+                <button type="button" className="first-steps__quiet first-run__admin" onClick={onOpenProfile}>
+                  {t('profile.tab.analytics')}
+                </button>
+              )}
             </div>
-            <AnimatePresence mode="wait" initial={false}>
-              <m.div key={view.ask} className="first-steps__body" exit={LEAVING}>
-                {view.ask === 'have' ? (
-                  <FirstTransaction
-                    currency={currency}
-                    monthlyCosts={monthlyCosts}
-                    onRecorded={(transaction) => {
-                      setRecorded(transaction ?? null);
-                      onFiguresChanged();
-                    }}
-                    onRetry={onFiguresChanged}
-                    onSkip={() => onSkip('have')}
-                  />
-                ) : (
-                  <FirstMonth recorded={recorded} currency={currency} accountName={accountName} onSaved={onHomeSaved} onSkip={() => onSkip('month')} onOpenProfile={onOpenProfile} />
-                )}
-              </m.div>
-            </AnimatePresence>
-          </m.section>
+          </Modal>
         )}
       </AnimatePresence>
 
       {children}
 
-      {view?.skipped.map((step) => (
-        <p key={step} className="first-steps__skipped">
-          <span id={`${id}-${step}`}>{t(`firstSteps.skipped.${step}`)}</span>
-          <button type="button" className="goals-strip__link" aria-describedby={`${id}-${step}`} onClick={() => onRestore(step)}>
+      {view?.skipped && (
+        <p className="first-steps__skipped">
+          <span id={skippedId}>{t('firstSteps.skipped.month')}</span>
+          <button type="button" className="goals-strip__link" aria-describedby={skippedId} onClick={onRestoreMonth}>
             {t('firstSteps.add')}
           </button>
         </p>
-      ))}
+      )}
     </>
   );
 }

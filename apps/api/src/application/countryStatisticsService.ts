@@ -11,7 +11,7 @@ export interface CountryStatisticsServiceDeps {
   readonly now: () => number;
   /** How old a country's statistics may get before they are fetched again. */
   readonly maxAgeDays?: number;
-  /** The same for the EU, the World Bank regions and the world, which change slowly: about six months. */
+  /** The same for the EU, the World Bank regions and the world, which change slowly: every two months. */
   readonly areaMaxAgeDays?: number;
   /** After every provider failed for a country, how long to leave it alone. */
   readonly failureCooldownMs?: number;
@@ -30,7 +30,7 @@ export class CountryStatisticsService {
   private readonly inFlight = new Map<string, Promise<StoredCountryStatistics | null>>();
   private readonly failedAt = new Map<string, number>();
 
-  constructor({ repository, providers, now, maxAgeDays = 35, areaMaxAgeDays = 183, failureCooldownMs = 15 * 60_000 }: CountryStatisticsServiceDeps) {
+  constructor({ repository, providers, now, maxAgeDays = 35, areaMaxAgeDays = 60, failureCooldownMs = 15 * 60_000 }: CountryStatisticsServiceDeps) {
     this.repository = repository;
     this.providers = providers;
     this.now = now;
@@ -112,7 +112,7 @@ export class BenchmarkRefresher {
         const continent = continentAreaOf(countryCode, stored?.statistics.regionCode ?? null);
         if (continent) areas.add(continent.code);
       }
-      // The EU, the regions and the world are shared by everyone: each is fetched once, and only when about six months old.
+      // The EU, the regions and the world are shared by everyone: each is fetched once, and only when two months old.
       for (const areaCode of areas) await this.deps.statistics.get(areaCode).catch(() => null);
     });
   }

@@ -4,14 +4,15 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import MotionRoot from '../components/MotionRoot';
-import { writeStoredUser } from '../lib/storedUser';
 import { clearPortfolioCache } from '../hooks/usePortfolio';
-import { makeEntry, makeProfile, makeSecondSalary } from '../test/fixtures';
+import { writeStoredUser } from '../lib/storedUser';
+import { makeEntry, makePhase, makeProfile, makeSecondSalary } from '../test/fixtures';
 import { createMemoryStorage } from '../test/memoryStorage';
+import { chooseCountry, clickContinue } from '../test/wizardHelpers';
 
 /*
- * Home as a new account meets it: the real App with a stand-in server. The sign-in screen, the profile page and the three
- * questions have tests of their own, so here they are stand-ins.
+ * The first run as a new account meets it: the real App, with the real questions, over a stand-in server. The sign-in
+ * screen and the profile page have tests of their own, so here they are stand-ins.
  */
 vi.mock('../components/LoginModal', () => ({
   default: ({ onSuccess }: { onSuccess: (user: unknown) => void }) => (
@@ -25,21 +26,6 @@ vi.mock('../components/profile/ProfilePage', () => ({
     <button type="button" onClick={onLogTransaction}>
       log from the profile
     </button>
-  ),
-}));
-vi.mock('../components/profile/OnboardingWizard', () => ({
-  default: ({ onFinished }: { onFinished: () => void }) => (
-    <div role="dialog" aria-label="questions">
-      <button
-        type="button"
-        onClick={() => {
-          server.home = true;
-          onFinished();
-        }}
-      >
-        finish
-      </button>
-    </div>
   ),
 }));
 
@@ -89,13 +75,18 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     case 'GET /api/living-phases/timeline':
       return json({ asOf: '2026-12-26', entries: server.home ? [makeEntry()] : [] });
     case 'GET /api/living-phases':
-      return json({ phases: [] });
+      return json({ phases: server.home ? [makePhase()] : [] });
+    case 'POST /api/living-phases':
+      server.home = true;
+      return json({ id: 'p1' }, 201);
     case 'GET /api/insights/second-salary':
       return json(makeSecondSalary({ capitalMinor: server.cash * 100, secondSalaryMinor: 167, target: null }));
     case 'GET /api/profile':
       return json(makeProfile({ fullName: null }));
+    case 'PUT /api/profile':
+      return new Response(null, { status: 204 });
     default:
-      return json({ error: `unexpected ${request}` }, 404);
+      return json({ error: `not in this test: ${request}` }, 404);
   }
 }
 
@@ -108,11 +99,31 @@ const app = () =>
     </StrictMode>,
   );
 
+const asUser = (isAdmin = false) => writeStoredUser({ id: 'u1', name: 'Ana', country: 'Spain', isAdmin, hasPasskey: false, isGuest: false });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const heading = (name: string | RegExp) => screen.findByRole('heading', { name });
 const header = () => within(screen.getByRole('banner'));
+const firstRun = () => screen.getByRole('dialog', { name: 'Getting started' });
+const progress = () => within(firstRun()).getByRole('progressbar').getAttribute('aria-valuetext');
+const gone = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 const HAVE = 'What do you have today?';
-const MONTH = /How much of your month could/;
+const WHERE = 'Where do you live?';
+
+async function saveCash() {
+  await heading(HAVE);
+  click('Cash');
+  fireEvent.change(screen.getByLabelText('Amount, in euros'), { target: { value: '500' } });
+  click('Save transaction');
+  await heading(WHERE);
+}
+
+async function answerTheQuestions() {
+  await chooseCountry('Country', 'spa', /Spain/);
+  fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Madrid' } });
+  clickContinue();
+  clickContinue();
+  click('Finish');
+}
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', createMemoryStorage({ auth_token: 'token-of-ana' }));
@@ -120,7 +131,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(answer));
   // A browser that can save a passkey, so the offer of one can be seen to wait.
   vi.stubGlobal('PublicKeyCredential', class {});
-  writeStoredUser({ id: 'u1', name: 'Ana', country: 'Spain', isAdmin: false, hasPasskey: false, isGuest: false });
+  asUser();
   window.location.hash = '';
   server.cash = 0;
   server.home = false;
@@ -132,75 +143,80 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('Home for a new account', () => {
-  it('greets with one card and nothing that opens by itself, under a quiet header', async () => {
+describe('the first run of a new account', () => {
+  it('is one dialog over a quiet Home, whose first step cannot be put off or closed', async () => {
     app();
 
     expect(await heading(HAVE)).toHaveFocus();
-    expect(screen.getByRole('img', { name: 'Step 1 of 2' })).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+    const dialog = firstRun();
+    expect(dialog.parentElement).toHaveClass('dialog-backdrop--calm');
+    expect(progress()).toBe('Step 1 of 4: What you have');
+    expect(within(dialog).queryByRole('button', { name: /skip|close/i })).not.toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent.mouseDown(dialog.parentElement as HTMLElement);
+    expect(firstRun()).toBeInTheDocument();
+    // Leaving the app and changing its language stay possible.
+    for (const name of ['Language', 'Sign out']) expect(within(dialog).getByRole('button', { name })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Analytics' })).not.toBeInTheDocument();
     expect(header().queryByRole('button', { name: 'Log Transaction' })).not.toBeInTheDocument();
     expect(header().queryByRole('switch')).not.toBeInTheDocument();
     expect(header().queryByRole('button', { name: /passkey/i })).not.toBeInTheDocument();
-    for (const name of ['Language', 'Profile and living phases', 'Sign out']) expect(header().getByRole('button', { name })).toBeInTheDocument();
   });
 
-  it('lets both steps be put off, sending nothing and showing no figure', async () => {
+  it('offers the administrator the way to Analytics, whatever their own account holds', async () => {
+    asUser(true);
     app();
     await heading(HAVE);
-
-    click('Skip for now');
-    expect(await heading(MONTH)).toHaveFocus();
-    expect(screen.getByRole('img', { name: 'Step 2 of 2' })).toBeInTheDocument();
-    click('Skip for now');
-
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Getting started' })).not.toBeInTheDocument());
-    for (const line of ['Skipped: what you have', 'Skipped: your month']) expect(screen.getByText(line)).toBeInTheDocument();
-    expect(screen.getByRole('main').textContent).not.toMatch(/\d/);
-    expect(server.requests.filter((request) => !request.startsWith('GET '))).toEqual([]);
-    // Nothing is being asked any more: the passkey offer may show, while the account stays quiet otherwise.
-    expect(header().getByRole('button', { name: /passkey/i })).toBeInTheDocument();
-    expect(header().queryByRole('button', { name: 'Log Transaction' })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add it' })[0]);
-    expect(await heading(HAVE)).toHaveFocus();
-    expect(screen.queryByText('Skipped: what you have')).not.toBeInTheDocument();
+    expect(within(firstRun()).getByRole('button', { name: 'Analytics' })).toBeInTheDocument();
   });
 
-  it('remembers across a refresh what was put off', async () => {
-    const first = app();
-    await heading(HAVE);
+  it('goes on in the same dialog, fitted to what was saved, and ends with the monthly figures', async () => {
+    app();
+    const dialog = (await heading(HAVE)).closest('[role="dialog"]');
+    await saveCash();
+
+    expect(screen.getAllByRole('dialog')).toEqual([dialog]);
+    expect(screen.getByText('Your cash is in. Three quick questions show how much of your month it could cover.')).toBeInTheDocument();
+    expect(progress()).toBe('Step 2 of 4: Where');
+    // Behind the dialog, Home already shows the figures.
+    expect(screen.getByRole('region', { name: 'Your portfolio' })).toBeInTheDocument();
+
+    await answerTheQuestions();
+
+    await gone();
+    const month = await screen.findByRole('region', { name: 'Your month' });
+    expect(month).toHaveTextContent('What you keep');
+    // In this first session it sits under the two main figures, ahead of the chart.
+    expect(month.closest('.home__lead')).not.toBeNull();
+    expect(server.requests).toContain('POST /api/living-phases');
+  });
+
+  it('lets the questions be put off, keeping one line that brings them back', async () => {
+    app();
+    await saveCash();
     click('Skip for now');
-    await heading(MONTH);
+
+    await gone();
+    expect(screen.getByText('Skipped: your month')).toBeInTheDocument();
+    expect(server.requests).not.toContain('POST /api/living-phases');
+    expect(header().getByRole('button', { name: /passkey/i })).toBeInTheDocument();
+
+    click('Add it');
+    await heading(WHERE);
+    fireEvent.keyDown(firstRun(), { key: 'Escape' });
+    await gone();
+    expect(screen.getByText('Skipped: your month')).toBeInTheDocument();
+  });
+
+  it('remembers across a refresh that the questions were put off', async () => {
+    const first = app();
+    await saveCash();
+    click('Skip for now');
+    await gone();
     first.unmount();
 
     app();
-    expect(await heading(MONTH)).toBeInTheDocument();
-    expect(screen.getByText('Skipped: what you have')).toBeInTheDocument();
-  });
-
-  it('takes the first cash, shows the figures, then asks about the month and ends with the monthly figures', async () => {
-    app();
-    await heading(HAVE);
-    click('Cash');
-    fireEvent.change(screen.getByLabelText('Amount, in euros'), { target: { value: '500' } });
-    click('Save transaction');
-
-    expect(await heading('Your cash is in. How much of your month could it cover?')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Your portfolio' })).toBeInTheDocument();
-    expect(header().getByRole('button', { name: 'Log Transaction' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Your month' })).not.toBeInTheDocument();
-
-    await waitFor(() => expect(server.requests).toContain('GET /api/profile'));
-    click('Tell us about yourself');
-    fireEvent.click(await screen.findByRole('button', { name: 'finish' }));
-
-    const month = await screen.findByRole('region', { name: 'Your month' });
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Getting started' })).not.toBeInTheDocument());
-    expect(month).toHaveTextContent('What you keep');
-    // It sits where the card was, ahead of the chart.
-    expect(month.closest('.home__lead')).not.toBeNull();
+    expect(await screen.findByText('Skipped: your month')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -210,21 +226,24 @@ describe('Home for a new account', () => {
 
     await heading(HAVE);
     expect(screen.getByText('Your fixed costs come to €1,500 a month.')).toBeInTheDocument();
-    // The home is one card passed, so this is the second of two, and the first mark is the filled one.
-    const marks = screen.getByRole('img', { name: 'Step 2 of 2' }).children;
-    expect([...marks].map((mark) => mark.hasAttribute('data-done'))).toEqual([true, false]);
-    expect(screen.queryByRole('region', { name: 'Your month' })).not.toBeInTheDocument();
+    // The three questions are done already, so what is left comes last.
+    expect(progress()).toBe('Step 4 of 4: What you have');
   });
 
-  it('never puts a dialog over the card: logging from the profile comes back to it', async () => {
+  it('never opens a second dialog: logging from the profile comes back to the first run', async () => {
+    window.location.hash = '#/profile';
     app();
-    await heading(HAVE);
-    click('Skip for now');
-    await heading(MONTH);
-    click('Profile and living phases');
     fireEvent.click(await screen.findByRole('button', { name: 'log from the profile' }));
 
-    expect(await heading(HAVE)).toBeInTheDocument();
+    await heading(HAVE);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('can be left by signing out from the dialog itself', async () => {
+    app();
+    await heading(HAVE);
+    fireEvent.click(within(firstRun()).getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('button', { name: 'sign in as Bo' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -232,10 +251,10 @@ describe('Home for a new account', () => {
     server.cash = 500;
     server.home = true;
     app();
-    // A returning account: its figures, and its monthly ones where they always are.
+    // A returning account: no first run, and its monthly figures where they always are.
     const month = await screen.findByRole('region', { name: 'Your month' });
     expect(month.closest('.home__lead')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Getting started' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     click('Sign out');
     server.cash = 0;
@@ -244,7 +263,7 @@ describe('Home for a new account', () => {
 
     expect(screen.queryByText(/€/)).not.toBeInTheDocument();
     await heading(HAVE);
-    expect(screen.queryByText(/€/)).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Your month' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByText(/€/)).not.toBeInTheDocument();
   });
 });

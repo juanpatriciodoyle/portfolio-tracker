@@ -5,6 +5,7 @@ import * as http from '../../lib/authorizedFetch';
 import { setActiveLocale } from '../../i18n/activeLocale';
 import { LocaleProvider } from '../../i18n/LocaleProvider';
 import type { EditableTransaction } from '../../lib/transactionRows';
+import { openDetails } from '../../test/formHelpers';
 import TransactionForm from '../TransactionForm';
 
 vi.mock('../../lib/authorizedFetch', () => ({ authorizedFetch: vi.fn(), readAuthToken: vi.fn() }));
@@ -38,6 +39,7 @@ beforeEach(() => {
 describe('TransactionForm: money fields carry the currency sign', () => {
   it('shows the sign of the currency beside the amount and the fee, on a buy and on a cash operation', () => {
     render(<TransactionForm currency="EUR" />);
+    openDetails();
 
     for (const field of [screen.getByPlaceholderText('e.g. 1500.00'), screen.getByPlaceholderText('0.00')]) {
       expect(field.closest('.money-field')).toHaveTextContent('€');

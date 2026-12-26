@@ -12,15 +12,24 @@
   justify-content: center;
   padding: 16px;
   background-color: var(--bg-modal-overlay);
-  backdrop-filter: blur(4px);
+  /* Prefixed first: the other way round, the build keeps only the prefixed line, which Chrome ignores. */
   -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
   animation: dialog-fade var(--motion-dialog) ease-out;
 }
+/* The first run: the page behind is blurred hard, so it can be nothing but the one thing to do. */
+.dialog-backdrop--calm {
+  -webkit-backdrop-filter: blur(var(--blur-focus));
+  backdrop-filter: blur(var(--blur-focus));
+}
+
 .dialog-backdrop[inert] {
   pointer-events: none;
 }
 
 .dialog {
+  --dialog-pad-block: 24px;
+  --dialog-pad-inline: 24px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -28,7 +37,7 @@
   max-width: var(--dialog-width);
   max-height: 100%;
   overflow-y: auto;
-  padding: 24px;
+  padding: var(--dialog-pad-block) var(--dialog-pad-inline);
   background-color: var(--bg-card);
   border: var(--border-card);
   border-radius: var(--radius-dialog);
@@ -167,6 +176,11 @@
   font-size: 14px;
 }
 
+/* The rule above would let a country's name run under its chevron. */
+.wizard__fields .combobox__input {
+  padding-right: var(--select-padding-end);
+}
+
 .wizard__fields .form-input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -182,9 +196,22 @@
   min-width: 0;
 }
 
+/* Side by side, two fields share their rows, so a label that wraps never pushes one control below its neighbour. */
+.wizard__row > .wizard-field {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 6px;
+}
+
+.wizard__row > .wizard-field > .wizard-field__top {
+  align-self: end;
+}
+
 @media (max-width: 520px) {
   .dialog {
-    padding: 20px 16px;
+    --dialog-pad-block: 20px;
+    --dialog-pad-inline: 16px;
   }
 
   .wizard__row {
@@ -436,6 +463,45 @@
 
 .wizard__stack .wizard-list {
   gap: 12px;
+}
+
+/* One height, whatever the tab, step or open section: the window stays put, and what is long scrolls inside it. */
+.dialog--steady {
+  height: min(var(--dialog-steady-height), 100%);
+}
+
+.dialog--steady .tx-form,
+.dialog--steady .tx-form > form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* The button that saves stays at the bottom edge, whatever is above it. */
+.dialog--steady .tx-footer {
+  position: sticky;
+  bottom: calc(-1 * var(--dialog-pad-block));
+  z-index: 1;
+  margin: auto calc(-1 * var(--dialog-pad-inline)) calc(-1 * var(--dialog-pad-block));
+  padding: 8px var(--dialog-pad-inline) var(--dialog-pad-block);
+  background-color: var(--bg-card);
+}
+
+/* What scrolls under the button fades out rather than being cut; over empty space it cannot be seen. */
+.dialog--steady .tx-footer::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 100%;
+  height: 24px;
+  background: linear-gradient(transparent, var(--bg-card));
+  pointer-events: none;
+}
+
+/* The line above a question, such as why it is being asked. */
+.wizard__lead {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--text-secondary);
 }
 
 /* A dialog with a document preview beside its form. */

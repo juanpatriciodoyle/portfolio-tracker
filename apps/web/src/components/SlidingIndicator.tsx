@@ -9,11 +9,13 @@ interface SlidingIndicatorProps {
   className: string;
   /** Given here, not in the stylesheet, so Motion can keep the corners true while it stretches. */
   radius?: number;
+  /** `position` for choices that wrap onto rows, where the mark travels both ways. */
+  layout?: 'x' | 'position';
 }
 
 /** The mark behind (or under) the chosen option of a segmented control: it slides to the next one instead of jumping. */
-export default function SlidingIndicator({ id, choice, className, radius }: SlidingIndicatorProps) {
+export default function SlidingIndicator({ id, choice, className, radius, layout = 'x' }: SlidingIndicatorProps) {
   // `layout="x"`: a choice can move the whole control up or down the page (a shorter figure above it), and the mark must
   // not arrive flying in from where the control used to be.
-  return <m.span layout="x" layoutId={id} layoutDependency={choice} className={className} style={{ borderRadius: radius }} transition={MOVE} aria-hidden="true" />;
+  return <m.span layout={layout} layoutId={id} layoutDependency={choice} className={className} style={{ borderRadius: radius }} transition={MOVE} aria-hidden="true" />;
 }

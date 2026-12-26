@@ -27,7 +27,6 @@ export const insights = {
   'goals.more': 'More in your profile',
 
   'firstSteps.section': 'Getting started',
-  'firstSteps.progress': 'Step {step} of {total}',
   'firstSteps.have.question': 'What do you have today?',
   'firstSteps.have.note': 'Start with one thing. The rest can wait.',
   'firstSteps.have.costs': 'Your fixed costs come to {amount} a month.',
@@ -35,11 +34,10 @@ export const insights = {
   'firstSteps.cash': 'Cash',
   'firstSteps.skip': 'Skip for now',
   'firstSteps.saved': 'Saved. Adding up your total…',
-  'firstSteps.month.question': 'How much of your month could your portfolio cover?',
-  'firstSteps.month.afterInvestment': '{name} is in. How much of your month could it cover?',
-  'firstSteps.month.afterCash': 'Your cash is in. How much of your month could it cover?',
-  'firstSteps.month.note': 'Three questions: where you live, what comes in and your rent.',
-  'firstSteps.skipped.have': 'Skipped: what you have',
+  'firstSteps.milestone.have': 'What you have',
+  'firstSteps.month.lead': 'Three quick questions show how much of your month your portfolio could cover.',
+  'firstSteps.month.leadInvestment': '{name} is in. Three quick questions show how much of your month it could cover.',
+  'firstSteps.month.leadCash': 'Your cash is in. Three quick questions show how much of your month it could cover.',
   'firstSteps.skipped.month': 'Skipped: your month',
   'firstSteps.add': 'Add it',
 

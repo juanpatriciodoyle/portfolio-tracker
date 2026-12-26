@@ -14,18 +14,18 @@ vi.mock('../TransactionForm', () => ({
 }));
 
 const renderIt = (overrides: Partial<React.ComponentProps<typeof FirstTransaction>> = {}) =>
-  render(<FirstTransaction currency="EUR" monthlyCosts={null} onRecorded={() => undefined} onRetry={() => undefined} onSkip={() => undefined} {...overrides} />);
+  render(<FirstTransaction currency="EUR" monthlyCosts={null} onRecorded={() => undefined} onRetry={() => undefined} {...overrides} />);
 
 const question = () => screen.getByRole('heading', { name: 'What do you have today?' });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
 describe('FirstTransaction: what do you have today', () => {
-  it('asks on the page, not in a dialog, and starts the reader on the question', () => {
+  it('offers an investment or cash, with no way to put it off, and starts the reader on the question', () => {
     renderIt();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(question()).toHaveFocus();
     expect(screen.getByText('Start with one thing. The rest can wait.')).toBeInTheDocument();
-    for (const name of ['An investment', 'Cash', 'Skip for now']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    for (const name of ['An investment', 'Cash']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /skip/i })).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/purchase/i);
   });
 
@@ -50,15 +50,6 @@ describe('FirstTransaction: what do you have today', () => {
     click('Back');
     expect(screen.getByRole('button', { name: choice })).toBeInTheDocument();
     expect(question()).toHaveFocus();
-  });
-
-  it('can be put off without recording anything', () => {
-    const onSkip = vi.fn();
-    const onRecorded = vi.fn();
-    renderIt({ onSkip, onRecorded });
-    click('Skip for now');
-    expect(onSkip).toHaveBeenCalledTimes(1);
-    expect(onRecorded).not.toHaveBeenCalled();
   });
 
   it('says it is saved until the figures arrive, and offers to ask again if they are slow', () => {

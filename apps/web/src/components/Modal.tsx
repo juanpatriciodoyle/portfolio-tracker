@@ -10,9 +10,14 @@ import './wizard/dialog.css';
 interface ModalProps {
   /** What the dialog is for, announced when it opens. */
   label: string;
-  onClose: () => void;
+  /** Closes the dialog. Left out, it cannot be closed: no button is drawn, and Escape and the backdrop do nothing. */
+  onClose?: () => void;
   /** Room for two columns, such as a form beside a document preview. */
   wide?: boolean;
+  /** Dim and blur the page behind more than usual: for the first run, when nothing else should compete. */
+  calm?: boolean;
+  /** One height whatever it holds, so switching what is inside never resizes the window; long content scrolls inside it. */
+  steady?: boolean;
   children: ReactNode;
 }
 
@@ -20,10 +25,10 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * A dialog in the middle of the screen: Escape or the backdrop closes it, and Tab stays inside it. To fade out as it closes,
+ * A dialog in the middle of the screen: Escape or the backdrop closes it (when it can be closed), and Tab stays inside it. To fade out as it closes,
  * its opener keeps it inside `<AnimatePresence>`; focus and scrolling are handed back as the fade starts, not after it.
  */
-export default function Modal({ label, onClose, wide = false, children }: ModalProps) {
+export default function Modal({ label, onClose, wide = false, calm = false, steady = false, children }: ModalProps) {
   const panel = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
   const present = useIsPresent();
@@ -46,7 +51,7 @@ export default function Modal({ label, onClose, wide = false, children }: ModalP
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape' && !event.defaultPrevented) {
       event.stopPropagation();
-      onClose();
+      onClose?.();
       return;
     }
     if (event.key !== 'Tab' || !panel.current) return;
@@ -66,17 +71,17 @@ export default function Modal({ label, onClose, wide = false, children }: ModalP
 
   return createPortal(
     <m.div
-      className="dialog-backdrop"
+      className={`dialog-backdrop${calm ? ' dialog-backdrop--calm' : ''}`}
       // On its way out it is already closed: it takes no clicks, keys or focus.
       inert={!present}
       exit={{ opacity: 0, transition: LEAVE }}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) onClose?.();
       }}
     >
       <m.div
         ref={panel}
-        className={`dialog${wide ? ' dialog--wide' : ''}`}
+        className={`dialog${wide ? ' dialog--wide' : ''}${steady ? ' dialog--steady' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={label}
@@ -84,9 +89,11 @@ export default function Modal({ label, onClose, wide = false, children }: ModalP
         // Both ends are given here so no transform stays on the open panel: it would trap the fixed country list inside it.
         exit={still ? undefined : { transform: ['translateY(0px) scale(1)', 'translateY(8px) scale(0.98)'], transition: LEAVE }}
       >
-        <button type="button" className="dialog__close" aria-label={t('common.close')} onClick={onClose}>
-          <X size={18} aria-hidden="true" />
-        </button>
+        {onClose && (
+          <button type="button" className="dialog__close" aria-label={t('common.close')} onClick={onClose}>
+            <X size={18} aria-hidden="true" />
+          </button>
+        )}
         {children}
       </m.div>
     </m.div>,

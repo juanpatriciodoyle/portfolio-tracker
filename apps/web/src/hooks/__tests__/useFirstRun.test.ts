@@ -24,40 +24,40 @@ describe('useFirstRun', () => {
     expect(result.current.started).toBe(true);
   });
 
-  it('remembers across a refresh what was put off', () => {
+  it('remembers across a refresh that the month was put off', () => {
     const first = session();
-    act(() => first.result.current.skip('have'));
+    act(() => first.result.current.skipMonth());
     first.unmount();
 
     const after = renderHook(() => useFirstRun(false));
     expect(after.result.current.started).toBe(true);
-    expect(after.result.current.skipped).toEqual(['have']);
+    expect(after.result.current.monthSkipped).toBe(true);
   });
 
-  it('remembers a step brought back and put off again, also after a refresh', () => {
+  it('remembers the month brought back and put off again, also after a refresh', () => {
     const first = session();
-    act(() => first.result.current.skip('month'));
+    act(() => first.result.current.skipMonth());
     first.unmount();
 
     const second = session();
-    act(() => second.result.current.restore('month'));
-    act(() => second.result.current.skip('month'));
+    act(() => second.result.current.restoreMonth());
+    act(() => second.result.current.skipMonth());
     second.unmount();
 
-    expect(session().result.current.skipped).toEqual(['month']);
+    expect(session().result.current.monthSkipped).toBe(true);
   });
 
   it('forgets everything when the session ends', () => {
     const first = session();
-    act(() => first.result.current.skip('have'));
+    act(() => first.result.current.skipMonth());
     first.unmount();
 
     clearAllDrafts(sessionStorage);
-    expect(renderHook(() => useFirstRun(false)).result.current).toMatchObject({ started: false, skipped: [] });
+    expect(renderHook(() => useFirstRun(false)).result.current).toMatchObject({ started: false, monthSkipped: false });
   });
 
-  it('starts fresh from a damaged or unknown note rather than trusting it', () => {
-    sessionStorage.setItem('draft:first-steps', JSON.stringify({ step: 0, values: { started: true, skipped: ['payroll'] } }));
-    expect(renderHook(() => useFirstRun(false)).result.current).toMatchObject({ started: false, skipped: [] });
+  it('starts fresh from a damaged or older note rather than trusting it', () => {
+    sessionStorage.setItem('draft:first-steps', JSON.stringify({ step: 0, values: { started: true, skipped: ['month'] } }));
+    expect(renderHook(() => useFirstRun(false)).result.current).toMatchObject({ started: false, monthSkipped: false });
   });
 });

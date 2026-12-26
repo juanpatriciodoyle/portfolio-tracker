@@ -29,7 +29,6 @@ export const insights: Translated<typeof english> = {
   'goals.more': 'Más en tu perfil',
 
   'firstSteps.section': 'Primeros pasos',
-  'firstSteps.progress': 'Paso {step} de {total}',
   'firstSteps.have.question': '¿Qué tenés hoy?',
   'firstSteps.have.note': 'Empezá por una cosa. El resto puede esperar.',
   'firstSteps.have.costs': 'Tus costos fijos suman {amount} por mes.',
@@ -37,11 +36,10 @@ export const insights: Translated<typeof english> = {
   'firstSteps.cash': 'Efectivo',
   'firstSteps.skip': 'Saltear por ahora',
   'firstSteps.saved': 'Guardado. Calculando tu total…',
-  'firstSteps.month.question': '¿Cuánto de tu mes podría cubrir tu portfolio?',
-  'firstSteps.month.afterInvestment': '{name} ya está. ¿Cuánto de tu mes podría cubrir?',
-  'firstSteps.month.afterCash': 'Tu efectivo ya está. ¿Cuánto de tu mes podría cubrir?',
-  'firstSteps.month.note': 'Tres preguntas: dónde vivís, cuánto entra y tu alquiler.',
-  'firstSteps.skipped.have': 'Salteado: lo que tenés',
+  'firstSteps.milestone.have': 'Lo que tenés',
+  'firstSteps.month.lead': 'Con tres preguntas ves cuánto de tu mes podría cubrir tu portfolio.',
+  'firstSteps.month.leadInvestment': '{name} ya está. Con tres preguntas ves cuánto de tu mes podría cubrir.',
+  'firstSteps.month.leadCash': 'Tu efectivo ya está. Con tres preguntas ves cuánto de tu mes podría cubrir.',
   'firstSteps.skipped.month': 'Salteado: tu mes',
   'firstSteps.add': 'Agregar',
 

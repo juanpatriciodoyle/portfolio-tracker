@@ -67,6 +67,7 @@
   --color-warning: #F59E0B;
   --z-header: 500;
   --z-tooltip: 900;
+  --blur-focus: 14px;
   --color-danger: #F43F5E;
   --color-warning: #F59E0B;
   --color-deposit: #854D0E;
@@ -121,6 +122,8 @@
 
   /* Dialogs and guided flows */
   --dialog-width: 560px;
+  /* The one height of a dialog whose contents change under the person: its tabs and steps fit, and more scrolls. */
+  --dialog-steady-height: 760px;
   --radius-dialog: 16px;
   --shadow-dialog: 0 20px 50px rgba(0, 0, 0, 0.8);
   --motion-dialog: 0.25s;
@@ -502,8 +505,8 @@ select:disabled {
 }
 .portfolio-chart-tooltip__card {
   background-color: var(--chart-tooltip-bg);
-  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--chart-tooltip-border);
   border-radius: 10px;
   padding: 10px 14px;
@@ -2343,26 +2346,39 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .home-error__title { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-heading); }
 .home-error__body { margin: 0; font-size: 16px; color: var(--text-secondary); }
 .home-error__retry { flex: none; }
-/* The first steps of a new account: one card at a time, then one quiet line for each step put off. */
-.first-steps { display: flex; flex-direction: column; gap: 16px; width: min(560px, 100%); padding: 24px 28px; border-radius: 16px; }
-.home__lead > .first-steps { margin-top: 10px; }
-.first-steps__marks { display: flex; gap: 6px; }
-.first-steps__mark { width: 32px; height: 4px; border-radius: 2px; overflow: hidden; background-color: var(--border-divider-color); }
-.first-steps__mark::after { content: ''; display: block; height: 100%; background-color: var(--accent-primary); transform: translateX(-100%); transition: transform var(--spring-move); }
-.first-steps__mark[data-done]::after { transform: none; }
-.first-steps__body { display: flex; flex-direction: column; gap: 14px; animation: wizard-step-in var(--motion-step) ease-out; }
+/* The first run of a new account: one dialog over a blurred Home, and one quiet line there if the month was put off. */
+.first-run { display: flex; flex: 1; flex-direction: column; gap: 20px; }
+/* Room is left for the close button on every step, so nothing shifts when it appears. */
+.first-run__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  /* On the line of the close button, which sits 33px down. */
+  margin-top: calc(33px - var(--dialog-pad-block) - 18px);
+  padding-right: 40px;
+}
+.first-run__account { display: flex; align-items: center; gap: 4px; }
+.first-run__admin { align-self: center; }
+.first-steps__body { display: flex; flex: 1; flex-direction: column; gap: 14px; animation: wizard-step-in var(--motion-step) ease-out; }
+.first-steps__body > .wizard { flex: 1; }
+.first-steps__body .wizard__footer { margin-top: auto; }
+/* With nothing to fill in yet, the question sits in the middle of the window. */
+.first-steps__choose { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 14px; }
 .first-steps__question { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-heading); }
-/* It takes focus so that reading starts there; it is not a control, so it draws no ring. */
-.first-steps__question:focus { outline: none; }
+/* They take focus so that reading starts there; they are not controls, so they draw no ring. */
+.first-steps__question:focus,
+.first-steps__note:focus { outline: none; }
 .first-steps__note { margin: 0; font-size: 16px; color: var(--text-secondary); }
-.first-steps__choices { display: flex; flex-wrap: wrap; gap: 12px; }
+.first-steps__choices { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
 .first-steps__choice {
   flex: 1 1 180px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 56px;
+  min-height: 72px;
   padding: 0 16px;
   border: 1px solid var(--border-subtle-color);
   border-radius: 12px;
@@ -2374,9 +2390,11 @@ input, textarea { caret-color: var(--accent-blue-light); }
 }
 .first-steps__choice:hover { background-color: var(--bg-tile-hover); }
 .first-steps__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
-.first-steps__actions .header-primary { min-height: var(--touch-target); }
 .first-steps__quiet {
   align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-height: var(--touch-target);
   padding: 0 2px;
   border: 1px solid transparent;
@@ -2390,14 +2408,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
   cursor: pointer;
 }
 .first-steps__quiet:hover { color: var(--text-accent-hover); }
-.first-steps button:focus-visible,
-.first-steps input:not(.money-field__input):focus-visible,
-.first-steps select:focus-visible { outline: none; border-color: var(--border-focus); box-shadow: inset 0 0 0 1px var(--border-focus); }
 .first-steps__skipped { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0; font-size: 15px; color: var(--text-secondary); }
-.first-steps__skipped + .first-steps__skipped { margin-top: -10px; }
-@media (max-width: 520px) {
-  .first-steps { padding: 20px 18px; }
-}
 
 /* The short form's less common facts, folded under one line that says what they hold. */
 .tx-details { display: flex; flex-direction: column; gap: 16px; }
@@ -2421,6 +2432,10 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .tx-details__toggle[aria-expanded='true'] svg { transform: none; }
 .tx-details__summary { color: var(--text-muted); }
 .tx-details__body { display: flex; flex-direction: column; gap: 16px; }
+.tx-footer { display: flex; flex-direction: column; gap: 12px; }
+/* A change of kind brings its fields in softly; the window itself does not move. */
+.tx-fields { display: flex; flex-direction: column; gap: 16px; animation: tx-fields-in var(--motion-base) var(--ease-out); }
+@keyframes tx-fields-in { from { opacity: 0; transform: translateY(4px); } }
 /* The button's colours are set on the element itself, so its focus ring has to insist. */
 .tx-submit:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text-primary) !important; }
 
@@ -2431,8 +2446,8 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .app-header[data-waiting] .header-primary { animation: arrive-late 0.2s ease 0.35s backwards; }
 .first-steps__late { animation: arrive-late 0.2s ease 4s backwards; }
 @media (prefers-reduced-motion: reduce) {
-  .first-steps__body { animation-name: hero-fade; }
-  .first-steps__mark::after,
+  .first-steps__body,
+  .tx-fields { animation-name: hero-fade; }
   .tx-details__toggle svg { transition: none; }
 }
 
@@ -2638,12 +2653,20 @@ input, textarea { caret-color: var(--accent-blue-light); }
   font-size: var(--text-xs);
   font-weight: 600;
   cursor: pointer;
+  /* The chosen kind's mark sits behind its words. */
+  position: relative;
+  isolation: isolate;
 }
 .tx-type:hover { color: var(--text-primary); }
-.tx-type[aria-pressed='true'] {
-  border-color: var(--tx-type-color);
-  background: color-mix(in srgb, var(--tx-type-color) 18%, transparent);
-  color: var(--text-primary);
+.tx-type[aria-pressed='true'] { color: var(--text-primary); }
+/* The chosen kind wears its colour as a border over a diluted fill; the mark slides from one kind to the next. */
+.tx-type__mark {
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid var(--tx-type-color);
+  background-color: color-mix(in srgb, var(--tx-type-color) 18%, transparent);
 }
 .tx-type--bought { --tx-type-color: var(--color-profit); }
 .tx-type--sold { --tx-type-color: var(--color-loss); }

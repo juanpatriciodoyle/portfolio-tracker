@@ -67,12 +67,12 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
   // The home lived in today is read while Home is on screen (so again on coming back from the profile), and when one is saved.
   const [homeSaved, setHomeSaved] = useState(false);
   const homeGoals = useHomeGoals(user !== null && path !== PROFILE_PATH, `${stats.netWorth}:${homeSaved}`);
-  // A new account is asked for two things, one card at a time, from answers alone.
+  // A new account is asked for two things in one dialog, one step at a time, from answers alone.
   const firstRun = useFirstRun(emptyAccount);
   const hasHome = (homeSaved || homeGoals.phase !== null) ? true : homeGoals.home === 'ready' ? false : null;
   const steps =
     firstRun.started && (emptyAccount || view === 'portfolio') && (homeSaved || homeGoals.home !== 'loading')
-      ? firstSteps({ hasPortfolio: view === 'portfolio', hasHome, skipped: firstRun.skipped })
+      ? firstSteps({ hasPortfolio: view === 'portfolio', hasHome, monthSkipped: firstRun.monthSkipped })
       : null;
 
   const getGreetingName = () => {
@@ -146,9 +146,8 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
         }}
         onLogTransaction={() => {
           navigate('/');
-          // With nothing recorded yet, Home's own card is the way in: never a dialog over it.
-          if (emptyAccount) firstRun.restore('have');
-          else setIsLogOpen(true);
+          // With nothing recorded yet, the first run's dialog is the way in: never a second one over it.
+          if (!emptyAccount) setIsLogOpen(true);
         }}
         onHomeSaved={() => setHomeSaved(true)}
       />
@@ -265,13 +264,15 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
               currency={stats.baseCurrency || 'EUR'}
               monthlyCosts={monthlyCosts}
               accountName={getGreetingName()}
+              isAdmin={user.isAdmin === true}
               onFiguresChanged={handleTransactionSuccess}
               onHomeSaved={() => setHomeSaved(true)}
-              onSkip={firstRun.skip}
-              onRestore={firstRun.restore}
+              onSkipMonth={firstRun.skipMonth}
+              onRestoreMonth={firstRun.restoreMonth}
               onOpenProfile={() => navigate(PROFILE_PATH)}
+              onSignOut={handleLogout}
             >
-              {/* In the first session the monthly figures take the card's place; afterwards they sit under the chart. */}
+              {/* In the first session the monthly figures sit under the two main ones; afterwards under the chart. */}
               {steps?.done.month && steps.ask === null && homeGoals.phase !== null && goals}
             </FirstSteps>
           )}
@@ -345,7 +346,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
       {/* Centered dialog for logging a transaction */}
       <AnimatePresence>
         {isLogOpen && (
-          <Modal key="log" label={t('header.logTransaction')} onClose={() => setIsLogOpen(false)}>
+          <Modal key="log" label={t('header.logTransaction')} steady onClose={() => setIsLogOpen(false)}>
             <TransactionForm
               onSuccess={handleTransactionSuccess}
               positions={stats.positions}
