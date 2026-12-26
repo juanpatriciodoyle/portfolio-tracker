@@ -7,8 +7,10 @@ import { MARK, MOVE, ROLL } from '../motionTokens';
 const css = readFileSync(join(__dirname, '..', '..', 'index.css'), 'utf8');
 
 describe('motion tokens', () => {
-  it("are settled springs: nothing overshoots", () => {
-    for (const token of [MOVE, MARK, ROLL]) expect(token).toMatchObject({ type: 'spring', bounce: 0 });
+  it('are springs, and digits never pass their value', () => {
+    for (const token of [MOVE, MARK, ROLL]) expect(token.type).toBe('spring');
+    // Rows and marks may bounce; a digit going past would show a number that is not the figure.
+    expect(ROLL.bounce).toBe(0);
   });
 
   it("the stylesheet's --spring-move is MOVE's curve", () => {

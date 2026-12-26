@@ -317,7 +317,7 @@
   animation: milestone-pop var(--motion-step) ease-out;
 }
 
-/* It grows into place and stops there: nothing in the app overshoots. */
+/* It grows into place and stops there, without popping past its size. */
 @keyframes milestone-pop {
   from { transform: scale(0.7); }
   to { transform: none; }
