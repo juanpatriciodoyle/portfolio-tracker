@@ -1232,6 +1232,7 @@
   justify-content: space-between;
   gap: 12px;
 }
+.phase-comparison__header .profile-section__title { scroll-margin-block: 96px; }
 
 .phase-comparison__headline {
   margin: 4px 0 0 0;

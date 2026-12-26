@@ -83,6 +83,7 @@ describe('PhaseComparisonTable', () => {
   });
 
   it('keeps the keyboard in the comparison when the button just pressed leaves with its change', () => {
+    const shown = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => undefined);
     renderTable();
 
     for (const name of ['Add Porto to the comparison', 'Remove Lisbon from the comparison']) {
@@ -91,6 +92,9 @@ describe('PhaseComparisonTable', () => {
 
       expect(screen.getByRole('heading', { level: 2, name: 'Comparing 2 homes' })).toHaveFocus();
     }
+    // And the title is brought into view, where the focus is.
+    expect(shown.mock.contexts).toContain(screen.getByRole('heading', { level: 2, name: 'Comparing 2 homes' }));
+    shown.mockRestore();
   });
 
   it('tells two homes of one city apart on the buttons', () => {

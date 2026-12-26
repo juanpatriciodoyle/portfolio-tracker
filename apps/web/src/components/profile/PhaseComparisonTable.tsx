@@ -47,6 +47,8 @@ export default function PhaseComparisonTable({ entries, others, phases = [], sta
   // The button just pressed leaves with the change it makes: focus stays in the comparison instead of falling to the page.
   const toggle = (phaseId: string) => {
     title.current?.focus({ preventScroll: true });
+    // Pressed far down the table, the title is above the screen: it comes back into view, clear of the bar at the top.
+    title.current?.scrollIntoView?.({ block: 'nearest' });
     onToggle(phaseId);
   };
   const currencyOnce = useMediaQuery(COMPARISON_NARROW_QUERY);
