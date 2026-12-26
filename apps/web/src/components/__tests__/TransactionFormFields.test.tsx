@@ -171,8 +171,10 @@ describe('TransactionForm: what the asset search fills in', () => {
     await pick({ symbol: 'VUAA.DE', name: 'Vanguard S&P 500', assetClass: 'ETF', sector: 'General Market' });
 
     expect(screen.getByLabelText('Region / Geography')).toHaveValue('');
-    fireEvent.submit(screen.getByRole('button', { name: 'Save transaction' }).closest('form')!);
-    expect(await screen.findByText('Choose the region this is in.')).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'Save transaction' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription('To save, choose the region this is in.');
+    fireEvent.submit(button.closest('form')!);
     expect(authorizedFetch).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText('Region / Geography'), { target: { value: 'North America' } });

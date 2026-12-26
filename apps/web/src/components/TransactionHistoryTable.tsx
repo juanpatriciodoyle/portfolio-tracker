@@ -294,7 +294,7 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
 
       <AnimatePresence>
         {editing && (
-          <Modal key="edit" label={t('tx.editTitle')} onClose={() => setEditing(null)}>
+          <Modal key="edit" label={t('tx.editTitle')} steady onClose={() => setEditing(null)}>
             <TransactionForm
               editing={editing}
               currency={editing.currency || 'EUR'}

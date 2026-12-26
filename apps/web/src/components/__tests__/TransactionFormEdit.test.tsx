@@ -92,6 +92,18 @@ describe('TransactionForm: correcting a transaction', () => {
     expect(save).toBeDisabled();
   });
 
+  it('cannot be saved with a figure left empty, even when another one changed', () => {
+    render(<TransactionForm editing={buy} currency="EUR" />);
+    const save = screen.getByRole('button', { name: 'Save changes' });
+
+    fireEvent.change(screen.getByLabelText('Broker fee'), { target: { value: '3' } });
+    expect(save).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText('Total amount paid'), { target: { value: '' } });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription('To save, enter the amount.');
+  });
+
   it('sends only what changed to that transaction, then tells its owner', async () => {
     authorizedFetch.mockImplementation(() => answer(undefined, true, 204));
     const onSuccess = vi.fn();

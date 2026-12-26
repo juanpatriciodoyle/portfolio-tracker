@@ -2527,6 +2527,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
 .tx-details__summary { color: var(--text-muted); }
 .tx-details__body { display: flex; flex-direction: column; gap: 16px; }
 .tx-footer { display: flex; flex-direction: column; gap: 12px; }
+.tx-footer__hint { margin: 8px 0 0; font-size: 13px; color: var(--text-secondary); }
 /* Today's date reads as the word: the native field stays underneath, with its calendar and typing. */
 .date-field { position: relative; display: block; }
 .date-field__input { color: var(--text-primary); }

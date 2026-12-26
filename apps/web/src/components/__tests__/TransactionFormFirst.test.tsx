@@ -68,15 +68,19 @@ describe('TransactionForm: the short form for a first investment', () => {
     expect(details()).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('opens Details and says why when a typed symbol with no region is saved', () => {
+  it('opens Details by itself, and says why, once the region of a typed symbol is all that is missing', () => {
     render(<TransactionForm first="BOUGHT" />);
     fireEvent.change(screen.getByLabelText(/Stock, fund or crypto/), { target: { value: 'ABC.XX' } });
-    fireEvent.change(screen.getByLabelText('Total paid, in euros'), { target: { value: '10' } });
-    save();
+    expect(details()).toHaveAttribute('aria-expanded', 'false');
 
+    fireEvent.change(screen.getByLabelText('Total paid, in euros'), { target: { value: '10' } });
     expect(details()).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Choose the region this is in.')).toBeInTheDocument();
-    expect(authorizedFetch).not.toHaveBeenCalled();
+    expect(screen.getByText('To save, choose the region this is in.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
+
+    // It can be folded again, and it is not opened a second time.
+    fireEvent.click(details());
+    expect(details()).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('does not claim euros for a person whose figures are in another currency', () => {
@@ -93,6 +97,7 @@ describe('TransactionForm: the short form for a first amount of cash', () => {
 
     expect(screen.getByLabelText('Amount, in euros')).toHaveFocus();
     expect(screen.queryByLabelText(/Stock, fund or crypto/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
     fireEvent.click(details());
     expect(screen.getByLabelText('Broker fee')).toBeInTheDocument();
     expect(screen.queryByLabelText('Region / Geography')).not.toBeInTheDocument();

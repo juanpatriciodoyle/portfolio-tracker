@@ -123,6 +123,8 @@ describe('TransactionForm: the Sold tab only sells what is owned', () => {
     openSold([]);
     expect(screen.getByText('You do not hold anything you can sell yet')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
+    // There is nothing to choose, so nothing is asked for.
+    expect(screen.queryByText(/^To save/)).not.toBeInTheDocument();
   });
 
   it('shows nothing about asset class, sector or region until a holding is picked, then shows them as plain text', () => {
@@ -164,13 +166,77 @@ describe('TransactionForm: the Sold tab only sells what is owned', () => {
     fireEvent.change(screen.getByPlaceholderText(/1500.00/), { target: { value: '100' } });
     expect(screen.getByRole('alert')).toHaveTextContent('You only hold 10 units.');
     expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toHaveAccessibleDescription('To save, correct the quantity.');
   });
 
-  it('allows confirming a valid sale', () => {
+  it('allows confirming a sale once its units and what came back are in', () => {
     openSold();
     pick('AAPL');
     fireEvent.change(screen.getByPlaceholderText(/10.5 or 0.025/i), { target: { value: '4' } });
+    expect(screen.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
+
+    fireEvent.change(screen.getByPlaceholderText(/1500.00/), { target: { value: '100' } });
     expect(screen.getByRole('button', { name: 'Save transaction' })).toBeEnabled();
+  });
+});
+
+describe('TransactionForm: it can be saved only once it is complete', () => {
+  const save = () => screen.getByRole('button', { name: 'Save transaction' });
+  const instrument = () => screen.getByPlaceholderText(/SAN.MC, AAPL, NVDA/i);
+  const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+
+  beforeEach(() => {
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
+  });
+
+  it('keeps a purchase waiting, saying what for, until everything is in', () => {
+    render(<TransactionForm />);
+    expect(save()).toBeDisabled();
+    expect(save()).toHaveAccessibleDescription('To save, choose a stock, fund or crypto.');
+
+    type(instrument(), 'AAPL');
+    expect(save()).toBeDisabled();
+    expect(save()).toHaveAccessibleDescription('To save, enter the amount.');
+
+    type(screen.getByLabelText('Total amount paid'), '1800');
+    expect(save()).toBeEnabled();
+    expect(save()).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/^To save/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['Deposit', 'Amount deposited'],
+    ['Withdraw', 'Amount withdrawn'],
+  ])('keeps a %s waiting for its amount', (kind, amount) => {
+    render(<TransactionForm />);
+    fireEvent.click(screen.getByRole('button', { name: kind }));
+    expect(save()).toBeDisabled();
+
+    type(screen.getByLabelText(amount), '0');
+    expect(save()).toBeDisabled();
+
+    type(screen.getByLabelText(amount), '500');
+    expect(save()).toBeEnabled();
+  });
+
+  it('waits again when something that was in is taken out', () => {
+    render(<TransactionForm />);
+    type(instrument(), 'AAPL');
+    type(screen.getByLabelText('Total amount paid'), '1800');
+    expect(save()).toBeEnabled();
+
+    for (const [label, hint] of [
+      ['Quantity', 'To save, enter the quantity.'],
+      ['Transaction date', 'To save, enter the date.'],
+    ]) {
+      const field = screen.getByLabelText(label) as HTMLInputElement;
+      const was = field.value;
+      type(field, '');
+      expect(save()).toBeDisabled();
+      expect(save()).toHaveAccessibleDescription(hint);
+      type(field, was);
+      expect(save()).toBeEnabled();
+    }
   });
 });
 

@@ -190,6 +190,8 @@ describe('correcting a transaction', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Buy SYM2, Jan 2, 2024' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Edit transaction' });
+    // One height, like Log Transaction: the line that says what is missing must not make the window grow.
+    expect(dialog).toHaveClass('dialog--steady');
     expect(within(dialog).getByLabelText('Total amount paid')).toHaveValue(1800);
     fireEvent.change(within(dialog).getByLabelText('Total amount paid'), { target: { value: '1900' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));

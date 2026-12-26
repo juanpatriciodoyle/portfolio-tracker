@@ -15,7 +15,8 @@ import OwnedHoldingPicker from './OwnedHoldingPicker';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
 import { knownServerMessage, serverMessage } from '../lib/serverMessages';
-import { checkSaleQuantity, formatUnits, type SellablePosition } from '../lib/saleRules';
+import { checkSaleQuantity, findSellable, formatUnits, type SellablePosition } from '../lib/saleRules';
+import { MISSING_HINT, missingFields } from '../lib/transactionReadiness';
 import { localDay } from '../lib/localDay';
 
 /** What a saved transaction was, for whoever wants to name it. */
@@ -87,16 +88,31 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
   const { run, pending: isSubmitting } = useSubmitOnce();
   const [sellingHolding, setSellingHolding] = useState<SellablePosition | null>(null);
   const isSale = type === 'SOLD';
+  const isCashOp = type === 'DEPOSIT' || type === 'WITHDRAWAL';
   const region = pickedRegion || (regionOf(symbol, assetClass) ?? '');
   /** Crypto is a class of asset, not an industry: it has no sector to pick. */
   const hasSector = assetClass !== 'Crypto';
   const sectorToSend = !hasSector ? undefined : isSale ? sector || undefined : sector || SECTORS[0];
   const saleCheck = isSale && sellingHolding ? checkSaleQuantity(quantity, sellingHolding.quantity, t) : null;
-  const cannotConfirm = !isEditing && isSale && (!sellingHolding || !saleCheck?.ok);
 
   // Only what differs from the transaction as it was is sent; with nothing different there is nothing to save.
   const correction = editing ? correctionOf(editing, { quantity, amount, fee, date, paidWithCash }) : null;
   const hasChanges = correction !== null && Object.keys(correction).length > 0;
+
+  /** The form can be saved only once it is complete, whatever the kind. */
+  const missing = missingFields({ type, symbol, quantity, amount, fee, date, region, selling: sellingHolding, correcting: isEditing });
+  const cannotSave = isSubmitting || missing.length > 0 || (isEditing && !hasChanges);
+  /** The next thing the button waits for. With nothing to sell there is nothing to ask for: the form says that itself. */
+  const nothingToSell = !isEditing && isSale && findSellable(positions, '').length === 0;
+  const hint = missing.length > 0 && !nothingToSell && status?.type !== 'success' ? t(MISSING_HINT[missing[0]]) : null;
+  // The region is folded away: the moment it is the only thing missing, it comes into view.
+  const onlyRegionMissing = missing.join() === 'region';
+  const [askedForRegion, setAskedForRegion] = useState(false);
+  if (onlyRegionMissing !== askedForRegion) {
+    setAskedForRegion(onlyRegionMissing);
+    if (onlyRegionMissing) setShowDetails(true);
+  }
+
   /** Paying with cash is offered while there is cash to pay with; a purchase already paid that way can always be switched back. */
   const offersCash = type === 'BOUGHT' && (cashAvailable > 0.005 || paidWithCash);
 
@@ -193,7 +209,7 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
   };
 
   const submitCorrection = async () => {
-    if (!editing || !hasChanges) return;
+    if (!editing) return;
     await run(async () => {
       try {
         const response = await authorizedFetch(`/api/transactions/${encodeURIComponent(editing.id)}`, {
@@ -220,26 +236,9 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (cannotSave) return;
     setStatus(null);
     if (isEditing) return submitCorrection();
-
-    const isCashOp = type === 'DEPOSIT' || type === 'WITHDRAWAL';
-    if (isSale && cannotConfirm) return;
-    if (!isCashOp && (!symbol || !amount)) {
-      setStatus({ type: 'error', message: t('tx.errSymbolAmount') });
-      return;
-    }
-
-    if (isCashOp && !amount) {
-      setStatus({ type: 'error', message: t('tx.errCash') });
-      return;
-    }
-
-    if (!isCashOp && !region) {
-      setShowDetails(true);
-      setStatus({ type: 'error', message: t('tx.errRegion') });
-      return;
-    }
 
     await run(async () => {
       try {
@@ -289,8 +288,6 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
       }
     });
   };
-
-  const isCashOp = type === 'DEPOSIT' || type === 'WITHDRAWAL';
 
   /** Class, sector and region: what a pick from the search fills in by itself. */
   const facts = (
@@ -689,14 +686,21 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
             </div>
           )}
 
+          {hint && (
+            <p className="tx-footer__hint" id={`${fieldId}-hint`}>
+              {hint}
+            </p>
+          )}
+
           {/* Primary Blue Confirm Button */}
           <button
             type="submit"
             className="tx-submit"
-            disabled={isSubmitting || cannotConfirm || (isEditing && !hasChanges)}
+            disabled={cannotSave}
             aria-busy={isSubmitting}
+            aria-describedby={hint ? `${fieldId}-hint` : undefined}
             style={{
-              marginTop: '8px',
+              marginTop: hint ? 0 : '8px',
               padding: '12px',
               minHeight: 'var(--touch-target)',
               borderRadius: '8px',
@@ -705,8 +709,8 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
               color: 'var(--text-primary)',
               fontWeight: 700,
               fontSize: '14px',
-              cursor: isSubmitting || cannotConfirm || (isEditing && !hasChanges) ? 'not-allowed' : 'pointer',
-              opacity: isSubmitting || cannotConfirm || (isEditing && !hasChanges) ? 0.5 : 1,
+              cursor: cannotSave ? 'not-allowed' : 'pointer',
+              opacity: cannotSave ? 0.5 : 1,
               boxShadow: '0 4px 14px var(--accent-blue-glow)',
             }}
           >
