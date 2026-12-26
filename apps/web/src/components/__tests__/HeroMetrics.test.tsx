@@ -87,6 +87,12 @@ describe('HeroMetrics: one answer to "how am I doing?"', () => {
     expect(document.querySelector('.hero__figure--profit')!.children).toHaveLength(4);
   });
 
+  it('names no rate on hover while none is published, rather than saying zero', () => {
+    render(<HeroMetrics {...props} inflation={{ before: 38.4, after: 9.6 }} />);
+    const title = screen.getByText('+38.40% before inflation, +9.60% after inflation').getAttribute('title');
+    expect(title).toBe('After the rise in prices in Spain (official consumer price figures).');
+  });
+
   it('with the inflation switch on, does not say the adjusted figure twice: only what it was before', () => {
     render(<HeroMetrics {...props} isRealInflationMode inflation={{ before: 38.4, after: 9.6 }} inflationRate={2.9} />);
     expect(screen.getByText('+38.40% before inflation')).toBeInTheDocument();

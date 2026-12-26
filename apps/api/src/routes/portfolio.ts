@@ -3,14 +3,15 @@ import { z } from 'zod';
 import { handle, noStore, parseRequest, requireUser, userIdOf } from './http';
 import { ResourceNotFoundError } from '../application/errors';
 import type { AmendTransactionCommand, RecordTransactionCommand, RemoveTransactionCommand } from '../application/portfolioService';
-import { recordTransactionRequest, updateTransactionRequest } from '../contracts';
+import { recordTransactionRequest, updateTransactionRequest, type InflationReading } from '../contracts';
 
 const money = z.coerce.number().refine(Number.isFinite, 'must be a number');
 
 const updateSettingsRequest = z.object({
   country: z.string().trim().min(1).max(80).optional(),
   baseCurrency: z.string().trim().min(3).max(10).optional(),
-  annualInflationRate: money.optional(),
+  // null goes back to following the published figure.
+  annualInflationRate: money.nullable().optional(),
 });
 
 const syncInflationRequest = z.object({ country: z.string().trim().min(1).max(80).default('Spain') });
@@ -18,7 +19,10 @@ const syncInflationRequest = z.object({ country: z.string().trim().min(1).max(80
 export interface UserSettings {
   readonly country: string;
   readonly baseCurrency: string;
-  readonly annualInflationRate: number;
+  /** Absent while the person typed none and nothing is published for the country. */
+  readonly annualInflationRate?: number;
+  readonly inflationRateTyped: boolean;
+  readonly publishedInflation: InflationReading | null;
 }
 
 export interface PortfolioRouterDeps {
@@ -30,7 +34,8 @@ export interface PortfolioRouterDeps {
   readonly deleteTransaction: (command: RemoveTransactionCommand) => Promise<void>;
   readonly getSettings: (userId: string) => Promise<(UserSettings & { cashBalance: number }) | null>;
   readonly updateSettings: (userId: string, change: z.output<typeof updateSettingsRequest>) => Promise<UserSettings>;
-  readonly syncInflation: (country: string) => Promise<number>;
+  readonly syncInflation: (country: string) => Promise<InflationReading | null>;
+  readonly publishedInflation: () => Promise<Array<InflationReading & { country: string }>>;
 }
 
 /**
@@ -97,11 +102,13 @@ export function createPortfolioRouter(deps: PortfolioRouterDeps): Router {
     })
   );
 
+  router.get('/user/inflation', handle(async (_req, res) => void res.json({ countries: await deps.publishedInflation() })));
+
   router.post(
     '/user/sync-inflation',
     handle(async (req, res) => {
       const { country } = parseRequest(syncInflationRequest, req.body ?? {});
-      res.json({ success: true, country, annualInflationRate: await deps.syncInflation(country) });
+      res.json({ success: true, country, publishedInflation: await deps.syncInflation(country) });
     })
   );
 

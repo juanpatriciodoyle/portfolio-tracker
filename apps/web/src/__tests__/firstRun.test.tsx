@@ -166,6 +166,16 @@ describe('the first run of a new account', () => {
     expect(header().queryByRole('button', { name: /passkey/i })).not.toBeInTheDocument();
   });
 
+  it('links to the profile, where the account can be deleted', async () => {
+    app();
+    await heading(HAVE);
+
+    fireEvent.click(within(firstRun()).getByRole('button', { name: 'Profile and living phases' }));
+
+    expect(await screen.findByRole('button', { name: 'log from the profile' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('offers the administrator the way to Analytics, whatever their own account holds', async () => {
     asUser(true);
     app();

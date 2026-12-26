@@ -379,7 +379,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
             settled={fromMemory}
             story={insights.story}
             inflation={insights.inflation}
-            inflationRate={stats.annualInflationRate}
+            inflationRate={stats.publishedInflation?.percent}
             payout={payout}
           />
           )}
@@ -439,7 +439,9 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
           <InflationSettingsModal
             key="inflation"
             currentCountry={stats.country}
-            currentRate={stats.annualInflationRate || 2.8}
+            currentRate={stats.annualInflationRate}
+            rateTyped={stats.inflationRateTyped}
+            published={stats.publishedInflation}
             onClose={() => setIsInflationModalOpen(false)}
             onUpdate={applyCountry}
           />

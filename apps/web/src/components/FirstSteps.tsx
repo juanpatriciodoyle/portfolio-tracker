@@ -9,6 +9,7 @@ import FirstMonth from './FirstMonth';
 import FirstTransaction from './FirstTransaction';
 import Modal from './Modal';
 import { ONBOARDING_STEPS } from './profile/onboardingFlow';
+import ProfileAvatar from './ProfileAvatar';
 import SignOutButton from './SignOutButton';
 import type { RecordedTransaction } from './TransactionForm';
 import MilestoneBar from './wizard/MilestoneBar';
@@ -71,9 +72,10 @@ export default function FirstSteps({
             <div className="first-run">
               <div className="first-run__header">
                 <p className="wizard__title">{t('firstSteps.section')}</p>
-                {/* The ways out of the app stay in reach: the first step cannot be put off, so this must never be a trap. */}
+                {/* The ways out stay in reach (the profile is where the account is deleted): the first step cannot be put off, so this must never be a trap. */}
                 <div className="first-run__account">
                   <LanguageSelector />
+                  <ProfileAvatar onOpen={onOpenProfile} />
                   <SignOutButton onSignOut={onSignOut} />
                 </div>
               </div>

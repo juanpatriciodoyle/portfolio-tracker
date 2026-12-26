@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CashBalanceItem } from '../components/CashBalancesTable';
 import type { PositionItem, SoldAssetItem } from '../components/HoldingsTable';
-import { portfolioHistoryResponse, type PortfolioHistoryResponse } from '../contracts';
+import { portfolioHistoryResponse, type InflationReading, type PortfolioHistoryResponse } from '../contracts';
 import { authorizedFetch, readAuthToken } from '../lib/authorizedFetch';
 import { createPortfolioCache } from '../lib/portfolioCache';
 
@@ -32,7 +32,10 @@ export interface StatsData {
   allTimeRoiPercent: number;
   realProfitEuros: number;
   realRoiPercent: number;
+  /** The person's own rate, or the published one; absent while neither is known. */
   annualInflationRate?: number;
+  inflationRateTyped?: boolean;
+  publishedInflation?: InflationReading | null;
   country: string;
   baseCurrency: string;
   breakdowns: {
@@ -150,7 +153,7 @@ export function usePortfolio(enabled: boolean) {
 
   /** Shows the country and rate just chosen straight away, then loads what the server computed with them. */
   const applyCountry = useCallback(
-    (country: string, annualInflationRate: number) => {
+    (country: string, annualInflationRate: number | undefined) => {
       setStats((previous) => ({ ...previous, country, annualInflationRate }));
       refresh();
     },

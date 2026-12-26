@@ -13,6 +13,7 @@ export * from './errors';
 export * from './expenseClassification';
 export * from './fixedCost';
 export * from './incomeGaps';
+export * from './inflation';
 export * from './livingPhase';
 export * from './portfolioHistory';
 export * from './primitives';

@@ -1,6 +1,7 @@
 import type { BillingCadence, CalendarDate, CostCadence, FixedCostCategory, FxRateSource, HousingTenure } from '../contracts/vocabulary';
 import type { BenchmarkSource } from '../contracts/benchmark';
 import type { Criptico } from '../contracts/criptico';
+import type { InflationCountry, InflationReading } from '../contracts/inflation';
 import type { DistributionPoint, IncomeDistribution } from '../domain/benchmarks';
 import type { FxRates } from '../domain/phaseComparison';
 import type { NewUserDefaults } from '../domain/newUser';
@@ -449,6 +450,23 @@ export interface InflationRates {
   sync(country: string): Promise<void>;
   /** The percentage prices rose in `country` between two dates. */
   between(country: string, from: Date, to: Date): Promise<number>;
+}
+
+/** Port: the publisher of the monthly price figures. One read covers every country it publishes; it throws when it cannot be read. */
+export interface MonthlyInflationSource {
+  since(month: string): Promise<ReadonlyMap<InflationCountry, readonly InflationReading[]>>;
+}
+
+export interface StoredMonthlyInflation {
+  readonly country: InflationCountry;
+  readonly months: readonly InflationReading[];
+  readonly fetchedAt: Date;
+}
+
+/** Port: the monthly price figures kept between reads. */
+export interface MonthlyInflationStore {
+  load(): Promise<StoredMonthlyInflation[]>;
+  save(readings: readonly StoredMonthlyInflation[]): Promise<void>;
 }
 
 /** What a human check made of an answer: passed, not passed (missing, wrong, used twice, expired) or could not be told. */

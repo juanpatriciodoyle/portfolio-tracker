@@ -697,6 +697,7 @@ select:disabled {
 .inflation-dialog__subtitle { margin: 4px 0 0; padding-right: 32px; font-size: 13px; color: var(--text-secondary); }
 .inflation-dialog__source {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -710,12 +711,17 @@ select:disabled {
 .inflation-dialog__sync,
 .inflation-dialog__save { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .inflation-dialog__sync { flex: none; }
+/* Where the words and the button do not both fit, the button goes under them. */
+.inflation-dialog__source > div { flex: 1 1 210px; }
 .inflation-dialog__form { display: flex; flex-direction: column; gap: 16px; }
 .inflation-dialog__form .form-input { width: 100%; min-height: var(--touch-target); }
 .inflation-dialog__form .modal-footer { margin-top: 4px; }
 .inflation-dialog__rate { position: relative; display: flex; align-items: center; }
 .inflation-dialog__rate svg { position: absolute; right: 14px; color: var(--text-secondary); pointer-events: none; }
 .inflation-dialog__rate input { padding-right: 40px; }
+.inflation-dialog__field { display: flex; flex-direction: column; }
+/* Room for the line and its button, whichever is showing. */
+.inflation-dialog__hint { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 0; min-height: 44px; font-size: 13px; color: var(--text-secondary); }
 @media (pointer: coarse) {
   .inflation-dialog__sync,
   .inflation-dialog__form .modal-footer button { min-height: var(--touch-target); }
@@ -2390,7 +2396,8 @@ input, textarea { caret-color: var(--accent-blue-light); }
 @media (prefers-reduced-motion: reduce) {
   .goal-card__fill { animation: none; }
 }
-.goals-strip__link {
+.goals-strip__link,
+.inflation-dialog__use {
   padding: 0;
   border: 0;
   background: none;
@@ -2401,7 +2408,9 @@ input, textarea { caret-color: var(--accent-blue-light); }
   cursor: pointer;
 }
 .goals-strip__link { min-height: 44px; font-size: 14px; }
-.goals-strip__link:hover { color: var(--text-accent-hover); }
+.inflation-dialog__use { min-height: 44px; font-size: 13px; }
+.goals-strip__link:hover,
+.inflation-dialog__use:hover { color: var(--text-accent-hover); }
 
 .home-error { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 560px; }
 .home-error__title { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-heading); }

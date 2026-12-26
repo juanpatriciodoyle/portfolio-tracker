@@ -26,7 +26,7 @@ interface HeroMetricsProps {
   settled?: boolean;
   /** What drove the profit, in a sentence or two (null when there is nothing worth saying): it is read inside "How this adds up", after the total. */
   story?: string | null;
-  /** The whole-history return before and after inflation (null: not shown); `inflationRate` is the yearly rise it rests on. */
+  /** The whole-history return before and after inflation (null: not shown); `inflationRate` is the published rise over the last twelve months. */
   inflation?: InflationLine | null;
   inflationRate?: number;
   /**
@@ -203,7 +203,11 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
               {inflation && (
                 <p
                   className="hero__meta hero__meta--quiet"
-                  title={t('hero.inflationNote', { country: dataLabel(t, 'country', country), rate: formatUpTo(inflationRate ?? 0, 1) })}
+                  title={
+                    inflationRate === undefined
+                      ? t('hero.inflationNoteNoRate', { country: dataLabel(t, 'country', country) })
+                      : t('hero.inflationNote', { country: dataLabel(t, 'country', country), rate: formatUpTo(inflationRate, 1) })
+                  }
                 >
                   {isRealInflationMode
                     ? t('hero.inflation.on', { before: withSign(inflation.before, formatPercent(inflation.before, false)) })

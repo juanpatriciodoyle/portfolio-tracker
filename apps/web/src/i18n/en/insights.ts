@@ -10,7 +10,8 @@ export const insights = {
 
   'hero.inflation.both': '{before} before inflation, {after} after inflation',
   'hero.inflation.on': '{before} before inflation',
-  'hero.inflationNote': 'After the rise in prices in {country}, about {rate}% a year (official consumer price figures).',
+  'hero.inflationNote': 'After the rise in prices in {country} (official consumer price figures). In the last 12 months: {rate}%.',
+  'hero.inflationNoteNoRate': 'After the rise in prices in {country} (official consumer price figures).',
 
   'goals.section': 'Your month',
   'goals.label.keep': 'What you keep',

@@ -1,78 +1,108 @@
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Percent, Globe, Check, RefreshCw } from 'lucide-react';
+import { INFLATION_COUNTRIES, INFLATION_COUNTRY_NAMES, publishedInflationResponse, syncInflationResponse, type InflationCountry, type InflationReading } from '../contracts';
 import { authorizedFetch } from '../lib/authorizedFetch';
 import { useSubmitOnce } from '../hooks/useSubmitOnce';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
-import { formatUpTo } from '../lib/money';
+import { flagEmoji } from '../lib/countries';
+import { formatMonthYear, formatUpTo } from '../lib/money';
 import Modal from './Modal';
+
+/** The choice for somewhere whose prices are not followed: the person types their own rate. */
+const OTHER = 'Custom';
+
+const isFollowed = (country: string): country is InflationCountry => Object.hasOwn(INFLATION_COUNTRIES, country);
 
 interface InflationSettingsModalProps {
   currentCountry: string;
-  currentRate: number;
+  /** The rate the figures speak of now; absent while none is known. */
+  currentRate?: number;
+  /** Whether that rate is one the person typed. */
+  rateTyped?: boolean;
+  /** The published figure for the current country, when the screen already has it. */
+  published?: InflationReading | null;
   onClose: () => void;
-  onUpdate: (country: string, rate: number) => void;
+  onUpdate: (country: string, rate: number | undefined) => void;
 }
-
-const COUNTRY_INFLATION_PRESETS: Record<string, number> = {
-  'Spain': 2.8,
-  'Germany / Eurozone': 2.6,
-  'United Kingdom': 2.3,
-  'United States': 3.1,
-  'Argentina': 250.0,
-  'Brazil': 4.2,
-  'Japan': 2.8,
-};
 
 export default function InflationSettingsModal({
   currentCountry,
   currentRate,
+  rateTyped = false,
+  published = null,
   onClose,
   onUpdate,
 }: InflationSettingsModalProps) {
   const { t } = useTranslation();
-  const [country, setCountry] = useState(currentCountry || 'Spain');
-  const [rate, setRate] = useState((currentRate || 2.8).toString());
+  const hintId = useId();
+  const savedCountry = currentCountry || 'Spain';
+  const [country, setCountry] = useState(savedCountry);
+  /** What the person typed for each country while the dialog is open; null (or nothing yet) follows the published figure. */
+  const [typedFor, setTypedFor] = useState<Readonly<Record<string, string | null>>>(() => ({
+    [savedCountry]: rateTyped && currentRate !== undefined ? String(currentRate) : null,
+  }));
+  const own = typedFor[country] ?? null;
+  const setOwn = (rate: string | null) => setTypedFor((before) => ({ ...before, [country]: rate }));
+  const [readings, setReadings] = useState<ReadonlyMap<string, InflationReading>>(() => new Map(published ? [[savedCountry, published]] : []));
+  const [listed, setListed] = useState(false);
   const { run: runSave, pending: isSaving } = useSubmitOnce();
   const { run: runSync, pending: isSyncing } = useSubmitOnce();
 
-  const handleCountrySelect = (selectedCountry: string) => {
-    setCountry(selectedCountry);
-    if (COUNTRY_INFLATION_PRESETS[selectedCountry] !== undefined) {
-      setRate(COUNTRY_INFLATION_PRESETS[selectedCountry].toString());
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await authorizedFetch('/api/user/inflation');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const { countries } = publishedInflationResponse.parse(await res.json());
+        if (!cancelled) setReadings((known) => new Map([...known, ...countries.map(({ country, ...reading }) => [country, reading] as const)]));
+      } catch (err) {
+        console.error('Failed to read published inflation:', err);
+      } finally {
+        if (!cancelled) setListed(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  const handleAutoSyncSpain = () =>
+  const reading = readings.get(country);
+  const value = own ?? (reading ? String(reading.percent) : '');
+  const typed = own === null || own.trim() === '' ? null : Number(own);
+  const isOwn = typed !== null && typed !== reading?.percent;
+  const percent = (figure: number) => formatUpTo(figure, 1);
+
+  const handleSync = () =>
     runSync(async () => {
       try {
-        const res = await authorizedFetch('/api/user/sync-inflation', { method: 'POST' });
-        if (res.ok) {
-          const data = await res.json();
-          setCountry('Spain');
-          setRate(data.annualInflationRate.toString());
-        }
+        const res = await authorizedFetch('/api/user/sync-inflation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ country }),
+        });
+        if (!res.ok) return;
+        const { publishedInflation } = syncInflationResponse.parse(await res.json());
+        if (publishedInflation) setReadings((known) => new Map(known).set(country, publishedInflation));
       } catch (err) {
-        console.error('Failed to sync Spain inflation:', err);
+        console.error('Failed to read the latest inflation:', err);
       }
     });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numericRate = parseFloat(rate) || 0;
 
     await runSave(async () => {
       try {
         await authorizedFetch('/api/user/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            country,
-            annualInflationRate: numericRate,
-          }),
+          // Null goes back to following the published figure.
+          body: JSON.stringify({ country, annualInflationRate: isOwn ? typed : null }),
         });
 
-        onUpdate(country, numericRate);
+        onUpdate(country, isOwn ? typed : reading?.percent);
         onClose();
       } catch (err) {
         console.error('Failed to update inflation config:', err);
@@ -95,10 +125,19 @@ export default function InflationSettingsModal({
 
         <div className="inflation-dialog__source">
           <div>
-            <p className="inflation-dialog__source-title">{t('inflation.spainTitle')}</p>
-            <p className="inflation-dialog__source-note">{t('inflation.spainSource')}</p>
+            <p className="inflation-dialog__source-title">
+              {isFollowed(country) ? t('inflation.countryTitle', { flag: flagEmoji(INFLATION_COUNTRIES[country].iso2), country: dataLabel(t, 'country', country) }) : t('inflation.customCountry')}
+            </p>
+            <p className="inflation-dialog__source-note">
+              {!isFollowed(country)
+                ? t('inflation.notFollowed')
+                : reading
+                  ? t('inflation.published', { percent: percent(reading.percent), month: formatMonthYear(`${reading.month}-01`) })
+                  : t(listed ? 'inflation.publishedMissing' : 'inflation.loading')}
+            </p>
           </div>
-          <button type="button" className="btn-secondary-cancel inflation-dialog__sync" onClick={handleAutoSyncSpain} disabled={isSyncing}>
+          {/* Unseen, not removed, where there is nothing to read: the dialog keeps its height. */}
+          <button type="button" className="btn-secondary-cancel inflation-dialog__sync" style={isFollowed(country) ? undefined : { visibility: 'hidden' }} onClick={handleSync} disabled={isSyncing}>
             <RefreshCw size={13} className={isSyncing ? 'animate-spin' : ''} aria-hidden="true" /> {isSyncing ? t('inflation.syncing') : t('inflation.sync')}
           </button>
         </div>
@@ -106,23 +145,41 @@ export default function InflationSettingsModal({
         <form onSubmit={handleSubmit} className="inflation-dialog__form">
           <label className="form-group">
             <span className="form-label">{t('inflation.country')}</span>
-            <select className="form-input" value={country} onChange={(e) => handleCountrySelect(e.target.value)}>
-              {Object.keys(COUNTRY_INFLATION_PRESETS).map((c) => (
-                <option key={c} value={c}>
-                  {t('inflation.countryOption', { country: dataLabel(t, 'country', c), rate: formatUpTo(COUNTRY_INFLATION_PRESETS[c], 1) })}
-                </option>
-              ))}
-              <option value="Custom">{t('inflation.customCountry')}</option>
+            <select className="form-input" value={country} onChange={(e) => setCountry(e.target.value)}>
+              {INFLATION_COUNTRY_NAMES.map((name) => {
+                const listedReading = readings.get(name);
+                return (
+                  <option key={name} value={name}>
+                    {listedReading ? t('inflation.countryOption', { country: dataLabel(t, 'country', name), rate: percent(listedReading.percent) }) : dataLabel(t, 'country', name)}
+                  </option>
+                );
+              })}
+              <option value={OTHER}>{t('inflation.customCountry')}</option>
             </select>
           </label>
 
-          <label className="form-group">
-            <span className="form-label">{t('inflation.rate')}</span>
-            <span className="inflation-dialog__rate">
-              <input className="form-input" type="number" step="0.1" value={rate} onChange={(e) => setRate(e.target.value)} required />
-              <Percent size={16} aria-hidden="true" />
-            </span>
-          </label>
+          <div className="inflation-dialog__field">
+            <label className="form-group">
+              <span className="form-label">{t('inflation.rate')}</span>
+              <span className="inflation-dialog__rate">
+                <input className="form-input" type="number" step="0.1" value={value} onChange={(e) => setOwn(e.target.value)} required={!isFollowed(country)} aria-describedby={hintId} />
+                <Percent size={16} aria-hidden="true" />
+              </span>
+            </label>
+            {/* The line keeps its height, so the dialog does not move as a rate is typed. */}
+            <p className="inflation-dialog__hint" id={hintId}>
+              {reading && isOwn ? (
+                <>
+                  {t('inflation.own', { percent: percent(reading.percent) })}{' '}
+                  <button type="button" className="inflation-dialog__use" onClick={() => setOwn(null)}>
+                    {t('inflation.usePublished')}
+                  </button>
+                </>
+              ) : reading ? (
+                t('inflation.following')
+              ) : null}
+            </p>
+          </div>
 
           <div className="modal-footer">
             <button type="button" className="btn-secondary-cancel" onClick={onClose}>

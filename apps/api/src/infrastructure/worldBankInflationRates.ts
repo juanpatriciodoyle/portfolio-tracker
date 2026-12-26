@@ -1,24 +1,13 @@
+import { INFLATION_COUNTRIES, type InflationCountry } from '../contracts/inflation';
 import { db } from '../lib/db';
 import { log } from '../lib/logger';
-import { defaultAnnualInflationPercent, type InflationRateProvider } from '../domain/inflation';
-
-const COUNTRY_ISO3: Record<string, string> = {
-  Spain: 'ESP',
-  Germany: 'DEU',
-  'United Kingdom': 'GBR',
-  'United States': 'USA',
-  Argentina: 'ARG',
-  Brazil: 'BRA',
-  Japan: 'JPN',
-  France: 'FRA',
-  Italy: 'ITA',
-};
 
 /**
- * Fetches and caches historical year-by-year inflation rates for a country from World Bank API
+ * Fetches and caches a country's year-by-year inflation from the World Bank. Answers what it has, which may lack the
+ * latest years or be empty: what fills them is decided by `ratesToUse`.
  */
-export async function syncCountryInflationHistory(country: string): Promise<Record<number, number>> {
-  const code = COUNTRY_ISO3[country] || 'ESP';
+export async function syncCountryInflationHistory(country: InflationCountry): Promise<Record<number, number>> {
+  const code = INFLATION_COUNTRIES[country].iso3;
   const rateMap: Record<number, number> = {};
 
   try {
@@ -71,16 +60,5 @@ export async function syncCountryInflationHistory(country: string): Promise<Reco
     log.warn('inflation_history_unavailable', { country });
   }
 
-  // Fallback defaults for last 10 years if offline
-  const currentYear = new Date().getFullYear();
-  const defaultRate = defaultAnnualInflationPercent(country);
-  for (let y = currentYear - 10; y <= currentYear; y++) {
-    if (!rateMap[y]) rateMap[y] = defaultRate;
-  }
-
   return rateMap;
 }
-
-export const worldBankInflationRates: InflationRateProvider = {
-  getAnnualRates: syncCountryInflationHistory,
-};

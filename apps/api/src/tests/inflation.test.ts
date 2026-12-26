@@ -1,6 +1,9 @@
 import {
   FALLBACK_ANNUAL_INFLATION_PERCENT,
-  defaultAnnualInflationPercent,
+  inflationCountryOf,
+  newestReading,
+  yearlyAverages,
+  ratesToUse,
   holdingPeriodInflationPercent,
   inflationLossAmount,
   contributionsInflationLoss,
@@ -177,14 +180,44 @@ describe('inflationLossAmount', () => {
   });
 });
 
-describe('defaultAnnualInflationPercent', () => {
-  it('returns the configured default for known countries', () => {
-    expect(defaultAnnualInflationPercent('Spain')).toBe(2.8);
-    expect(defaultAnnualInflationPercent('Argentina')).toBe(210);
+describe('the country a stored name stands for', () => {
+  it.each<[string, string | null]>([
+    ['Spain', 'Spain'],
+    ['United Kingdom', 'United Kingdom'],
+    // What the dialog used to offer, and some accounts still hold.
+    ['Germany / Eurozone', 'Germany'],
+    ['Custom', null],
+    ['Narnia', null],
+    ['toString', null],
+  ])('%s', (name, country) => {
+    expect(inflationCountryOf(name)).toBe(country);
+  });
+});
+
+describe('monthly readings', () => {
+  const months = [
+    { month: '2025-11', percent: 3 },
+    { month: '2026-02', percent: 4.2 },
+    { month: '2025-12', percent: 3.5 },
+    { month: '2026-01', percent: 3.9 },
+  ];
+
+  it('names the newest, in whatever order they arrive', () => {
+    expect(newestReading(months)).toEqual({ month: '2026-02', percent: 4.2 });
+    expect(newestReading([])).toBeNull();
   });
 
-  it('falls back to the global default for unknown countries', () => {
-    expect(defaultAnnualInflationPercent('Narnia')).toBe(FALLBACK_ANNUAL_INFLATION_PERCENT);
+  it('averages each year so far, to one decimal', () => {
+    expect(yearlyAverages(months)).toEqual({ 2025: 3.3, 2026: 4.1 });
+    expect(yearlyAverages([])).toEqual({});
+  });
+
+  it('uses the yearly series where it has a year, the months where it does not, and the newest reading beyond both', () => {
+    expect(ratesToUse({ 2024: 2.8, 2025: 2.7 }, months)).toEqual({ annualRates: { 2024: 2.8, 2025: 2.7, 2026: 4.1 }, fallbackAnnualRate: 4.2 });
+  });
+
+  it('falls back to the last resort only when nothing has been read', () => {
+    expect(ratesToUse({}, [])).toEqual({ annualRates: {}, fallbackAnnualRate: FALLBACK_ANNUAL_INFLATION_PERCENT });
   });
 });
 

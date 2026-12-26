@@ -8,7 +8,6 @@ import { configureIdentityHashing, hashUserIdentity } from './lib/privacy';
 import { errorName, log } from './lib/logger';
 import { createShutdown } from './lib/shutdown';
 import { db } from './lib/db';
-import { syncCountryInflationHistory } from './lib/inflationService';
 import { generateToken } from './lib/auth';
 import { tickerSearch } from './lib/financialFetcher';
 import { AdminIdentities, allowlistOf } from './application/adminIdentities';
@@ -38,7 +37,7 @@ import { PrismaJobLock } from './infrastructure/prismaJobLock';
 import { PrismaPasskeyStore } from './infrastructure/prismaPasskeyStore';
 import { scheduleGuestSweep } from './infrastructure/guestSweepSchedule';
 import { scheduleBenchmarkRefresh } from './infrastructure/benchmarks/refreshSchedule';
-import { createPortfolioService, createPrismaPortfolioDeps } from './infrastructure/prismaPortfolioDeps';
+import { createInflationService, createPortfolioService, createPrismaPortfolioDeps } from './infrastructure/prismaPortfolioDeps';
 import { PrismaPortfolioRepository } from './infrastructure/prismaPortfolioRepository';
 import { scheduleSnapshots } from './infrastructure/snapshotSchedule';
 import { SnapshotJob } from './application/snapshotJob';
@@ -127,8 +126,9 @@ const { benchmarkRefresher, profileServices } = mountProfileFeature(app, {
 // The original portfolio endpoints; every one acts for the bearer-token holder only.
 // Amounts, instruments and daily readings are sealed with the profile's key, which only the environment holds.
 const portfolioSeal = PortfolioSeal.fromKey(config.profileEncryptionKey);
-const portfolio = createPortfolioService(db, portfolioSeal);
-app.use('/api', createPortfolioRouter(createPrismaPortfolioDeps(db, portfolio, portfolioSeal)));
+const inflation = createInflationService(db);
+const portfolio = createPortfolioService(db, portfolioSeal, marketPrices, inflation);
+app.use('/api', createPortfolioRouter(createPrismaPortfolioDeps(db, portfolio, portfolioSeal, inflation)));
 
 // The human check before a Google sign-in (the way accounts are created): only where hCaptcha is configured. The demo is not guarded.
 const captcha = config.hcaptcha ? new HCaptchaVerifier(config.hcaptcha.secret, config.hcaptcha.siteKey) : undefined;
@@ -181,7 +181,7 @@ async function prepare(): Promise<void> {
     log.error('readings_seal_failed', { error: errorName(error) });
   }
   try {
-    await syncCountryInflationHistory('Spain');
+    await inflation.sync('Spain');
   } catch (error) {
     log.error('startup_tasks_failed', { error: errorName(error) });
   }

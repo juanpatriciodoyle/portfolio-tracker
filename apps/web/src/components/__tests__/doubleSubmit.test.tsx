@@ -135,7 +135,8 @@ describe('tapping twice changes the inflation settings once', () => {
 
     submitTwice(screen.getByRole('button', { name: /Save Settings|Saving/ }).closest('form'));
 
-    expect(sent).toHaveBeenCalledTimes(1);
+    // The dialog also reads the published figures as it opens: only the writes are counted.
+    expect(sent.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
     await act(async () => request.settle(respond({})));
     expect(onUpdate).toHaveBeenCalledTimes(1);
   });
@@ -148,7 +149,7 @@ describe('tapping twice changes the inflation settings once', () => {
 
     tapTwice(screen.getByRole('button', { name: /Sync Latest/ }));
 
-    expect(sent).toHaveBeenCalledTimes(1);
-    await act(async () => request.settle(respond({ annualInflationRate: 3.1 })));
+    expect(sent.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    await act(async () => request.settle(respond({ publishedInflation: { percent: 3.1, month: '2026-11' } })));
   });
 });

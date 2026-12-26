@@ -30,16 +30,17 @@ function build(overrides: Partial<PortfolioRouterDeps> = {}) {
     },
     getSettings: async (userId) => {
       calls.push({ action: 'getSettings', userId });
-      return { country: 'Spain', baseCurrency: 'EUR', annualInflationRate: 2.8, cashBalance: 0 };
+      return { country: 'Spain', baseCurrency: 'EUR', annualInflationRate: 4.1, inflationRateTyped: false, publishedInflation: { percent: 4.1, month: '2026-11' }, cashBalance: 0 };
     },
     updateSettings: async (userId, input) => {
       calls.push({ action: 'updateSettings', userId, input });
-      return { country: 'Spain', baseCurrency: 'EUR', annualInflationRate: 3 };
+      return { country: 'Spain', baseCurrency: 'EUR', annualInflationRate: 3, inflationRateTyped: true, publishedInflation: null };
     },
     syncInflation: async (country) => {
       calls.push({ action: 'sync', userId: '', input: country });
-      return 2.8;
+      return { percent: 4.1, month: '2026-11' };
     },
+    publishedInflation: async () => [{ country: 'Spain', percent: 4.1, month: '2026-11' }],
     ...overrides,
   };
   const app = express();
@@ -165,6 +166,24 @@ describe('user settings', () => {
     expect(calls[0]).toMatchObject({ action: 'updateSettings', userId: ALICE, input: { country: 'Argentina', annualInflationRate: 3 } });
   });
 
+  it('takes null as going back to the published figure, not as zero', async () => {
+    const { app, calls } = build();
+
+    const response = await request(app).post('/api/user/config').set('Authorization', bearer(ALICE)).send({ annualInflationRate: null });
+
+    expect(response.status).toBe(200);
+    expect(calls[0]).toMatchObject({ action: 'updateSettings', input: { annualInflationRate: null } });
+  });
+
+  it('lists the newest published figure of each country, to people signed in', async () => {
+    const { app } = build();
+
+    expect((await request(app).get('/api/user/inflation')).status).toBe(401);
+    const response = await request(app).get('/api/user/inflation').set('Authorization', bearer(ALICE));
+
+    expect(response.body).toEqual({ countries: [{ country: 'Spain', percent: 4.1, month: '2026-11' }] });
+  });
+
   it('answers 404 when the account no longer exists', async () => {
     const { deps } = build();
     const app = express();
@@ -180,7 +199,9 @@ describe('user settings', () => {
 
     expect((await request(app).post('/api/user/sync-inflation').send({ country: 'Spain' })).status).toBe(401);
     expect(calls).toEqual([]);
-    expect((await request(app).post('/api/user/sync-inflation').set('Authorization', bearer(ALICE)).send({ country: 'Spain' })).status).toBe(200);
+    const synced = await request(app).post('/api/user/sync-inflation').set('Authorization', bearer(ALICE)).send({ country: 'Spain' });
+    expect(synced.status).toBe(200);
+    expect(synced.body.publishedInflation).toEqual({ percent: 4.1, month: '2026-11' });
   });
 });
 

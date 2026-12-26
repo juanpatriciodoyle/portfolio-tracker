@@ -12,7 +12,8 @@ export const insights: Translated<typeof english> = {
 
   'hero.inflation.both': '{before} antes de la inflación, {after} después de la inflación',
   'hero.inflation.on': '{before} antes de la inflación',
-  'hero.inflationNote': 'Según la suba de precios en {country}: cerca de {rate}% por año (cifras oficiales de precios al consumidor).',
+  'hero.inflationNote': 'Descontada la suba de precios en {country} (cifras oficiales de precios al consumidor). En los últimos 12 meses: {rate}%.',
+  'hero.inflationNoteNoRate': 'Descontada la suba de precios en {country} (cifras oficiales de precios al consumidor).',
 
   'goals.section': 'Tu mes',
   'goals.label.keep': 'Lo que te queda',

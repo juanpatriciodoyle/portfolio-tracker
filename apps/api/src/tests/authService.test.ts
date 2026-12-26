@@ -76,7 +76,7 @@ describe('AuthService.signInWithGoogle', () => {
         isGuest: false,
       },
     });
-    expect(users.createdWith).toEqual([{ userHash: 'hash:verified@example.com', defaults: { country: 'Spain', baseCurrency: 'EUR', annualInflationRate: 2.8 } }]);
+    expect(users.createdWith).toEqual([{ userHash: 'hash:verified@example.com', defaults: { country: 'Spain', baseCurrency: 'EUR' } }]);
   });
 
   it('never stores the email: the account is found by the hash of it', async () => {

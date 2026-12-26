@@ -72,7 +72,9 @@ model User {
   cashBalance         Float               @default(0.0)
   country             String              @default("Spain")
   baseCurrency        String              @default("EUR")
+  /// Read only when the person typed it (`inflationRateTyped`); otherwise the published figure is followed.
   annualInflationRate Float               @default(2.8)
+  inflationRateTyped  Boolean             @default(false)
   positions           Position[]
   transactions        Transaction[]
   realizedGains       RealizedGain[]
@@ -142,6 +144,13 @@ model InflationRate {
   createdAt DateTime @default(now())
 
   @@unique([country, year])
+}
+
+/// The monthly inflation figures published for one country (`[{ month, percent }]`). Public data, shared by everyone.
+model MonthlyInflation {
+  country   String   @id
+  months    Json
+  fetchedAt DateTime
 }
 
 /// A stretch of life in one home. Everything personal (name, city, address, income, notes) is
