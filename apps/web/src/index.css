@@ -67,7 +67,6 @@
   --color-warning: #F59E0B;
   --z-header: 500;
   --z-tooltip: 900;
-  --blur-focus: 14px;
   --color-danger: #F43F5E;
   --color-warning: #F59E0B;
   --color-deposit: #854D0E;
@@ -227,8 +226,7 @@ input, select, button, textarea {
 .capital-horizon__badge,
 .capital-horizon__to-go,
 .home-error__title,
-.first-transaction__title,
-.first-transaction-empty__title {
+.first-steps__question {
   font-size-adjust: var(--font-x-height-large);
   line-height: 1.25;
 }
@@ -2286,7 +2284,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
 }
 
 /* =========================================================================
-   HOME INSIGHTS: the story under the profit, the inflation line, the goals strip, the first-transaction dialog
+   HOME INSIGHTS: the story under the profit, the inflation line, the goals strip, the first steps of a new account
    ========================================================================= */
 .hero__meta-group { display: flex; flex-direction: column; gap: 4px; }
 .hero__meta--quiet { font-size: 14px; color: var(--text-muted); cursor: help; }
@@ -2328,8 +2326,7 @@ input, textarea { caret-color: var(--accent-blue-light); }
 @media (prefers-reduced-motion: reduce) {
   .goal-card__fill { animation: none; }
 }
-.goals-strip__link,
-.first-transaction__link {
+.goals-strip__link {
   padding: 0;
   border: 0;
   background: none;
@@ -2340,24 +2337,104 @@ input, textarea { caret-color: var(--accent-blue-light); }
   cursor: pointer;
 }
 .goals-strip__link { min-height: 44px; font-size: 14px; }
-.goals-strip__link:hover,
-.first-transaction__link:hover { color: var(--text-accent-hover); }
+.goals-strip__link:hover { color: var(--text-accent-hover); }
 
 .home-error { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 560px; }
 .home-error__title { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-heading); }
 .home-error__body { margin: 0; font-size: 16px; color: var(--text-secondary); }
 .home-error__retry { flex: none; }
-/* The first-run dialog and the quiet empty state behind it */
-.first-transaction { display: flex; flex-direction: column; gap: 16px; width: min(560px, 100%); }
-.first-transaction__title { margin: 0; padding-right: 32px; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-heading); }
-.first-transaction__intro { margin: 0; font-size: 16px; color: var(--text-secondary); }
-/* The form brings its own "Log Transaction" heading, written with inline styles: the dialog's title already says what this is for. */
-.first-transaction__form > div > h2 { display: none !important; }
-.first-transaction__next { margin: 0; font-size: 14px; line-height: var(--line-height-text); color: var(--text-secondary); }
-.first-transaction-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 560px; }
-.first-transaction-empty__title { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-heading); }
-.first-transaction-empty__note { margin: 0; font-size: 16px; color: var(--text-secondary); }
-.first-transaction-empty__action { flex: none; }
+/* The first steps of a new account: one card at a time, then one quiet line for each step put off. */
+.first-steps { display: flex; flex-direction: column; gap: 16px; width: min(560px, 100%); padding: 24px 28px; border-radius: 16px; }
+.home__lead > .first-steps { margin-top: 10px; }
+.first-steps__marks { display: flex; gap: 6px; }
+.first-steps__mark { width: 32px; height: 4px; border-radius: 2px; overflow: hidden; background-color: var(--border-divider-color); }
+.first-steps__mark::after { content: ''; display: block; height: 100%; background-color: var(--accent-primary); transform: translateX(-100%); transition: transform var(--spring-move); }
+.first-steps__mark[data-done]::after { transform: none; }
+.first-steps__body { display: flex; flex-direction: column; gap: 14px; animation: wizard-step-in var(--motion-step) ease-out; }
+.first-steps__question { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-heading); }
+/* It takes focus so that reading starts there; it is not a control, so it draws no ring. */
+.first-steps__question:focus { outline: none; }
+.first-steps__note { margin: 0; font-size: 16px; color: var(--text-secondary); }
+.first-steps__choices { display: flex; flex-wrap: wrap; gap: 12px; }
+.first-steps__choice {
+  flex: 1 1 180px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 1px solid var(--border-subtle-color);
+  border-radius: 12px;
+  background-color: var(--bg-input);
+  color: var(--text-heading);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.first-steps__choice:hover { background-color: var(--bg-tile-hover); }
+.first-steps__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.first-steps__actions .header-primary { min-height: var(--touch-target); }
+.first-steps__quiet {
+  align-self: flex-start;
+  min-height: var(--touch-target);
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.first-steps__quiet:hover { color: var(--text-accent-hover); }
+.first-steps button:focus-visible,
+.first-steps input:not(.money-field__input):focus-visible,
+.first-steps select:focus-visible { outline: none; border-color: var(--border-focus); box-shadow: inset 0 0 0 1px var(--border-focus); }
+.first-steps__skipped { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0; font-size: 15px; color: var(--text-secondary); }
+.first-steps__skipped + .first-steps__skipped { margin-top: -10px; }
+@media (max-width: 520px) {
+  .first-steps { padding: 20px 18px; }
+}
+
+/* The short form's less common facts, folded under one line that says what they hold. */
+.tx-details { display: flex; flex-direction: column; gap: 16px; }
+.tx-details__toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: var(--touch-target);
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.tx-details__toggle svg { flex: none; transform: rotate(-90deg); transition: transform var(--motion-step) var(--ease-out); }
+.tx-details__toggle[aria-expanded='true'] svg { transform: none; }
+.tx-details__summary { color: var(--text-muted); }
+.tx-details__body { display: flex; flex-direction: column; gap: 16px; }
+/* The button's colours are set on the element itself, so its focus ring has to insist. */
+.tx-submit:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--text-primary) !important; }
+
+/* Shown only when a wait is long enough to be worth it: until then it takes no clicks and no focus. */
+@keyframes arrive-late { from { opacity: 0; visibility: hidden; } }
+.hero__skeleton,
+.app-header[data-waiting] .app-header__inflation,
+.app-header[data-waiting] .header-primary { animation: arrive-late 0.2s ease 0.35s backwards; }
+.first-steps__late { animation: arrive-late 0.2s ease 4s backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .first-steps__body { animation-name: hero-fade; }
+  .first-steps__mark::after,
+  .tx-details__toggle svg { transition: none; }
+}
 
 /* Transaction history: its filters, and its cards on a narrow screen */
 .history-search,

@@ -16,12 +16,6 @@
   -webkit-backdrop-filter: blur(4px);
   animation: dialog-fade var(--motion-dialog) ease-out;
 }
-/* A first-run dialog: the page behind is blurred hard, so it can be nothing but the one thing to do. */
-.dialog-backdrop--calm {
-  backdrop-filter: blur(var(--blur-focus));
-  -webkit-backdrop-filter: blur(var(--blur-focus));
-}
-
 .dialog-backdrop[inert] {
   pointer-events: none;
 }

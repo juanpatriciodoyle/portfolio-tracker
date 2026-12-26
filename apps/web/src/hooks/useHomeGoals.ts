@@ -1,10 +1,13 @@
 import type { SecondSalaryResponse, TimelineEntryDto } from '../contracts';
+import type { LoadStatus } from '../lib/apiErrors';
 import { useCurrentPhase } from './useCurrentPhase';
 import { useSecondSalary } from './useSecondSalary';
 
 export interface HomeGoals {
   /** The home screen has what it needs to speak: the answers are in (or have failed) and the home is known. */
   ready: boolean;
+  /** Where reading the home lived in today stands: until it is read, nobody is asked for it. */
+  home: LoadStatus;
   phase: TimelineEntryDto | null;
   secondSalary: SecondSalaryResponse | null;
 }
@@ -19,6 +22,7 @@ export function useHomeGoals(enabled: boolean, version: unknown): HomeGoals {
 
   return {
     ready: home.status === 'ready' && salary.status !== 'loading',
+    home: home.status,
     phase: home.phase,
     secondSalary: salary.secondSalary,
   };

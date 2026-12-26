@@ -13,8 +13,6 @@ interface ModalProps {
   onClose: () => void;
   /** Room for two columns, such as a form beside a document preview. */
   wide?: boolean;
-  /** Dim and blur the page behind more than usual: for a first-run dialog that must be the only thing to look at. */
-  calm?: boolean;
   children: ReactNode;
 }
 
@@ -25,7 +23,7 @@ const FOCUSABLE =
  * A dialog in the middle of the screen: Escape or the backdrop closes it, and Tab stays inside it. To fade out as it closes,
  * its opener keeps it inside `<AnimatePresence>`; focus and scrolling are handed back as the fade starts, not after it.
  */
-export default function Modal({ label, onClose, wide = false, calm = false, children }: ModalProps) {
+export default function Modal({ label, onClose, wide = false, children }: ModalProps) {
   const panel = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
   const present = useIsPresent();
@@ -40,7 +38,8 @@ export default function Modal({ label, onClose, wide = false, calm = false, chil
     if (!panel.current?.contains(document.activeElement)) panel.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     return () => {
       document.body.style.overflow = scrollBefore;
-      opener?.focus();
+      // Without moving the page: the opener may be the page itself, where some browsers leave focus after a click.
+      opener?.focus({ preventScroll: true });
     };
   }, [present]);
 
@@ -67,7 +66,7 @@ export default function Modal({ label, onClose, wide = false, calm = false, chil
 
   return createPortal(
     <m.div
-      className={`dialog-backdrop${calm ? ' dialog-backdrop--calm' : ''}`}
+      className="dialog-backdrop"
       // On its way out it is already closed: it takes no clicks, keys or focus.
       inert={!present}
       exit={{ opacity: 0, transition: LEAVE }}

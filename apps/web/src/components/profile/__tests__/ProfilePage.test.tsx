@@ -648,7 +648,8 @@ describe('ProfilePage first time', () => {
 
   it('offers what to do next once the first home is saved: log the first transaction', async () => {
     serve({ profile: emptyProfile, phases: [], entries: [] });
-    const { onLogTransaction } = renderPage();
+    const onHomeSaved = vi.fn();
+    const { onLogTransaction } = renderPage(false, { onHomeSaved });
     fireEvent.click(await screen.findByRole('button', { name: 'Tell us about yourself' }));
     await chooseCountry('Country', 'arg', /Argentina/);
     fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Buenos Aires' } });
@@ -658,7 +659,9 @@ describe('ProfilePage first time', () => {
 
     const next = await screen.findByRole('region', { name: 'Your home is saved' });
 
-    expect(within(next).getByText(/Log your first purchase/)).toBeInTheDocument();
+    expect(within(next).getByText(/Log your first transaction/)).toBeInTheDocument();
+    // Home hears of it too, so its first steps do not ask for the home again.
+    expect(onHomeSaved).toHaveBeenCalledTimes(1);
     fireEvent.click(within(next).getByRole('button', { name: 'Log Transaction' }));
     expect(onLogTransaction).toHaveBeenCalledTimes(1);
   });

@@ -1,6 +1,6 @@
 import { useId, useState, useEffect, useRef } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowUpRight, ArrowDownLeft, PlusCircle, MinusCircle, Calendar, Search } from 'lucide-react';
+import { ArrowUpRight, ArrowDownLeft, PlusCircle, MinusCircle, Calendar, Search, ChevronDown } from 'lucide-react';
 import { authorizedFetch } from '../lib/authorizedFetch';
 import { intlLocale } from '../i18n/locale';
 import { currencyExponent, formatMinor } from '../lib/money';
@@ -16,8 +16,18 @@ import { useTranslation } from '../i18n/useTranslation';
 import { knownServerMessage, serverMessage } from '../lib/serverMessages';
 import { checkSaleQuantity, formatUnits, type SellablePosition } from '../lib/saleRules';
 
+/** What a saved transaction was, for whoever wants to name it. */
+export interface RecordedTransaction {
+  type: 'BOUGHT' | 'SOLD' | 'DEPOSIT' | 'WITHDRAWAL';
+  /** What it was called; null for cash. */
+  name: string | null;
+}
+
 interface TransactionFormProps {
-  onSuccess?: () => void;
+  /** Saved. A new transaction says what it was; a correction says nothing. */
+  onSuccess?: (recorded?: RecordedTransaction) => void;
+  /** The short form of a new account, for one kind: no heading or tabs, and what can be worked out is folded under "Details". */
+  first?: 'BOUGHT' | 'DEPOSIT';
   /** What the person holds today: the only things that can be sold. */
   positions?: SellablePosition[];
   /** The person's own currency: the icon of the dialog, and the currency every amount is recorded in. */
@@ -37,13 +47,14 @@ interface SearchItem {
   sector: string;
 }
 
-export default function TransactionForm({ onSuccess, positions = [], currency: currencyProp = 'EUR', cashAvailable = 0, editing, onStale }: TransactionFormProps) {
+export default function TransactionForm({ onSuccess, first, positions = [], currency: currencyProp = 'EUR', cashAvailable = 0, editing, onStale }: TransactionFormProps) {
   const words = useTranslation();
   const fieldId = useId();
   const { t } = words;
   const isEditing = editing !== undefined;
+  const isShort = first !== undefined;
   const currency = editing?.currency ?? currencyProp;
-  const [type, setType] = useState<'BOUGHT' | 'SOLD' | 'DEPOSIT' | 'WITHDRAWAL'>(editing?.type ?? 'BOUGHT');
+  const [type, setType] = useState<'BOUGHT' | 'SOLD' | 'DEPOSIT' | 'WITHDRAWAL'>(editing?.type ?? first ?? 'BOUGHT');
   const [symbol, setSymbol] = useState(editing?.symbol ?? '');
   const [name, setName] = useState(editing?.name ?? '');
   const [quantity, setQuantity] = useState(editing ? String(editing.quantity ?? 1) : '1');
@@ -56,6 +67,8 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
   const [sector, setSector] = useState('Technology');
   /** The region the person chose, or a sale's holding carries; until then it is read from the symbol. */
   const [pickedRegion, setRegion] = useState('');
+  /** Only the short form folds its details away. */
+  const [showDetails, setShowDetails] = useState(false);
 
   // Autocomplete state
   const [searchResults, setSearchResults] = useState<SearchItem[]>([]);
@@ -144,6 +157,8 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
     if (item.assetClass) setAssetClass(normalizeAssetClass(item.assetClass));
     // Crypto is a class of asset, not an industry: a result that names it as its sector leaves the sector empty.
     if (item.sector) setSector(listedSector(item.sector));
+    // Nothing is saved without a region, so the folded details open when the pick does not say where it is.
+    if (!regionOf(item.symbol, item.assetClass ? normalizeAssetClass(item.assetClass) : assetClass)) setShowDetails(true);
     setRegion('');
     setIsCompleted(true);
     setShowDropdown(false);
@@ -216,6 +231,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
     }
 
     if (!isCashOp && !region) {
+      setShowDetails(true);
       setStatus({ type: 'error', message: t('tx.errRegion') });
       return;
     }
@@ -257,9 +273,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
           setAmount('');
           setFee('0');
           setPaidWithCash(false);
-          if (onSuccess) {
-            onSuccess();
-          }
+          onSuccess?.({ type, name: isCashOp ? null : name || symbol.toUpperCase() });
         } else {
           // Our own sentence for a cash purchase that cannot be paid with cash: it says what to do instead, in any language.
           const notEnoughCash = (data as { code?: unknown }).code === 'INSUFFICIENT_CASH' ? knownServerMessage(data, t, words.locale) : null;
@@ -273,8 +287,92 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
 
   const isCashOp = type === 'DEPOSIT' || type === 'WITHDRAWAL';
 
+  /** Class, sector and region: what a pick from the search fills in by itself. */
+  const facts = (
+    <>
+      <div style={{ display: 'grid', gridTemplateColumns: hasSector ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', gap: '12px' }}>
+        <div>
+          <label htmlFor={`${fieldId}-class`} style={labelStyle}>
+            {t('tx.assetClass')}
+          </label>
+          <select id={`${fieldId}-class`} value={assetClass} onChange={(e) => setAssetClass(e.target.value)} style={inputStyle}>
+            {ASSET_CLASSES.map((option) => (
+              <option key={option} value={option}>
+                {dataLabel(t, 'assetClass', option)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {hasSector && (
+          <div>
+            <label htmlFor={`${fieldId}-sector`} style={labelStyle}>
+              {t('tx.sector')}
+            </label>
+            <select id={`${fieldId}-sector`} value={sector || SECTORS[0]} onChange={(e) => setSector(e.target.value)} style={inputStyle}>
+              {SECTORS.map((option) => (
+                <option key={option} value={option}>
+                  {dataLabel(t, 'sector', option)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <label htmlFor={`${fieldId}-region`} style={labelStyle}>
+          {t('tx.region')}
+        </label>
+        <select id={`${fieldId}-region`} value={region} onChange={(e) => setRegion(e.target.value)} required style={inputStyle}>
+          <option value="" disabled>
+            {t('tx.pickRegion')}
+          </option>
+          {REGIONS.map((option) => (
+            <option key={option} value={option}>
+              {dataLabel(t, 'region', option)}
+            </option>
+          ))}
+        </select>
+      </div>
+    </>
+  );
+
+  const feeField = (
+    <div>
+      <label htmlFor={`${fieldId}-fee`} style={labelStyle}>
+        {t('tx.fee')}
+      </label>
+      <MoneyInput id={`${fieldId}-fee`} currency={currency} min="0" placeholder={t('tx.feePlaceholder')} value={fee} onChange={(e) => setFee(e.target.value)} aria-describedby={`${fieldId}-fee-hint`} />
+      <p id={`${fieldId}-fee-hint`} className="tx-fee-hint">
+        {t(FEE_HINTS[type])}
+      </p>
+    </div>
+  );
+
+  // The short form shows what it will record while the fields stay folded, so nothing is saved unseen.
+  const factsSummary = [dataLabel(t, 'assetClass', assetClass), hasSector && dataLabel(t, 'sector', sector || SECTORS[0]), region && dataLabel(t, 'region', region)]
+    .filter(Boolean)
+    .join(' · ');
+  const details = (
+    <div className="tx-details">
+      <button type="button" className="tx-details__toggle" aria-expanded={showDetails} onClick={() => setShowDetails((open) => !open)}>
+        <ChevronDown size={16} aria-hidden="true" />
+        <span>{t('tx.details')}</span>
+        {!showDetails && !isCashOp && symbol.trim() !== '' && <span className="tx-details__summary">{factsSummary}</span>}
+      </button>
+      {showDetails && (
+        <div className="tx-details__body">
+          {!isCashOp && facts}
+          {feeField}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div style={{ fontFamily: 'inherit' }}>
+      {!isShort && (
       <h2
         style={{
           fontSize: '22px',
@@ -303,6 +401,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
         </div>
         {isEditing ? t('tx.editTitle') : t('header.logTransaction')}
       </h2>
+      )}
       <p className="tx-note">{t('tx.note')}</p>
 
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -324,7 +423,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
         )}
 
         {/* Transaction Type Selector */}
-        {!isEditing && (
+        {!isEditing && !isShort && (
         <div
           className="tx-types"
           style={{
@@ -374,6 +473,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
                 }}
                 onKeyDown={handleKeyDown}
                 required
+                autoFocus={isShort}
                 style={inputStyle}
               />
 
@@ -465,7 +565,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
 
               <div>
                 <label htmlFor={`${fieldId}-amount`} style={labelStyle}>
-                  {type === 'BOUGHT' ? t('tx.totalInvested') : t('tx.totalReceived')}
+                  {type === 'BOUGHT' ? t(isShort && currency === 'EUR' ? 'tx.totalPaidEur' : 'tx.totalInvested') : t('tx.totalReceived')}
                 </label>
                 <MoneyInput
                   id={`${fieldId}-amount`}
@@ -498,63 +598,18 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
                   </div>
                 </dl>
               )
-            ) : (
-              <>
-                <div style={{ display: 'grid', gridTemplateColumns: hasSector ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', gap: '12px' }}>
-                  <div>
-                    <label htmlFor={`${fieldId}-class`} style={labelStyle}>
-                      {t('tx.assetClass')}
-                    </label>
-                    <select id={`${fieldId}-class`} value={assetClass} onChange={(e) => setAssetClass(e.target.value)} style={inputStyle}>
-                      {ASSET_CLASSES.map((option) => (
-                        <option key={option} value={option}>
-                          {dataLabel(t, 'assetClass', option)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {hasSector && (
-                    <div>
-                      <label htmlFor={`${fieldId}-sector`} style={labelStyle}>
-                        {t('tx.sector')}
-                      </label>
-                      <select id={`${fieldId}-sector`} value={sector || SECTORS[0]} onChange={(e) => setSector(e.target.value)} style={inputStyle}>
-                        {SECTORS.map((option) => (
-                          <option key={option} value={option}>
-                            {dataLabel(t, 'sector', option)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor={`${fieldId}-region`} style={labelStyle}>
-                    {t('tx.region')}
-                  </label>
-                  <select id={`${fieldId}-region`} value={region} onChange={(e) => setRegion(e.target.value)} required style={inputStyle}>
-                    <option value="" disabled>
-                      {t('tx.pickRegion')}
-                    </option>
-                    {REGIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {dataLabel(t, 'region', option)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </>
+            ) : isShort ? null : (
+              facts
             )}
           </>
         ) : (
           <div>
             <label htmlFor={`${fieldId}-cash`} style={labelStyle}>
-              {t(type === 'DEPOSIT' ? 'tx.amountDeposited' : 'tx.amountWithdrawn')}
+              {t(isShort && currency === 'EUR' ? 'tx.amountEur' : type === 'DEPOSIT' ? 'tx.amountDeposited' : 'tx.amountWithdrawn')}
             </label>
             <MoneyInput
               id={`${fieldId}-cash`}
+              autoFocus={isShort}
               currency={currency}
               placeholder={t('tx.cashPlaceholder')}
               value={amount}
@@ -595,16 +650,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
           </label>
         )}
 
-        {/* Broker Fee Field */}
-        <div>
-          <label htmlFor={`${fieldId}-fee`} style={labelStyle}>
-            {t('tx.fee')}
-          </label>
-          <MoneyInput id={`${fieldId}-fee`} currency={currency} min="0" placeholder={t('tx.feePlaceholder')} value={fee} onChange={(e) => setFee(e.target.value)} aria-describedby={`${fieldId}-fee-hint`} />
-          <p id={`${fieldId}-fee-hint`} className="tx-fee-hint">
-            {t(FEE_HINTS[type])}
-          </p>
-        </div>
+        {isShort ? details : feeField}
 
         {status && (
           <div
@@ -625,6 +671,7 @@ export default function TransactionForm({ onSuccess, positions = [], currency: c
         {/* Primary Blue Confirm Button */}
         <button
           type="submit"
+          className="tx-submit"
           disabled={isSubmitting || cannotConfirm || (isEditing && !hasChanges)}
           aria-busy={isSubmitting}
           style={{

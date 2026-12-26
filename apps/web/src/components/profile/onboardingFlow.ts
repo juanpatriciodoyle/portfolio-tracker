@@ -4,6 +4,9 @@ import { currentTranslator, type Translate } from '../../i18n/translate';
 import { parseMajorToMinor } from '../../lib/money';
 import { initialPhaseForm, validatePhaseForm, type PhaseFormState, type PhasePayload } from './phaseForm';
 
+/** The key of the first-time flow's draft and of the note that it is open: Home and the profile page share it. */
+export const ONBOARDING_KEY = 'onboarding';
+
 /** The three questions of "Tell us about yourself", in order. Everything else is asked later, from the Demographics card. */
 export const ONBOARDING_STEPS = ['place', 'income', 'rent'] as const;
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number];

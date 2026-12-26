@@ -1,78 +1,78 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import FirstTransaction from '../FirstTransaction';
+import type { RecordedTransaction } from '../TransactionForm';
 
-// The form is its own component with its own tests: here it is only a stand-in that can finish.
+// The form has its own tests: here it is a stand-in that says which kind and currency it was given, and can finish.
 vi.mock('../TransactionForm', () => ({
-  default: ({ onSuccess }: { onSuccess?: () => void }) => (
-    <button type="button" onClick={onSuccess}>
-      form
+  default: ({ first, currency, onSuccess }: { first: RecordedTransaction['type']; currency: string; onSuccess: (recorded: RecordedTransaction) => void }) => (
+    <button type="button" onClick={() => onSuccess({ type: first, name: 'Apple Inc.' })}>
+      form {first} {currency}
     </button>
   ),
 }));
 
 const renderIt = (overrides: Partial<React.ComponentProps<typeof FirstTransaction>> = {}) =>
-  render(<FirstTransaction open currency="EUR" onSaved={() => undefined} onOpenProfile={() => undefined} onDismiss={() => undefined} onOpen={() => undefined} {...overrides} />);
+  render(<FirstTransaction currency="EUR" monthlyCosts={null} onRecorded={() => undefined} onRetry={() => undefined} onSkip={() => undefined} {...overrides} />);
 
-describe('FirstTransaction: the dialog', () => {
-  it('asks for the first transaction in a centred dialog that holds the form', () => {
+const question = () => screen.getByRole('heading', { name: 'What do you have today?' });
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+describe('FirstTransaction: what do you have today', () => {
+  it('asks on the page, not in a dialog, and starts the reader on the question', () => {
     renderIt();
-    const dialog = screen.getByRole('dialog', { name: 'Add your first transaction' });
-    expect(dialog).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Add your first transaction' })).toBeInTheDocument();
-    expect(dialog).toContainElement(screen.getByRole('button', { name: 'form' }));
-  });
-
-  it('dims and blurs the page behind it more than other dialogs do, to lower the noise', () => {
-    renderIt();
-    expect(document.querySelector('.dialog-backdrop')).toHaveClass('dialog-backdrop--calm');
-  });
-
-  it('says transaction, never purchase', () => {
-    renderIt();
-    expect(document.body).not.toHaveTextContent(/purchase/i);
-    expect(screen.getByText('Tell us about your first transaction and your total value appears here.')).toBeInTheDocument();
-  });
-
-  it('offers the profile as the next step, in one line', () => {
-    const open = vi.fn();
-    renderIt({ onOpenProfile: open });
-    expect(screen.getByText(/to see what your portfolio could cover\./)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'tell us about yourself' }));
-    expect(open).toHaveBeenCalledTimes(1);
-  });
-
-  it('says when the transaction was saved', () => {
-    const saved = vi.fn();
-    renderIt({ onSaved: saved });
-    fireEvent.click(screen.getByRole('button', { name: 'form' }));
-    expect(saved).toHaveBeenCalledTimes(1);
-  });
-
-  it('can be dismissed with Esc or its close button', () => {
-    const dismiss = vi.fn();
-    renderIt({ onDismiss: dismiss });
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(dismiss).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('FirstTransaction: the quiet empty state behind and after it', () => {
-  it('is on the page behind the dialog: nothing to draw yet, so no chart, period buttons or legend', () => {
-    renderIt();
-    expect(screen.getByRole('heading', { name: 'Nothing here yet' })).toBeInTheDocument();
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-    expect(document.querySelector('canvas')).toBeNull();
-  });
-
-  it('is what Home shows once the dialog is dismissed, with one button to reopen it', () => {
-    const open = vi.fn();
-    renderIt({ open: false, onOpen: open });
-
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Add transaction' }));
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(question()).toHaveFocus();
+    expect(screen.getByText('Start with one thing. The rest can wait.')).toBeInTheDocument();
+    for (const name of ['An investment', 'Cash', 'Skip for now']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/purchase/i);
+  });
+
+  it('shows no figure when nothing is known', () => {
+    const { container } = renderIt();
+    expect(container.textContent).not.toMatch(/\d/);
+  });
+
+  it('shows the real fixed costs when the home was saved first', () => {
+    renderIt({ monthlyCosts: '€1,200' });
+    expect(screen.getByText('Your fixed costs come to €1,200 a month.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['An investment', 'form BOUGHT EUR'],
+    ['Cash', 'form DEPOSIT EUR'],
+  ])('turns into the short form for "%s", and back returns to the question', (choice, form) => {
+    renderIt();
+    click(choice);
+    expect(screen.getByRole('button', { name: form })).toBeInTheDocument();
+
+    click('Back');
+    expect(screen.getByRole('button', { name: choice })).toBeInTheDocument();
+    expect(question()).toHaveFocus();
+  });
+
+  it('can be put off without recording anything', () => {
+    const onSkip = vi.fn();
+    const onRecorded = vi.fn();
+    renderIt({ onSkip, onRecorded });
+    click('Skip for now');
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    expect(onRecorded).not.toHaveBeenCalled();
+  });
+
+  it('says it is saved until the figures arrive, and offers to ask again if they are slow', () => {
+    const onRecorded = vi.fn();
+    const onRetry = vi.fn();
+    renderIt({ onRecorded, onRetry });
+    click('An investment');
+    click('form BOUGHT EUR');
+
+    expect(onRecorded).toHaveBeenCalledWith({ type: 'BOUGHT', name: 'Apple Inc.' });
+    expect(screen.getByRole('status')).toHaveTextContent('Saved. Adding up your total…');
+    const again = screen.getByRole('button', { name: 'Try again' });
+    expect(again).toHaveClass('first-steps__late');
+    fireEvent.click(again);
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

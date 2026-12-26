@@ -15,6 +15,7 @@ import WizardModal from '../wizard/WizardModal';
 import CountrySelect from './CountrySelect';
 import { describeFailure } from './failureMessage';
 import {
+  ONBOARDING_KEY,
   ONBOARDING_STEPS,
   buildOnboarding,
   chooseCountry,
@@ -73,7 +74,7 @@ export default function OnboardingWizard({ profile, accountName, defaultCurrency
   const steps = ONBOARDING_STEPS.map((id) => ({ id, label: t(`onboarding.${id}.label`) }));
 
   const { values, setValues, step, setStep, resumedAtStep, discard } = useStepDraft(
-    'onboarding',
+    ONBOARDING_KEY,
     onboardingDraftSchema,
     () => ({ answers: initialAnswers(defaultCurrency) }),
     ONBOARDING_STEPS.length

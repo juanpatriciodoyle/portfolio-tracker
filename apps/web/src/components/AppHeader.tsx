@@ -18,6 +18,10 @@ interface AppHeaderProps {
   passkeyAction?: ReactNode;
   /** The session is the demo guest: the header says the figures are samples. */
   isGuest?: boolean;
+  /** Nothing is recorded yet: the controls that act on figures are left out. */
+  quiet?: boolean;
+  /** The first answer is on its way: those controls come in only if it takes longer than an empty account needs. */
+  waiting?: boolean;
 }
 
 /** The top bar: the name of the app (and the Demo chip) on the left, one primary action, everything else quiet. */
@@ -31,6 +35,8 @@ export default function AppHeader({
   onSignOut,
   passkeyAction,
   isGuest = false,
+  quiet = false,
+  waiting = false,
 }: AppHeaderProps) {
   const { t } = useTranslation();
   const top = useRef<HTMLDivElement>(null);
@@ -49,7 +55,7 @@ export default function AppHeader({
   return (
     <>
     <div ref={top} className="app-header__top" aria-hidden="true" />
-    <header ref={bar} className="app-header">
+    <header ref={bar} className="app-header" data-waiting={waiting || undefined}>
       {/* Who this is: the name of the app, and for the demo guest the reminder that the figures are samples. */}
       <div className="app-header__lead">
         <span className="app-header__brand">Portfolio Tracker</span>
@@ -62,40 +68,44 @@ export default function AppHeader({
 
       <div className="app-header__actions">
         {/* What the figures are measured in: kept together, so on a phone they sit on a row of their own. */}
-        <div className="app-header__inflation">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isRealInflationMode}
-            aria-label={t('header.adjustInflation')}
-            className="inflation-switch"
-            title={t('header.adjustInflationHint')}
-            onClick={onToggleInflation}
-          >
-            <span className="inflation-switch__track" aria-hidden="true">
-              <span className="inflation-switch__thumb" />
-            </span>
-            <span aria-hidden="true" className="inflation-switch__label">
-              {t('header.adjustInflation')}
-            </span>
-            <span aria-hidden="true" className="inflation-switch__label inflation-switch__label--short">
-              {t('header.adjustInflationShort')}
-            </span>
-          </button>
+        {!quiet && (
+          <div className="app-header__inflation">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isRealInflationMode}
+              aria-label={t('header.adjustInflation')}
+              className="inflation-switch"
+              title={t('header.adjustInflationHint')}
+              onClick={onToggleInflation}
+            >
+              <span className="inflation-switch__track" aria-hidden="true">
+                <span className="inflation-switch__thumb" />
+              </span>
+              <span aria-hidden="true" className="inflation-switch__label">
+                {t('header.adjustInflation')}
+              </span>
+              <span aria-hidden="true" className="inflation-switch__label inflation-switch__label--short">
+                {t('header.adjustInflationShort')}
+              </span>
+            </button>
 
-          <button type="button" className="header-chip" onClick={onOpenCountry} title={t('header.countryHint')}>
-            <Globe size={14} aria-hidden="true" />
-            {t('header.countryChip', { country: dataLabel(t, 'country', country) })}
-          </button>
-        </div>
+            <button type="button" className="header-chip" onClick={onOpenCountry} title={t('header.countryHint')}>
+              <Globe size={14} aria-hidden="true" />
+              {t('header.countryChip', { country: dataLabel(t, 'country', country) })}
+            </button>
+          </div>
+        )}
 
         <div className="app-header__tools">
           <LanguageSelector />
 
-          <button type="button" className="header-primary" onClick={onLogTransaction} aria-label={t('header.logTransaction')}>
-            <Plus size={16} aria-hidden="true" />
-            <span className="header-primary__label" aria-hidden="true">{t('header.logTransaction')}</span>
-          </button>
+          {!quiet && (
+            <button type="button" className="header-primary" onClick={onLogTransaction} aria-label={t('header.logTransaction')}>
+              <Plus size={16} aria-hidden="true" />
+              <span className="header-primary__label" aria-hidden="true">{t('header.logTransaction')}</span>
+            </button>
+          )}
 
           {passkeyAction}
 

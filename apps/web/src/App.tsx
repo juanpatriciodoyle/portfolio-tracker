@@ -10,7 +10,7 @@ import InflationSettingsModal from './components/InflationSettingsModal';
 import TransactionHistoryTable from './components/TransactionHistoryTable';
 import ReportingPeriodBar from './components/ReportingPeriodBar';
 import PortfolioChart from './components/PortfolioChart';
-import FirstTransaction from './components/FirstTransaction';
+import FirstSteps from './components/FirstSteps';
 import HomeLoadError from './components/HomeLoadError';
 import GoalsStrip from './components/GoalsStrip';
 import HeroMetrics from './components/HeroMetrics';
@@ -20,6 +20,7 @@ import AllocationBreakdown from './components/AllocationBreakdown';
 import ProfilePage from './components/profile/ProfilePage';
 import { PROFILE_PATH, useHashRoute } from './hooks/useHashRoute';
 import { useHomeGoals } from './hooks/useHomeGoals';
+import { useFirstRun } from './hooks/useFirstRun';
 import { clearPortfolioCache, usePortfolio } from './hooks/usePortfolio';
 import { filterDataByPeriod, type ReportingPeriod, type DateRange } from './data/sampleChartData';
 import { readAuthToken } from './lib/authorizedFetch';
@@ -35,7 +36,8 @@ import { availablePeriods } from './lib/periodAvailability';
 import { returnForPeriod } from './lib/returnForPeriod';
 import { greetingFor } from './lib/greeting';
 import { describePeriodWindow } from './lib/periodWindow';
-import { homeView } from './lib/emptyAccount';
+import { firstSteps, homeView } from './lib/emptyAccount';
+import { formatMinor } from './lib/money';
 import { cashHeldIn } from './lib/transactionRows';
 import { heroInsights } from './lib/heroInsights';
 import { intlLocale } from './i18n/locale';
@@ -43,7 +45,7 @@ import { intlLocale } from './i18n/locale';
 /** The person signed in. `isAdmin` is only ever true after the administrator signs in with Google: it decides what is shown, the server decides what is allowed. */
 type User = SignedInUserDto;
 
-function App() {
+function Session({ onSignedOut }: { onSignedOut: () => void }) {
   const { t, locale } = useTranslation();
   const [user, setUser] = useState<User | null>(readStoredUser);
 
@@ -59,12 +61,19 @@ function App() {
   const [customRange, setCustomRange] = useState<DateRange | undefined>(undefined);
 
   const { stats, history: historyData, status, fromMemory, refresh, applyCountry } = usePortfolio(user !== null);
-  // A brand-new account has nothing to draw: home asks for a first transaction instead (and has no goals to measure yet).
+  // A brand-new account has nothing to draw: home asks for what the person has instead.
   const view = homeView(status, stats);
   const emptyAccount = view === 'first-transaction';
-  // The first-transaction dialog opens by itself; closing it leaves the quiet empty state, and the next visit opens it again.
-  const [firstDialogDismissed, setFirstDialogDismissed] = useState(false);
-  const homeGoals = useHomeGoals(user !== null && (view === 'portfolio'), stats.netWorth);
+  // The home lived in today is read while Home is on screen (so again on coming back from the profile), and when one is saved.
+  const [homeSaved, setHomeSaved] = useState(false);
+  const homeGoals = useHomeGoals(user !== null && path !== PROFILE_PATH, `${stats.netWorth}:${homeSaved}`);
+  // A new account is asked for two things, one card at a time, from answers alone.
+  const firstRun = useFirstRun(emptyAccount);
+  const hasHome = (homeSaved || homeGoals.phase !== null) ? true : homeGoals.home === 'ready' ? false : null;
+  const steps =
+    firstRun.started && (emptyAccount || view === 'portfolio') && (homeSaved || homeGoals.home !== 'loading')
+      ? firstSteps({ hasPortfolio: view === 'portfolio', hasHome, skipped: firstRun.skipped })
+      : null;
 
   const getGreetingName = () => {
     if (!user) return 'Joe';
@@ -99,7 +108,7 @@ function App() {
     clearAllDrafts(sessionStorage);
     // The same goes for the last figures shown: nobody's portfolio is left in memory for the next person.
     clearPortfolioCache();
-    setUser(null);
+    onSignedOut();
   };
 
   const handleTransactionSuccess = () => {
@@ -137,8 +146,11 @@ function App() {
         }}
         onLogTransaction={() => {
           navigate('/');
-          setIsLogOpen(true);
+          // With nothing recorded yet, Home's own card is the way in: never a dialog over it.
+          if (emptyAccount) firstRun.restore('have');
+          else setIsLogOpen(true);
         }}
+        onHomeSaved={() => setHomeSaved(true)}
       />
     );
   }
@@ -170,6 +182,12 @@ function App() {
   const activeProfitEuros = isRealInflationMode ? stats.realProfitEuros : stats.totalProfit;
   const activeRoiPercent = isRealInflationMode ? stats.realRoiPercent : stats.allTimeRoiPercent;
 
+  const { phase } = homeGoals;
+  const monthlyCosts = phase && phase.monthlyFixedCostsMinor > 0 ? formatMinor(phase.monthlyFixedCostsMinor, phase.currency, intlLocale(locale)) : null;
+  // The passkey offer waits for the first answer, and until nothing is being asked.
+  const passkeyWaits = view === 'loading' || (firstRun.started && (steps === null || steps.ask !== null));
+  const goals = <GoalsStrip goals={homeGoals} onOpenProfile={() => navigate(PROFILE_PATH)} />;
+
   return (
     <div className="app-shell">
       <SkipLink />
@@ -182,8 +200,10 @@ function App() {
         onOpenProfile={() => navigate(PROFILE_PATH)}
         onSignOut={handleLogout}
         isGuest={user?.isGuest === true}
+        quiet={emptyAccount}
+        waiting={view === 'loading'}
         passkeyAction={
-          mayAddPasskey(user) ? (
+          mayAddPasskey(user) && !passkeyWaits ? (
             <AddPasskeyButton
               label={user.email ?? user.name}
               hasPasskey={user.hasPasskey}
@@ -205,17 +225,6 @@ function App() {
           </h1>
 
           {view === 'failed' && <HomeLoadError onRetry={refresh} />}
-
-          {emptyAccount && (
-            <FirstTransaction
-              open={!firstDialogDismissed}
-              currency={stats.baseCurrency || 'EUR'}
-              onSaved={handleTransactionSuccess}
-              onOpenProfile={() => navigate(PROFILE_PATH)}
-              onDismiss={() => setFirstDialogDismissed(true)}
-              onOpen={() => setFirstDialogDismissed(false)}
-            />
-          )}
 
           {/* What you have and what it has earned: one place; the period that changes it sits above the chart */}
           {(view === 'loading' || view === 'portfolio') && (
@@ -249,6 +258,23 @@ function App() {
             inflationRate={stats.annualInflationRate}
           />
           )}
+
+          {firstRun.started && (
+            <FirstSteps
+              view={steps}
+              currency={stats.baseCurrency || 'EUR'}
+              monthlyCosts={monthlyCosts}
+              accountName={getGreetingName()}
+              onFiguresChanged={handleTransactionSuccess}
+              onHomeSaved={() => setHomeSaved(true)}
+              onSkip={firstRun.skip}
+              onRestore={firstRun.restore}
+              onOpenProfile={() => navigate(PROFILE_PATH)}
+            >
+              {/* In the first session the monthly figures take the card's place; afterwards they sit under the chart. */}
+              {steps?.done.month && steps.ask === null && homeGoals.phase !== null && goals}
+            </FirstSteps>
+          )}
           </div>
 
           {view === 'portfolio' && (
@@ -275,7 +301,7 @@ function App() {
               />
 
               {/* What the person keeps, and what the portfolio could pay */}
-              <GoalsStrip goals={homeGoals} onOpenProfile={() => navigate(PROFILE_PATH)} />
+              {!firstRun.started && goals}
 
               {/* Holdings Breakdown Table */}
               <HoldingsTable
@@ -346,4 +372,8 @@ function App() {
   );
 }
 
-export default App;
+/** One signed-in session at a time: signing out starts again from nothing, so the next person meets only what is theirs. */
+export default function App() {
+  const [session, setSession] = useState(0);
+  return <Session key={session} onSignedOut={() => setSession((previous) => previous + 1)} />;
+}

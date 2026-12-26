@@ -28,7 +28,7 @@ import PhaseComparison from './PhaseComparison';
 import PhaseComparisonTable from './PhaseComparisonTable';
 import NextStepCard from './NextStepCard';
 import OnboardingWizard from './OnboardingWizard';
-import { onboardingDraftSchema } from './onboardingFlow';
+import { ONBOARDING_KEY, onboardingDraftSchema } from './onboardingFlow';
 import PhaseWizard from './PhaseWizard';
 import type { PhasePayload } from './phaseForm';
 import { isProfileEmpty } from './profileDraft';
@@ -61,12 +61,12 @@ interface ProfilePageProps {
   isGuest?: boolean;
   /** The account was erased. */
   onAccountDeleted?: () => void;
+  /** The first-time flow saved the home lived in today. */
+  onHomeSaved?: () => void;
 }
 
 /** How long the note about a new cost stays on screen. */
 const TOAST_MS = 7000;
-/** The key of the first-time flow's draft and of the note that it is open. */
-const ONBOARDING_KEY = 'onboarding';
 
 type EditorState = { mode: 'create' } | { mode: 'edit'; phaseId: string } | { mode: 'onboarding' } | null;
 
@@ -75,7 +75,7 @@ function latestCurrency(phases: readonly LivingPhaseDto[]): string {
   return [...phases].sort((a, b) => b.startDate.localeCompare(a.startDate))[0]?.currency ?? 'EUR';
 }
 
-export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, accountName, onLogTransaction, isGuest = false, onAccountDeleted }: ProfilePageProps) {
+export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, accountName, onLogTransaction, isGuest = false, onAccountDeleted, onHomeSaved }: ProfilePageProps) {
   const { t, locale } = useTranslation();
   const phasesApi = useLivingPhases();
   const profileApi = useProfile();
@@ -240,7 +240,10 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
   /** The first-time flow adds the first home itself, so it only has to open it afterwards. */
   const createFirstPhase = async (payload: PhasePayload): Promise<MutationResult<unknown>> => {
     const result = await phasesApi.createPhase(payload.create);
-    if (result.ok) setExpandedId(result.value.id);
+    if (result.ok) {
+      setExpandedId(result.value.id);
+      onHomeSaved?.();
+    }
     return result;
   };
 

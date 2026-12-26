@@ -16,3 +16,39 @@ export function homeView(status: PortfolioStatus, stats: Parameters<typeof isEmp
   if (status === 'failed') return 'failed';
   return isEmptyAccount(stats) ? 'first-transaction' : 'portfolio';
 }
+
+/** The two things a new account is asked for, one card each, in this order. */
+export const FIRST_STEPS = ['have', 'month'] as const;
+export type FirstStep = (typeof FIRST_STEPS)[number];
+
+export interface FirstStepsInput {
+  /** Something is recorded in the portfolio. */
+  hasPortfolio: boolean;
+  /** A home is lived in today; null when that could not be read. */
+  hasHome: boolean | null;
+  /** The steps the person put off for now. */
+  skipped: readonly FirstStep[];
+}
+
+export interface FirstStepsView {
+  /** The step the card asks for; null when there is nothing to ask. */
+  ask: FirstStep | null;
+  /** The steps put off and still not done: each keeps one quiet line with a way back. */
+  skipped: FirstStep[];
+  /** What is already there, for the two marks on the card. */
+  done: Record<FirstStep, boolean>;
+}
+
+/**
+ * What the first steps show, from real answers and the skips alone. A home that could not be read is neither asked for
+ * nor listed: the card never asks for something the person may already have given.
+ */
+export function firstSteps({ hasPortfolio, hasHome, skipped }: FirstStepsInput): FirstStepsView {
+  const done = { have: hasPortfolio, month: hasHome === true };
+  const open = FIRST_STEPS.filter((step) => !done[step] && !(step === 'month' && hasHome === null));
+  return {
+    ask: open.find((step) => !skipped.includes(step)) ?? null,
+    skipped: open.filter((step) => skipped.includes(step)),
+    done,
+  };
+}
