@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOAT } from '../boat';
+import { COURSE } from '../course';
 import { LIGHT } from '../light';
 import { NIGHTS_BUILT, paceOf, QUICKEST } from '../nights';
 import { nextTurn, piecesOf } from '../locks/lock';
@@ -22,8 +23,8 @@ function atSea(x = 40): World {
 }
 
 /** A shark about to bite in `after` seconds, straight up under the boat. */
-function lunging(world: World, after: number, index = 0): Shark {
-  const shark = world.sharks[index]!;
+function lunging(world: World, after: number): Shark {
+  const shark = world.sharks[0]!;
   Object.assign(shark, { mode: 'lunge', time: 0, lunge: after, fromX: world.boat.x, fromY: SHARK.depth, x: world.boat.x, y: SHARK.depth, aimX: world.boat.x, side: 1, lit: 0 });
   return shark;
 }
@@ -42,8 +43,8 @@ const at = (into: number, moment: number) => into >= moment && into < moment + S
 
 describe('three lives', () => {
   /** A bite that lands, straight up under the boat. */
-  const bite = (world: World, index = 0) => {
-    lunging(world, 0.8, index);
+  const bite = (world: World) => {
+    lunging(world, 0.8);
     return types(run(world, 0.85));
   };
 
@@ -53,7 +54,6 @@ describe('three lives', () => {
     expect(world.lantern.dark).toBeGreaterThan(LIGHT.dark - 0.1);
     world.sharks.forEach((shark) => (shark.mode = 'gone'));
     world.director.arrival = Number.POSITIVE_INFINITY;
-    world.director.extra = 0;
     // Back in harbour, where nothing hunts, the lantern comes back by itself.
     world.boat.x = 7;
     expect(types(run(world, LIGHT.dark))).toContain('relit');
@@ -62,8 +62,8 @@ describe('three lives', () => {
 
   it('takes a life with each bite, even in the dark, and ends the trip only at the third', () => {
     const world = atSea();
-    for (const index of [0, 1]) {
-      const events = bite(world, index);
+    for (let life = 1; life < LIVES; life += 1) {
+      const events = bite(world);
       expect(events).toContain('dark');
       expect(events).not.toContain('lost');
       expect(world.phase).toBe('out');
@@ -143,11 +143,10 @@ describe('the light on the water', () => {
   it('slows a shark, and after 0.7 s keeps it away for about six', () => {
     const world = atSea();
     const lit = world.sharks[0]!;
-    const unlit = world.sharks[1]!;
-    for (const shark of [lit, unlit]) Object.assign(shark, { mode: 'stalk', time: 0, stalk: 60, x: world.boat.x + 0.9, y: SHARK.depth, side: 1 });
-    unlit.x = world.boat.x - 40;
+    Object.assign(lit, { mode: 'stalk', time: 0, stalk: 60, x: world.boat.x + 0.9, y: SHARK.depth, side: 1 });
     run(world, 0.5, () => ({ light: true, aim: { x: lit.x, y: lit.y } }));
-    expect(lit.time).toBeLessThan(unlit.time * 0.75);
+    // Its own time has run slower than the clock.
+    expect(lit.time).toBeLessThan(0.5 * 0.75);
     run(world, 0.3, () => ({ light: true, aim: { x: lit.x, y: lit.y } }));
     expect(lit.mode).toBe('circle');
     world.boat.x = 40;
@@ -194,10 +193,22 @@ describe('the light on the water', () => {
     expect(SHARK.apart - hop + lastMoment).toBeGreaterThan(QUICKEST / 2);
   });
 
-  it('is never hunted by more than two sharks', { timeout: 60_000 }, () => {
-    for (let seed = 1; seed <= 20; seed += 1) {
-      playNight(seed % 2 ? AVERAGE : PERFECT, seed, (world) => expect(world.sharks).toHaveLength(2));
+  it('has one shark, and no second comes while it is still about', () => {
+    const world = atSea(PLACES.homeHarbour + COURSE.sharks + 2);
+    run(world, STEP);
+    expect(world.course.scene).toBe('sharks');
+    expect(world.sharks).toHaveLength(1);
+    // Due again while one is leaving, and after blood has called: it waits for that one to be gone.
+    for (const mode of ['flee', 'circle', 'stalk'] as const) {
+      Object.assign(world.sharks[0]!, { mode, time: 0, stalk: 60, wait: 60, x: world.boat.x + 3, y: SHARK.depth });
+      world.director.arrival = 0;
+      run(world, 0.5);
+      expect(world.sharks[0]!.mode).toBe(mode);
     }
+    world.sharks[0]!.mode = 'gone';
+    world.director.arrival = 0;
+    run(world, STEP);
+    expect(world.sharks[0]!.mode).toBe('approach');
   });
 });
 
@@ -325,14 +336,11 @@ describe('the sea', () => {
     expect(world.sharks.every((shark) => shark.mode === 'gone')).toBe(true);
   });
 
-  it('brings another within about four seconds of a bite', () => {
+  it('comes back and strikes again within about four seconds of a bite', () => {
     const world = atSea(30);
     lunging(world, 0.8);
-    run(world, 0.85);
-    expect(world.sharks.filter((shark) => shark.mode !== 'gone')).toHaveLength(1);
-    run(world, 1);
-    expect(world.sharks.filter((shark) => shark.mode !== 'gone').length).toBeGreaterThan(1);
-    expect(types(run(world, 3)).filter((type) => type === 'lunge').length).toBeGreaterThan(0);
+    expect(types(run(world, 0.85))).toContain('bite');
+    expect(types(run(world, 4))).toContain('lunge');
   });
 
   it('never brings two bites closer together than can be answered', () => {

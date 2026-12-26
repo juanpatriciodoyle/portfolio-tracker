@@ -1,9 +1,10 @@
-/** What a crossing brings besides danger: friends to save, rare sights, the crab, the keys shown once, and good timing. */
+/** What a crossing brings besides danger: friends to save, rare sights, the crab, the keys taught once, and good timing. */
 import { describe, expect, it } from 'vitest';
 import { BOAT } from '../boat';
 import { COURSE, placeOn } from '../course';
 import { CRAB, newCrab, stepCrab } from '../crab';
-import { LINGER } from '../cues';
+import { LINGER, REST, TEACH } from '../cues';
+import type { Cue } from '../cueState';
 import { levelOf, newKept, readKept } from '../keep';
 import { LIGHT } from '../light';
 import { friendFor, newRescue, RESCUE, stepRescue, type Meeting } from '../rescue';
@@ -28,8 +29,8 @@ describe('what the browser remembers', () => {
   });
 
   it('keeps what it knows and leaves out names it does not', () => {
-    const kept = { trips: 4, saved: ['dog', 'unicorn'], turn: 3, learnt: ['hop', 'fly'], sound: false };
-    expect(readKept(JSON.stringify(kept))).toEqual({ trips: 4, saved: ['dog'], turn: 3, learnt: ['hop'], sound: false });
+    const kept = { trips: 4, saved: ['dog', 'unicorn'], turn: 3, learnt: ['shark', 'fly'], sound: false };
+    expect(readKept(JSON.stringify(kept))).toEqual({ trips: 4, saved: ['dog'], turn: 3, learnt: ['shark'], sound: false });
   });
 
   it('gives a level more for every trip won, up to the sixth', () => {
@@ -171,53 +172,111 @@ describe('the crab', () => {
   });
 });
 
-describe('the keys, shown once', () => {
-  it('show the hop on the first lunge, slow nothing after it is done, and never show it again', () => {
-    const shown = (learnt: boolean) => {
-      const world = newWorld(1, ['waves']);
-      if (learnt) world.memory.learnt.push('hop', 'light');
-      startNight(world);
-      world.boat.x = PLACES.homeHarbour + COURSE.sharks + 2;
-      step(world);
-      Object.assign(world.director, { arrival: Number.POSITIVE_INFINITY });
-      arrive(world.sharks[0]!, world.boat.x, 1, true);
-      Object.assign(world.sharks[0]!, { mode: 'lunge', time: 0.3, lunge: 0.9, x: world.boat.x + 1, y: -2, fromX: world.boat.x + 1, aimX: world.boat.x });
-      step(world);
-      return world;
-    };
-    expect(shown(true).cue.now).toBeNull();
-    const world = shown(false);
-    expect(world.cue.now).toBe('hop');
-    step(world, { hop: true });
-    expect(world.memory.learnt).toContain('hop');
-    expect(world.cue.now).not.toBe('hop');
-  });
-});
-
-describe('a key left unanswered', () => {
-  it('gives up after a while, and comes back the next time', () => {
+describe('the keys, taught once', () => {
+  /** Out in the sharks' stretch, with the shark's fin up beside them and nothing else on its way. */
+  function met(learnt: Cue[] = []): World {
     const world = newWorld(1, ['waves']);
+    world.memory.learnt.push(...learnt);
     startNight(world);
     world.boat.x = PLACES.homeHarbour + COURSE.sharks + 2;
     step(world);
     world.director.arrival = Number.POSITIVE_INFINITY;
-    const lurking = () => Object.assign(world.sharks[0]!, { mode: 'stalk', time: 0, stalk: 99, x: world.boat.x + 1, y: -3 });
     arrive(world.sharks[0]!, world.boat.x, 1, true);
-    lurking();
+    lurking(world);
     step(world);
-    expect(world.cue.now).toBe('light');
-    for (let i = 0; i < (LINGER + 1) * 120; i += 1) {
+    return world;
+  }
+  /** Keeps the shark hunting beside the boat, where it can be taught. */
+  const lurking = (world: World) => Object.assign(world.sharks[0]!, { mode: 'stalk', time: 0, stalk: 99, x: world.boat.x + 1, y: -3 });
+  /** How long, in the sea's seconds, a moment stays up while the shark stays. */
+  function upFor(world: World): number {
+    let steps = 0;
+    for (; world.cue.now !== null && steps < 10_000; steps += 1) {
+      lurking(world);
       step(world);
-      lurking();
     }
-    expect(world.cue.now).toBeNull();
-    // The shark gone and another come, it shows again.
+    return steps * STEP;
+  }
+
+  it('slows for two real seconds at the most, unanswered', () => {
+    const world = met();
+    expect(world.cue.now).toBe('shark');
+    const up = upFor(world);
+    expect(up).toBeGreaterThan(LINGER - 0.05);
+    expect(up / TEACH.pace).toBeLessThanOrEqual(2);
+  });
+
+  it('is not shown again, done or not', () => {
+    const world = met();
+    expect(world.memory.learnt).toContain('shark');
+    upFor(world);
+    // That shark gone and another come.
     world.sharks[0]!.mode = 'gone';
-    step(world);
+    run(world, REST + 0.5);
     arrive(world.sharks[0]!, world.boat.x, 1, true);
-    lurking();
+    lurking(world);
     step(world);
-    expect(world.cue.now).toBe('light');
+    expect(world.cue.now).toBeNull();
+  });
+
+  it.each<[string, Partial<Input>]>([
+    ['a hop', { hop: true }],
+    ['the light', { light: true }],
+  ])('ends as soon as it is answered with %s', (_name, answer) => {
+    const world = met();
+    step(world, answer);
+    expect(world.cue.now).toBeNull();
+  });
+
+  it('waits until the fin is near enough to be made out', () => {
+    const world = met(['shark']);
+    world.memory.learnt.length = 0;
+    lurking(world).x = world.boat.x + 9;
+    step(world);
+    expect(world.cue.now).toBeNull();
+    lurking(world).x = world.boat.x + 5;
+    step(world);
+    expect(world.cue.now).toBe('shark');
+  });
+
+  it('keeps its time though what brought it drops out of reach', () => {
+    const world = met();
+    lurking(world).x = world.boat.x + 20;
+    step(world);
+    expect(world.cue.now).toBe('shark');
+  });
+
+  it('is kept for later while its answer is already being given', () => {
+    const world = met(['shark']);
+    world.memory.learnt.length = 0;
+    lurking(world);
+    step(world, { light: true });
+    expect([world.cue.now, world.memory.learnt]).toEqual([null, []]);
+    lurking(world);
+    step(world);
+    expect(world.cue.now).toBe('shark');
+  });
+
+  it('slows nothing for what was taught on an earlier visit', () => {
+    expect(met(['shark']).cue.now).toBeNull();
+  });
+
+  it('leaves a moment at full pace before the next, however many are waiting', () => {
+    const world = met();
+    // A friend in sight too, out of reach, while the shark's moment is up.
+    Object.assign(world.rescue, { who: 'dog', state: 'adrift', x: world.boat.x + RESCUE.reach + 3 });
+    expect(world.cue.now).toBe('shark');
+    upFor(world);
+    const gap = () => {
+      let steps = 0;
+      for (; world.cue.now === null && steps < 10_000; steps += 1) {
+        lurking(world);
+        step(world);
+      }
+      return steps * STEP;
+    };
+    expect(gap()).toBeGreaterThanOrEqual(REST - STEP);
+    expect(world.cue.now).toBe('dog');
   });
 });
 

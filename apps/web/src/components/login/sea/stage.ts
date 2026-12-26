@@ -25,6 +25,7 @@ import { makePerson } from './models/person';
 import { makeLowTide } from './models/reef';
 import { makeRing } from './models/ring';
 import { makeSeaBed } from './models/seabed';
+import { SHARKS } from '../../../lib/sea/threats/shark';
 import { makeShark } from './models/shark';
 import { makeSpout } from './models/spout';
 import { makeSquid } from './models/squid';
@@ -98,7 +99,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const father = makePerson('father', colors, colors.shirt);
   const twinA = makePerson('twin', colors, colors.green);
   const twinB = makePerson('twin', colors, colors.amber);
-  const sharks = [makeShark(halo), makeShark(halo)];
+  const sharks = Array.from({ length: SHARKS }, () => makeShark(halo));
   const home = makeHome(colors, halo);
   const island = makeIsland(colors, halo);
   const seabed = makeSeaBed();

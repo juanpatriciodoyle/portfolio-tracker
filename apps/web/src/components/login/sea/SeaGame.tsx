@@ -16,6 +16,7 @@ import { cripticoSolved, dayCriptico } from '../../../lib/cripticoClient';
 import { project, thingAt, unproject, unprojectAt, type View } from '../../../lib/sea/camera';
 import type { Cue } from '../../../lib/sea/cueState';
 import type { LockKind } from '../../../lib/sea/locks/lock';
+import { TEACH } from '../../../lib/sea/cues';
 import { KEEP_KEY, levelOf, readKept, type Kept } from '../../../lib/sea/keep';
 import { newLook, settle, stepLook } from '../../../lib/sea/look';
 import { clamp, towards } from '../../../lib/sea/math';
@@ -37,8 +38,8 @@ export type SeaScreen = 'rest' | 'invited' | 'playing';
 
 /** Where keys and clicks are not for the game. Its own button is: a key pressed on it starts the night. */
 const NOT_FOR_THE_GAME = '.login__card, .login__language, .sea-board, button:not(.sea-ui__invite), a, input, select, textarea';
-/** How long a move at the last instant slows the world down, and by how much; and how slow while a key is shown. */
-const SLOW = { seconds: 0.45, pace: 0.4, cue: 0.3 };
+/** How long a move at the last instant slows the world down, and by how much. */
+const SLOW = { seconds: 0.45, pace: 0.4 };
 /** How far above its thing the keys are drawn, in pixels: on a lock, above its panel. */
 const CUE_ABOVE = 58;
 const ON_A_LOCK: readonly Cue[] = ['shutters', 'gears', 'candles'];
@@ -177,6 +178,8 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
   const [lives, setLives] = useState(LIVES);
   /** Whether the sound is on, as last left. */
   const [audible, setAudible] = useState(() => kept().sound);
+  /** The keys are being played, not the pointer. */
+  const [keyed, setKeyed] = useState(false);
   /** The key being shown on a thing for the first time, and where it is drawn. */
   const [cue, setCue] = useState<Cue | null>(null);
   const cueAt = useRef<HTMLDivElement>(null);
@@ -217,6 +220,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
     sound.mute(!memory.sound);
     let written = JSON.stringify(memory);
     let shownCue: Cue | null = null;
+    let byKeys = false;
     const look = newLook(tonight());
     const quality = newQuality();
     let previous = newPose();
@@ -326,7 +330,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
       // While someone is signing in, the whole scene eases to a stop.
       calm = towards(calm, !playing && quietRef.current() ? 0 : 1, seconds * 1.6);
       slowFor = Math.max(0, slowFor - seconds);
-      pace = towards(pace, playing && world.cue.now !== null ? SLOW.cue : slowFor > 0 ? SLOW.pace : 1, seconds * 5);
+      pace = towards(pace, playing && world.cue.now !== null ? TEACH.pace : slowFor > 0 ? SLOW.pace : 1, seconds * 5);
       owed += seconds * calm * pace;
       while (owed >= STEP) {
         owed -= STEP;
@@ -356,7 +360,12 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
         setLives(left);
       }
       if (playing) askForTheWord();
-      // Trips won, friends saved and keys learnt are written down as they change.
+      const nowByKeys = playing && controls.steering() === 'keys';
+      if (nowByKeys !== byKeys) {
+        byKeys = nowByKeys;
+        setKeyed(byKeys);
+      }
+      // Trips won, friends saved and what has been taught are written down as they change.
       const entry = JSON.stringify(world.memory);
       if (entry !== written) {
         written = entry;
@@ -436,11 +445,11 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
 
   return (
     <>
-      <div className="sea" data-screen={screen}>
+      <div className="sea" data-screen={screen} data-keys={keyed ? '' : undefined}>
         <canvas ref={canvas} className="sea__canvas" aria-hidden="true" />
         <div className="sea__grain" aria-hidden="true" />
       </div>
-      <div className="sea-ui">
+      <div className="sea-ui" data-keys={keyed ? '' : undefined}>
         {screen !== 'playing' && (
           <button
             type="button"

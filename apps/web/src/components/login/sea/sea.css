@@ -17,6 +17,8 @@ html:has(.sea) { scrollbar-gutter: auto; }
 .sea__canvas { display: block; width: 100%; height: 100%; touch-action: none; opacity: 0; transition: opacity 0.9s var(--ease-out); }
 .sea__canvas[data-drawn] { opacity: 1; }
 .sea[data-screen='playing'] { cursor: crosshair; }
+/* Played with the keys, the pointer is out of the way until it is moved: over the night, its buttons and the board. */
+.sea[data-screen='playing'][data-keys], .sea-ui[data-keys] * { cursor: none; }
 /* A fine grain over the night. */
 .sea__grain {
   position: absolute;
@@ -177,6 +179,8 @@ html:has(.sea) { scrollbar-gutter: auto; }
   color: var(--text-heading);
 }
 .sea-cue .sea-hints__row { align-items: center; gap: 10px; border-color: var(--border-popover); background: rgba(8, 12, 22, 0.82); }
+/* A second way to answer, set apart from the first. */
+.sea-cue__or { padding-left: 10px; border-left: 1px solid var(--border-popover); }
 @keyframes sea-cue { from { opacity: 0; scale: 0.85; } }
 
 /* The day's clue, on a board beside the tower. */

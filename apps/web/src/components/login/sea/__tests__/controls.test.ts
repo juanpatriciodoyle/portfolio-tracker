@@ -89,3 +89,22 @@ describe('the keys', () => {
     expect(input.read(flat).drive).toBe(0);
   });
 });
+
+describe('which was used last', () => {
+  it('is the keys after a key of the game, and the pointer once it moves or presses', () => {
+    const input = controls();
+    move(1000, 300);
+    move(1040, 300, 540);
+    expect(input.steering()).toBe('pointer');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', cancelable: true }));
+    expect(input.steering()).toBe('keys');
+    // A tremor is not a move.
+    move(1080, 300, 541);
+    expect(input.steering()).toBe('keys');
+    move(1120, 300, 560);
+    expect(input.steering()).toBe('pointer');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', cancelable: true }));
+    window.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerType: 'mouse', clientX: 560, clientY: 300 }));
+    expect(input.steering()).toBe('pointer');
+  });
+});

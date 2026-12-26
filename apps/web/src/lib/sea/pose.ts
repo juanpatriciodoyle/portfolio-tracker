@@ -10,6 +10,7 @@ import { clamp } from './math';
 import { JOINTS, type Figure, type Joint } from './rig';
 import { NIGHTS_BUILT } from './nights';
 import { veilOf } from './step';
+import { SHARKS } from './threats/shark';
 import { captureWeather, newSeaPose, newWeatherPose, type SeaPose, type WeatherPose } from './weatherLook';
 import { BLOOD_SECONDS, type World } from './world';
 
@@ -135,7 +136,7 @@ export const newPose = (): Pose => ({
   time: 0,
   camera: { x: 0, ppm: 40, line: 0, eye: 2.3 },
   boat: { x: 0, y: 0, tilt: 0, roll: 0, yaw: 0, sail: 1, billow: 0, swing: 0, glow: 1, beam: 0, aim: 0, ring: 1, cold: 0 },
-  sharks: [0, 1].map(() => ({ x: 0, y: -4, z: 0, yaw: 0, pitch: 0, roll: 0, jaw: 0, swim: 0, alpha: 0, seen: 0, eyes: 0 })),
+  sharks: Array.from({ length: SHARKS }, () => ({ x: 0, y: -4, z: 0, yaw: 0, pitch: 0, roll: 0, jaw: 0, swim: 0, alpha: 0, seen: 0, eyes: 0 })),
   father: figurePose(),
   twinA: figurePose(),
   twinB: figurePose(),

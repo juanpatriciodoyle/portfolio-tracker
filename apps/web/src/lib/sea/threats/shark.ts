@@ -35,6 +35,9 @@ export interface Shark {
   keen: boolean;
 }
 
+/** The sea has one: never two at once. */
+export const SHARKS = 1;
+
 export const SHARK = {
   depth: -3.6,
   /** Swimming with the fin out. */
@@ -42,6 +45,10 @@ export const SHARK = {
   /** How high the head breaks at the bite. */
   bite: 0.5,
   radius: 0.95,
+  /** How far behind the plane of play it swims while it hunts, as it is drawn. */
+  lane: -1.45,
+  /** How far behind its head the back fin stands: the part of it that shows. */
+  fin: 0.8,
   /** How far from the middle of the boat a bite still lands. */
   reach: 2.6,
   /** The least seconds between two bites: longer than a hop lasts, so that one can always follow another. */

@@ -17,7 +17,7 @@ import { STAR } from './star';
 import { BEAM, BOARD_SECONDS, CLIMB, DISEMBARK_SECONDS, veilOf } from './step';
 import { heelOf, newStrike, releaseAt, strikeAt, type SharkPlace, type Strike } from './strike';
 import { SKI } from './threats/crack';
-import { hunting, type Shark } from './threats/shark';
+import { hunting, SHARK, SHARKS, type Shark } from './threats/shark';
 import { flightRun, FLOORS, GALLERY_SPOT, PANEL, STAIR, STEPS, stairAt, type Place } from './tower';
 import { waveHeight, waveSlope } from './water';
 import { iceOf, raging, stirring } from './weather';
@@ -195,14 +195,11 @@ const SINK = 8;
 /** Seconds a shark takes to fall back from the hull after a strike. */
 const RELEASE_SECONDS = 0.9;
 
-/** Where a shark keeps to as it hunts: behind the boat and clear of it. */
-const lane = (index: number) => -(1.45 + index * 0.4);
-
 export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 }): Look {
   const look: Look = {
     camera: { x: spring(), ppm: spring(40), line: spring(), eye: spring(2.3), lift: spring(), toward: 0, zoomTo: 40, liftTo: 0, lineTo: 0 },
     boat: { buoy: spring(), dip: spring(), tilt: spring(), roll: spring(), yaw: spring(), sail: spring(1), billow: spring(0.5), swing: spring(), glow: spring(1), beam: spring(), ring: spring(1), cold: spring(), y: 0, vx: 0, accel: 0 },
-    sharks: [0, 1].map((index) => ({ yaw: spring(), pitch: spring(), roll: spring(), jaw: spring(), alpha: spring(), z: spring(lane(index)), seen: spring(), eyes: spring(), swim: index * 2, x: 0, y: -4, off: { x: spring(), y: spring() }, strike: null, release: null })),
+    sharks: Array.from({ length: SHARKS }, (_, index) => ({ yaw: spring(), pitch: spring(), roll: spring(), jaw: spring(), alpha: spring(), z: spring(SHARK.lane), seen: spring(), eyes: spring(), swim: index * 2, x: 0, y: -4, off: { x: spring(), y: spring() }, strike: null, release: null })),
     father: person(),
     twinA: person(),
     twinB: person(),
@@ -389,7 +386,7 @@ function stepSharkLook(look: Look, world: World, scene: Scene, index: number, se
   if (view.alpha.x < 0.02 && shark.mode === 'approach') {
     view.yaw.x = shark.side === 1 ? Math.PI : 0;
     view.pitch.x = view.roll.x = view.off.x.x = view.off.y.x = 0;
-    view.z.x = lane(index);
+    view.z.x = SHARK.lane;
     view.strike = view.release = null;
   }
   view.swim += (4.2 + Math.min(Math.hypot(shark.vx, shark.vy), 9) * 1.2) * seconds;
@@ -440,7 +437,7 @@ function stepSharkLook(look: Look, world: World, scene: Scene, index: number, se
   const open = shark.mode === 'stalk' ? 0.14 : shark.mode === 'circle' ? 0.08 : 0;
   pull(view.jaw, open, feel(shark.mode === 'fall' ? 0.16 : 0.22, 0.85), seconds);
   // Still near the surface on our side, it stays out there until it is deep enough to pass under the boat.
-  pull(view.z, view.z.x > 0.2 && view.y > -3 ? 1.75 : lane(index), feel(0.8, 1), seconds);
+  pull(view.z, view.z.x > 0.2 && view.y > -3 ? 1.75 : SHARK.lane, feel(0.8, 1), seconds);
 }
 
 /** What calls the mother from her work. */

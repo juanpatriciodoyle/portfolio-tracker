@@ -13,7 +13,7 @@ import { newLantern, type Lantern, type Point } from './light';
 import type { Lock, Turn } from './locks/lock';
 import { newPaper, type Paper } from './paper';
 import { newStar, type Star } from './star';
-import { newShark, type Shark } from './threats/shark';
+import { newShark, SHARKS, type Shark } from './threats/shark';
 import { stillSea, waveHeight, type Sea } from './water';
 import { newWeather, type Weather, type WeatherKind } from './weather';
 
@@ -85,8 +85,6 @@ export interface World {
   director: {
     /** Seconds until another may arrive. */
     arrival: number;
-    /** More that blood has called. */
-    extra: number;
     keen: boolean;
     side: 1 | -1;
     /** When the last bite landed, missed or was thrown back. */
@@ -191,9 +189,9 @@ export function newWorld(night: number, bag: readonly WeatherKind[] = [], last: 
     time: 0,
     boat: newBoat(PLACES.mooring),
     lantern: newLantern(),
-    sharks: [newShark(), newShark()],
+    sharks: Array.from({ length: SHARKS }, newShark),
     course: newCourse(),
-    director: { arrival: 1, extra: 0, keen: false, side: 1, struck: Number.NEGATIVE_INFINITY },
+    director: { arrival: 1, keen: false, side: 1, struck: Number.NEGATIVE_INFINITY },
     blood: Array.from({ length: 6 }, () => ({ x: 0, y: 0, age: -1 })),
     star: newStar(),
     tower: newTower(),

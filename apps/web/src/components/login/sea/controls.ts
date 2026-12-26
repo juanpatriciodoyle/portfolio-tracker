@@ -12,6 +12,8 @@ export interface Controls {
   clicked(): { x: number; y: number } | null;
   /** Where the pointer is while its button is held, if it is. */
   holding(): { x: number; y: number } | null;
+  /** Which was used last to play: a key of the game, or the pointer. */
+  steering(): 'keys' | 'pointer';
   /** Forgets whatever is held: after leaving, nothing stays pressed. */
   release(): void;
   dispose(): void;
@@ -172,6 +174,7 @@ export function createControls(events: ControlEvents): Controls {
       return where;
     },
     holding: () => (button ? mouse : null),
+    steering: () => steering,
     release,
     dispose() {
       window.removeEventListener('keydown', keydown);

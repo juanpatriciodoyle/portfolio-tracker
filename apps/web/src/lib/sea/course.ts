@@ -9,7 +9,7 @@ import { PLACES } from './world';
 export type Scene = 'calm' | 'sharks' | 'rescue' | 'sight' | 'sign' | 'weather';
 
 /** Metres from the mouth of the harbour left behind where each begins; a friend or a sight waits at `there`. */
-export const COURSE = { sharks: 14, second: 24, interlude: 64, there: 74, sign: 80 } as const;
+export const COURSE = { sharks: 14, interlude: 64, there: 74, sign: 80 } as const;
 /** One trip in this many has a rare sight. */
 export const SIGHT_ONE_IN = 4;
 

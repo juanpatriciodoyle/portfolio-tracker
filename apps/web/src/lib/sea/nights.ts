@@ -1,8 +1,7 @@
 /**
- * How hard the trip is. Each one won makes the next a level harder, up to the sixth: the sharks, never more than two at
- * once, grow quicker and the light holds them off for less long. Which comes when is the course's.
+ * How hard the trip is. Each one won makes the next a level harder, up to the sixth: the shark, one at a time, grows
+ * quicker and the light holds it off for less long. When it comes is the course's.
  */
-import { COURSE } from './course';
 import { arrive, flee, type Pace } from './threats/shark';
 import { atSea, BLOOD_SECONDS, playable, type World } from './world';
 
@@ -32,40 +31,37 @@ export function paceOf(night: number, kind: keyof typeof PACE): Pace {
 }
 
 /**
- * Seconds from the sharks' stretch of the course to the first fin, and between one arrival and the next. Further along it
- * a second joins the first; with blood in the water sooner. Past it, into a rescue, a sight or the weather, they leave.
+ * Seconds from the shark's stretch of the course to the first fin, and from one arrival to the soonest next, once the last
+ * has gone. Past the stretch, into a rescue, a sight or the weather, it leaves.
  */
-export const DIRECTOR = { first: 0.5, between: 1.2, spread: 1, most: 2 } as const;
+export const DIRECTOR = { first: 0.5, between: 1.2, spread: 1 } as const;
 
 export function stepDirector(world: World, seconds: number, random: () => number): void {
   const { director, boat, sharks, phase, course } = world;
   if (!playable(phase) || !atSea(boat.x) || course.scene !== 'sharks') {
-    Object.assign(director, { arrival: DIRECTOR.first, extra: 0, keen: false });
+    Object.assign(director, { arrival: DIRECTOR.first, keen: false });
     for (const shark of sharks) flee(shark, boat.x);
     return;
   }
   director.arrival -= seconds;
   if (director.arrival > 0) return;
 
-  const wanted = Math.min(DIRECTOR.most, 1 + (course.far >= COURSE.second ? 1 : 0) + director.extra);
-  const hunting = sharks.filter((shark) => shark.mode !== 'gone' && shark.mode !== 'flee').length;
   const free = sharks.find((shark) => shark.mode === 'gone');
-  if (hunting >= wanted || !free) return;
+  if (!free) return;
   if (random() < 0.5) director.side = director.side === 1 ? -1 : 1;
   arrive(free, boat.x, director.side, director.keen);
   director.keen = false;
   director.arrival = DIRECTOR.between + random() * DIRECTOR.spread;
 }
 
-/** A bite, or a shark that is hurt: the red cloud calls another, at once. */
+/** A bite, or a shark that is hurt: the red cloud brings it straight back. */
 export function bleed(world: World, x: number, y: number): void {
   const cloud = world.blood.find((each) => each.age < 0) ?? world.blood.reduce((old, each) => (each.age > old.age ? each : old));
   Object.assign(cloud, { x, y, age: 0 });
   const { director, sharks } = world;
-  director.extra = Math.min(2, director.extra + 1);
   director.arrival = Math.min(director.arrival, 0.5);
   director.keen = true;
-  // Whoever is circling turns straight back to it.
+  // Circling, it turns straight back.
   for (const shark of sharks) if (shark.mode === 'circle') shark.time = Number.POSITIVE_INFINITY;
 }
 

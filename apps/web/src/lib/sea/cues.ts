@@ -1,8 +1,7 @@
 /**
- * The first time each danger, friend or puzzle appears, the key or move that answers it is shown on the thing itself,
- * time slows and the rest darkens. Once it has been done, it is never shown again; ignored, it gives up after a while and
- * comes back the next time. Pure: the world and what is asked of it
- * are given; what has been learnt is kept in the world's memory.
+ * The first time each danger, friend or puzzle appears, time slows, the rest darkens and the keys or moves that answer it
+ * are shown on the thing itself, for two seconds at the most. Done or not, it is never shown again. Pure: the world and
+ * what is asked of it are given; what has been shown is kept in the world's memory.
  */
 import { CUES, type Cue, type CueState } from './cueState';
 import { HULL } from './hull';
@@ -10,7 +9,7 @@ import { RESCUE } from './rescue';
 import { SKI } from './threats/crack';
 import { JELLY } from './threats/jelly';
 import { REEF } from './threats/reef';
-import { hunting } from './threats/shark';
+import { hunting, SHARK } from './threats/shark';
 import { armAt, SQUID } from './threats/squid';
 import { PANEL, panelY } from './tower';
 import { raging } from './weather';
@@ -22,12 +21,21 @@ interface Spot {
   z?: number;
 }
 
-/** How near is near enough to show it: seconds for what is coming, metres for what waits. */
-const SOON = { wave: 1.8, crack: 1.6, reef: 5, jelly: 7, spout: 8, friend: 9 } as const;
+/**
+ * How near is near enough to show it: seconds for what is coming, metres for what waits. A moment is short, so one that
+ * lurks waits until it can be made out: `lurker` for the shark and the orca, which turn up further off and unseen.
+ */
+const SOON = { wave: 1.8, crack: 1.6, reef: 5, jelly: 7, spout: 8, friend: 9, lurker: 6 } as const;
+/** Seconds an arm has been rising before there is enough of it above the water to point at. */
+const RISEN = 0.8;
 /** As slow as this and they are waiting. */
 const STILL = 0.7;
-/** Seconds of the sea's time it stays up unanswered: some eight for the player, as time runs slow meanwhile. */
-export const LINGER = 2.5;
+/** A teaching moment: how slow the sea runs through it, and the most real seconds that lasts. */
+export const TEACH = { pace: 0.3, seconds: 2 } as const;
+/** The same in seconds of the sea's own time, which is what the rules count. */
+export const LINGER = TEACH.seconds * TEACH.pace;
+/** Seconds of the sea's time between one moment and the next, so that two never run into one long one. */
+export const REST = 1;
 
 /** Where the thing that `cue` answers is, if this is the moment for it. */
 function find(cue: Cue, world: World): Spot | null {
@@ -41,9 +49,10 @@ function find(cue: Cue, world: World): Spot | null {
     return phase === 'lamp' && tower.lock?.kind === cue ? { x: PLACES.lighthouse, y: panelY(tower.open), z: PANEL.z } : null;
   }
   if (!inSea) return null;
-  if (cue === 'hop' || cue === 'light') {
-    const shark = sharks.find((each) => (cue === 'hop' ? each.mode === 'lunge' && each.lunge - each.time < 0.75 : hunting(each.mode) && !each.inLight));
-    return shark ? { x: shark.x, y: Math.max(shark.y + sea.tide, sea.tide - 1.1) } : null;
+  if (cue === 'shark') {
+    const shark = sharks.find((each) => hunting(each.mode) && Math.abs(each.x - boat.x) < SOON.lurker);
+    // Its place is its head, under the water: the ring goes back to the fin.
+    return shark ? { x: shark.x + shark.side * SHARK.fin, y: Math.max(shark.y + sea.tide, sea.tide - 1.1), z: SHARK.lane } : null;
   }
   if (cue === 'dog' || cue === 'turtle' || cue === 'fisher') {
     return rescue.who === cue && rescue.state === 'adrift' && Math.abs(ahead(rescue.x)) < SOON.friend ? { ...at(rescue.x, 0.3), z: RESCUE.depth[cue] } : null;
@@ -59,12 +68,15 @@ function find(cue: Cue, world: World): Spot | null {
     const crack = weather.cracks.find((each) => each.on && !each.spent && (each.x - skier) * boat.facing > 0 && Math.abs(each.x - skier) / speed < SOON.crack);
     return crack ? at(crack.x, 0.1) : null;
   }
-  if (cue === 'arm') {
-    const arm = weather.squid.arms.find((each) => each.mode === 'rise');
-    return arm ? at(armAt(weather.squid, arm), 1.1) : null;
+  if (cue === 'squid') {
+    const arm = weather.squid.arms.find((each) => each.mode === 'rise' && each.time > RISEN);
+    if (arm) return at(armAt(weather.squid, arm), 1.1);
+    return weather.squid.mode === 'eye' ? at(weather.squid.x, SQUID.depth) : null;
   }
-  if (cue === 'eye') return weather.squid.mode === 'eye' ? at(weather.squid.x, SQUID.depth) : null;
-  if (cue === 'orca') return weather.orca.mode === 'stalk' || weather.orca.mode === 'warn' ? at(weather.orca.x, -0.3) : null;
+  if (cue === 'orca') {
+    const { mode, x } = weather.orca;
+    return (mode === 'stalk' || mode === 'warn') && Math.abs(x - boat.x) < SOON.lurker ? at(x, -0.3) : null;
+  }
   if (cue === 'jelly') {
     const jelly = weather.jellies.find((each) => each.on && !each.spent && each.y > JELLY.stings && ahead(each.x) > HULL.half && ahead(each.x) < SOON.jelly);
     return jelly ? at(jelly.x, -0.3) : null;
@@ -82,14 +94,13 @@ function did(cue: Cue, world: World, input: Input): boolean {
   const { boat, weather, rescue } = world;
   const waiting = Math.abs(boat.vx) < STILL;
   switch (cue) {
-    case 'hop':
+    case 'shark':
+      return input.hop || input.light;
     case 'crack':
       return input.hop;
     case 'wave':
       return input.hop || input.lower;
-    case 'light':
-    case 'arm':
-    case 'eye':
+    case 'squid':
       return input.light;
     case 'orca':
       return input.light || Math.abs(boat.vx) > 2.5;
@@ -108,26 +119,26 @@ function did(cue: Cue, world: World, input: Input): boolean {
   }
 }
 
-/** One step: the cue to show, where it is, and whether it has just been learnt. */
-export function stepCue(state: CueState, world: World, input: Input, seconds: number): Cue | null {
+/** One step: starts the next moment when one is due, and ends the one showing once it is answered or its time is up. */
+export function stepCue(state: CueState, world: World, input: Input, seconds: number): void {
   const { learnt } = world.memory;
-  let learntNow: Cue | null = null;
-  if (state.now !== null && did(state.now, world, input)) {
-    if (!learnt.includes(state.now)) learnt.push(state.now);
-    learntNow = state.now;
-    state.now = null;
+  if (state.now === null) {
+    state.rest = Math.max(0, state.rest - seconds);
+    if (state.rest > 0) return;
+    // Nothing is taught to one who is already doing it: that moment is kept for when it can be of use.
+    const next = CUES.find((cue) => !learnt.includes(cue) && find(cue, world) !== null && !did(cue, world, input));
+    if (next === undefined) return;
+    // Shown is enough: it is not shown again, done or not.
+    learnt.push(next);
+    state.now = next;
+    state.time = 0;
   }
-  if (state.waited !== null && find(state.waited, world) === null) state.waited = null;
-  if (state.now !== null && state.time >= LINGER) Object.assign(state, { waited: state.now, now: null });
-  const shown = CUES.find((cue) => !learnt.includes(cue) && cue !== state.waited && find(cue, world) !== null) ?? null;
-  // One already up stays while it can, unless a more urgent one comes.
-  const still = state.now !== null && find(state.now, world) !== null && (shown === null || CUES.indexOf(shown) >= CUES.indexOf(state.now));
-  const next = still ? state.now : shown;
-  if (next !== state.now) state.time = 0;
-  state.now = next;
-  if (next === null) return learntNow;
   state.time += seconds;
-  const spot = find(next, world)!;
-  Object.assign(state, { x: spot.x, y: spot.y, z: spot.z ?? 0 });
-  return learntNow;
+  if (did(state.now, world, input) || state.time >= LINGER) {
+    Object.assign(state, { now: null, rest: REST });
+    return;
+  }
+  // Followed while it can be found. Out of reach or gone by, the ring stays where it last was: the moment has its time.
+  const spot = find(state.now, world);
+  if (spot) Object.assign(state, { x: spot.x, y: spot.y, z: spot.z ?? 0 });
 }

@@ -1,8 +1,8 @@
 /**
- * The keys and mouse moves that answer whatever has just appeared, drawn on the thing itself the first time: there are no
- * words. Its place is set each frame from outside.
+ * The keys and mouse moves that answer whatever has just appeared, drawn on the thing itself the one time it is taught:
+ * there are no words. Its place is set each frame from outside.
  */
-import { Anchor, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Cog, Flashlight, Hourglass, Mouse, MoveHorizontal } from 'lucide-react';
+import { Anchor, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronsUp, Cog, Flashlight, Hourglass, Mouse, MoveHorizontal } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import type { Cue } from '../../../lib/sea/cueState';
 
@@ -43,12 +43,20 @@ const turn = (
 );
 
 const KEYS: Record<Cue, ReactNode> = {
-  hop: <>{up}{flick('up')}</>,
+  // The shark is answered two ways: the light, or a jump over it.
+  shark: (
+    <>
+      <span className="sea-hints__pair">{light}</span>
+      <span className="sea-hints__pair sea-cue__or">
+        {up}
+        {flick('up')}
+        <ChevronsUp size={18} />
+      </span>
+    </>
+  ),
   crack: <>{up}{flick('up')}</>,
   wave: <>{up}{flick('up')}{down}{flick('down')}</>,
-  light,
-  arm: light,
-  eye: light,
+  squid: light,
   orca: <>{light}{across}</>,
   jelly: <>{light}{wait}</>,
   rock: wait,
