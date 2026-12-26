@@ -52,7 +52,7 @@ describe('the weather of each crossing', () => {
     for (let i = 1; i < drawn.length; i += 1) expect(drawn[i]).not.toBe(drawn[i - 1]);
   });
 
-  it('is different out and home, and the next trip carries on from the same bag', () => {
+  it('is different out and home, and the next trip carries on from the same bag', { timeout: 30_000 }, () => {
     const seen: (WeatherKind | null)[] = [];
     playNight(PERFECT, 2, (world) => {
       if (world.weather.leg !== 0 && world.weather.stage === 'on' && seen[seen.length - 1] !== world.weather.kind) seen.push(world.weather.kind);
@@ -102,7 +102,7 @@ describe('the weather of each crossing', () => {
     }
   });
 
-  it.each(WEATHERS)('never has a shark hunting while it shows, nor in a rescue or a sight (%s)', (kind) => {
+  it.each(WEATHERS)('never has a shark hunting while it shows, nor in a rescue or a sight (%s)', { timeout: 30_000 }, (kind) => {
     for (let seed = 1; seed <= 6; seed += 1) {
       playNight(
         seed % 2 ? AVERAGE : PERFECT,

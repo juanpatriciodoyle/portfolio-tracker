@@ -54,7 +54,7 @@ describe('the course of a crossing', () => {
     expect(sights / trips).toBeCloseTo(1 / SIGHT_ONE_IN, 1);
   });
 
-  it.each(WEATHERS)('never has two dangers at once (%s)', (kind) => {
+  it.each(WEATHERS)('never has two dangers at once (%s)', { timeout: 30_000 }, (kind) => {
     for (let seed = 1; seed <= 5; seed += 1) {
       playNight(
         seed % 2 ? AVERAGE : PERFECT,

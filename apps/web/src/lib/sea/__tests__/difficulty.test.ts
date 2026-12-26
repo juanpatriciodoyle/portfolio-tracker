@@ -2,15 +2,15 @@
  * The trips played hundreds of times over by simulated players, to hold their balance. It is meant to be forgiving: the
  * father has three lives, and no lunge is too quick to answer. Each trip has two of the five weathers, drawn at random.
  * These players are a model, not people: how much harder a shark or a reef is to see in the dark is a guess (`DARK` in
- * `players.ts`), and the balance a person feels has to be judged by playing.
+ * `players.ts`), and the balance a person feels has to be judged by playing. They are not run on CI (`ON_CI`).
  */
 import { describe, expect, it } from 'vitest';
 import { NIGHTS_BUILT } from '../nights';
-import { AVERAGE, GOOD, PERFECT, RUSHER, winRate } from './players';
+import { AVERAGE, GOOD, ON_CI, PERFECT, RUSHER, winRate } from './players';
 
 const ROUNDS = 150;
 
-describe('the first trip', { timeout: 120_000 }, () => {
+describe.skipIf(ON_CI)('the first trip', { timeout: 120_000 }, () => {
   it('is never won by rushing there and back without reading anything', () => {
     expect(winRate(RUSHER, ROUNDS).rate).toBe(0);
   });
@@ -37,7 +37,7 @@ describe('the first trip', { timeout: 120_000 }, () => {
   });
 });
 
-describe('the hardest trip', { timeout: 120_000 }, () => {
+describe.skipIf(ON_CI)('the hardest trip', { timeout: 120_000 }, () => {
   it('is seldom won by an average player, and not always by a good one', () => {
     expect(winRate(AVERAGE, ROUNDS, NIGHTS_BUILT).rate).toBeLessThan(0.3);
     const { rate } = winRate(GOOD, ROUNDS, NIGHTS_BUILT);

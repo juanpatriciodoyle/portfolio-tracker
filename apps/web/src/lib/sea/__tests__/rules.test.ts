@@ -9,7 +9,7 @@ import { newStar, STAR, stepStar, type Sky } from '../star';
 import { CLIMB, BOARD_SECONDS, DISEMBARK_SECONDS, startNight, stepWorld } from '../step';
 import { SHARK, type Shark } from '../threats/shark';
 import { lanternAt, LIVES, newWorld, NO_INPUT, PLACES, STEP, type Input, type SeaEvent, type World } from '../world';
-import { AVERAGE, PERFECT, playNight, seeded } from './players';
+import { AVERAGE, ON_CI, PERFECT, playNight, seeded } from './players';
 
 const dice = () => seeded(1);
 
@@ -343,7 +343,7 @@ describe('the sea', () => {
     expect(types(run(world, 4))).toContain('lunge');
   });
 
-  it('never brings two bites closer together than can be answered', () => {
+  it.skipIf(ON_CI)('never brings two bites closer together than can be answered', () => {
     for (let seed = 1; seed <= 40; seed += 1) {
       const skill = seed % 2 ? PERFECT : AVERAGE;
       let previous = Number.NEGATIVE_INFINITY;

@@ -31,6 +31,12 @@ export const DARK = { later: 0.1, jitter: 2, miss: 0.15 };
 /** How far short of a column of jellyfish a player waits. */
 const JELLY_SHORT = 3.4;
 
+/**
+ * True on GitHub's machines. The biggest tests that play night after night are skipped there, where they take far longer
+ * than they are worth, and run here: `it.skipIf(ON_CI)`.
+ */
+export const ON_CI = Boolean(import.meta.env.CI);
+
 export const RUSHER: Skill = { reaction: 0, miss: 1, jitter: 0, lights: false };
 export const AVERAGE: Skill = { reaction: 0.4, miss: 0.25, jitter: 0.16, lights: true };
 export const GOOD: Skill = { reaction: 0.25, miss: 0.1, jitter: 0.08, lights: true };

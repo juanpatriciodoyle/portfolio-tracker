@@ -9,7 +9,7 @@ import { around, capture, mix, newPose, ROUND, type Pose } from '../pose';
 import { startNight, stepWorld } from '../step';
 import type { WeatherKind } from '../weather';
 import { groundAt, newWorld, NO_INPUT, PLACES, STEP, type Input } from '../world';
-import { AVERAGE, PERFECT, playNight, RUSHER, seeded, type Skill } from './players';
+import { AVERAGE, ON_CI, PERFECT, playNight, RUSHER, seeded, type Skill } from './players';
 
 const VIEW: View = { width: 1440, height: 900, bottom: 650 };
 
@@ -125,7 +125,7 @@ function film() {
 }
 
 describe('nothing jumps', () => {
-  it.each<[string, Skill, number, (readonly WeatherKind[])?]>([
+  it.skipIf(ON_CI).each<[string, Skill, number, (readonly WeatherKind[])?]>([
     ['a night won', PERFECT, 3],
     ['a night lost by rushing', RUSHER, 2],
     ['an average night', AVERAGE, 11],

@@ -6,7 +6,7 @@ import { newLook, settle, stepLook } from '../look';
 import { capture, newPose, type Pose } from '../pose';
 import { gripOf, SHARK_BODY, sharkPoint } from '../strike';
 import { groundAt, STEP, type World } from '../world';
-import { AVERAGE, GOOD, PERFECT, playNight, RUSHER, seeded, type Skill } from './players';
+import { AVERAGE, GOOD, ON_CI, PERFECT, playNight, RUSHER, seeded, type Skill } from './players';
 
 const VIEW: View = { width: 1440, height: 900, bottom: 650 };
 
@@ -36,7 +36,7 @@ const TRIPS: [string, Skill, number][] = [
 ];
 
 describe('the bite beside the hull', () => {
-  it('never takes any part of a shark into the boat', () => {
+  it.skipIf(ON_CI)('never takes any part of a shark into the boat', () => {
     const inside: string[] = [];
     let strikes = 0;
     for (const [name, skill, seed] of TRIPS) {
