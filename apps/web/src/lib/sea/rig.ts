@@ -66,7 +66,7 @@ export type Trait = (typeof TRAITS)[number];
 export type Mood = 'calm' | 'happy' | 'worried' | 'scared' | 'straining';
 
 export const MOODS: Record<Mood, Record<Exclude<Trait, 'gazeX' | 'gazeY'>, number>> = {
-  calm: { brow: 0, knit: 0, smile: 0.4, open: 0, lids: 0.04 },
+  calm: { brow: 0, knit: 0, smile: 0.65, open: 0.15, lids: 0.09 },
   happy: { brow: 0.55, knit: 0, smile: 1, open: 0.55, lids: 0.1 },
   worried: { brow: 0.25, knit: 0.85, smile: -0.6, open: 0.12, lids: 0 },
   scared: { brow: 1, knit: 0.55, smile: -0.35, open: 1, lids: 0 },

@@ -5,7 +5,7 @@
 import type { Kind } from '../../../../lib/sea/rig';
 
 /** Who has been sculpted. The others are still turned shapes. */
-export const SCULPTED = ['father'] as const satisfies readonly Kind[];
+export const SCULPTED = ['father', 'mother'] as const satisfies readonly Kind[];
 export type Sculpted = (typeof SCULPTED)[number];
 
 /** The joints a clay body bends at, in the order its vertices name them. */
@@ -13,11 +13,11 @@ export const BONES = ['hips', 'spine', 'neck', 'legL', 'kneeL', 'legR', 'kneeR',
 export type Bone = (typeof BONES)[number];
 
 /** What a vertex is made of: the game gives each its colour. */
-export const CLAY = ['skin', 'shirt', 'shorts', 'shoe', 'hair'] as const;
+export const CLAY = ['skin', 'shirt', 'shorts', 'shoe', 'hair', 'roots', 'ribbon', 'trim'] as const;
 export type Clay = (typeof CLAY)[number];
 
 /** A clay head is bigger than a real one, so that a face on it reads from far away. */
-export const HEAD_SCALE: Record<Sculpted, number> = { father: 1.38 };
+export const HEAD_SCALE: Record<Sculpted, number> = { father: 1.38, mother: 1.35 };
 
 /** How far the limbs stand out from the body while it is sculpted, so that they do not stick to it. Radians. */
 export const BIND = { arm: 0.5, leg: 0.07 } as const;
@@ -25,8 +25,8 @@ export const BIND = { arm: 0.5, leg: 0.07 } as const;
 /** The face, in head radii from the middle of the head: forward (x), up (y) and across (z). */
 export const FACE_AT = {
   centre: { x: 0.07, y: 0.98 },
-  eye: { y: 0.1, z: 0.36, radius: 0.22 },
-  brow: { y: 0.43, inner: 0.13, outer: 0.6, radius: 0.085 },
+  eye: { y: 0.1, z: 0.35, radius: 0.195 },
+  brow: { y: 0.43, inner: 0.13, outer: 0.6 },
   mouth: { y: -0.47, half: 0.34, lip: 0.05 },
 } as const;
 
@@ -34,7 +34,7 @@ export const FACE_AT = {
 export const FRONT = { rows: 25, cols: 25, from: -0.8, to: 0.8 } as const;
 
 export interface ClayPart {
-  name: 'body' | 'head' | 'hair' | 'tail';
+  name: 'body' | 'head' | 'hair' | 'tail' | 'skirt';
   vertices: number;
   indices: number;
   /** Byte offsets into the data that follows the header. Only the body is skinned. */

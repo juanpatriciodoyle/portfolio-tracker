@@ -135,7 +135,7 @@ function layer(clay, trunk, limbs, { holes = [], k = 0.04 } = {}) {
 // ---------- Thumb marks ----------
 
 /** Shallow ovals pressed here and there, and a little lumpiness everywhere. */
-function pressed(sdf, marks, lumps) {
+function pressed(sdf, marks, lumps, grain = 16) {
   return (p) => {
     let d = sdf(p);
     if (Math.abs(d) > 0.02) return d;
@@ -147,7 +147,7 @@ function pressed(sdf, marks, lumps) {
       const e = a * a + b * b + c * c;
       if (e < 1) d += mark.depth * (1 - e) ** 2;
     }
-    return d + (noise(p[0] * 16, p[1] * 16, p[2] * 16) - 0.5) * lumps;
+    return d + (noise(p[0] * grain, p[1] * grain, p[2] * grain) - 0.5) * lumps;
   };
 }
 
@@ -360,9 +360,9 @@ function thin({ vertices, triangles }, target) {
 }
 
 /** A layer sculpted: marked, meshed, thinned, its vertices back on the surface with their normals. */
-function sculpt({ sdf, min, max }, { cell, triangles, marks = 0, lumps = 0.003, seed = 1, keep }) {
+function sculpt({ sdf, min, max }, { cell, triangles, marks = 0, lumps = 0.003, grain, seed = 1, keep }) {
   const rough = surface(sdf, min, max, cell);
-  const marked = pressed(sdf, thumbMarks(rough.vertices, sdf, marks, dice(seed), keep), lumps);
+  const marked = pressed(sdf, thumbMarks(rough.vertices, sdf, marks, dice(seed), keep), lumps, grain);
   const thinned = thin(surface(marked, min, max, cell), triangles);
   const normals = [];
   const vertices = thinned.vertices.map((p) => {
@@ -390,26 +390,19 @@ function weigh(p, shapes) {
   return { joints: [BONES.indexOf(first), BONES.indexOf(second?.[0] ?? first)], weights: [mine, 255 - mine] };
 }
 
-// ---------- The father ----------
+// ---------- Bodies ----------
 
-/** The body at rest, its limbs held out from it: a blond man in a T-shirt and shorts. */
-function body(build) {
+/** Where the joints of a build are while it is sculpted: the limbs held out from it. */
+function frame(kind) {
+  const build = BUILDS[kind];
   const g = build.girth;
-  const hipY = hipHeight('father');
+  const hipY = hipHeight(kind);
   const spineY = hipY + 0.05 * g;
   const neckY = spineY + build.torso + 0.05 * g;
-  const limb = (side, tilt) => [0, -Math.cos(tilt), side * Math.sin(tilt)];
-
-  const trunkShapes = (grow) => [
-    on('spine', ellipsoid([0, spineY + build.torso * 0.68, 0], [0.118 + grow, 0.21 + grow, 0.174 + grow])),
-    on('spine', cone([0, spineY + build.torso * 0.83, -0.115], [0, spineY + build.torso * 0.83, 0.115], 0.074 + grow, 0.074 + grow)),
-    on('spine', ellipsoid([0.008, spineY + build.torso * 0.28, 0], [0.118 + grow, 0.19 + grow, 0.158 + grow])),
-  ];
-  const pelvis = (grow) => on('hips', ellipsoid([0, hipY - 0.005, 0], [0.112 + grow, 0.11 + grow, 0.148 + grow]));
-
+  const out = (side, tilt) => [0, -Math.cos(tilt), side * Math.sin(tilt)];
   const arms = [-1, 1].map((side) => {
     const tag = side < 0 ? 'L' : 'R';
-    const dir = limb(side, BIND.arm);
+    const dir = out(side, BIND.arm);
     const shoulder = [0, spineY + 0.85 * build.torso, side * build.shoulder];
     const elbow = add(shoulder, mul(dir, build.upper));
     const hand = add(elbow, mul(dir, build.fore + 0.035 * g));
@@ -417,31 +410,46 @@ function body(build) {
   });
   const legs = [-1, 1].map((side) => {
     const tag = side < 0 ? 'L' : 'R';
-    const dir = limb(side, BIND.leg);
+    const dir = out(side, BIND.leg);
     const hip = [0, hipY, side * build.hip];
     const knee = add(hip, mul(dir, build.thigh));
     const ankle = add(knee, mul(dir, build.shin));
     return { side, tag, dir, hip, knee, ankle };
   });
+  return { build, g, hipY, spineY, neckY, t: build.torso, arms, legs };
+}
+
+/** A mitten of a hand with its thumb, `size` 1 a man's. */
+function hand({ tag, dir, elbow, hand: at, side }, size) {
+  const palm = add(at, mul(dir, 0.004));
+  return [
+    on(`elbow${tag}`, ellipsoid(palm, [0.05 * size, 0.072 * size, 0.038 * size], side * BIND.arm)),
+    on(`elbow${tag}`, cone(add(palm, [0.028 * size, 0.022 * size, 0]), add(palm, [0.068 * size, -0.024 * size, -side * 0.006]), 0.022 * size, 0.019 * size)),
+  ];
+}
+
+/** Him: a T-shirt with a small mark on the chest, and shorts. */
+function manBody() {
+  const { build, hipY, spineY, neckY, t, arms, legs } = frame('father');
+  const trunk = (grow) => [
+    on('spine', ellipsoid([0, spineY + t * 0.68, 0], [0.118 + grow, 0.21 + grow, 0.174 + grow])),
+    on('spine', cone([0, spineY + t * 0.83, -0.115], [0, spineY + t * 0.83, 0.115], 0.074 + grow, 0.074 + grow)),
+    on('spine', ellipsoid([0.008, spineY + t * 0.28, 0], [0.114 + grow, 0.19 + grow, 0.152 + grow])),
+  ];
 
   const skin = layer(
     'skin',
-    [on('neck', cone([0, neckY - 0.09, 0], [0, neckY + 0.06, 0], 0.074, 0.066))],
+    [on('neck', cone([0, neckY - 0.09, 0], [0, neckY + 0.06, 0], 0.072, 0.064))],
     [
-      ...arms.map(({ side, tag, dir, shoulder, elbow, hand }) => {
-        const wrist = add(elbow, mul(dir, build.fore * 0.96));
-        const palm = add(hand, mul(dir, 0.004));
-        return [
-          on(`arm${tag}`, cone(add(shoulder, mul(dir, build.upper * 0.42)), elbow, 0.059, 0.053)),
-          on(`elbow${tag}`, cone(elbow, wrist, 0.055, 0.042)),
-          on(`elbow${tag}`, ellipsoid(palm, [0.05, 0.072, 0.038], side * BIND.arm)),
-          on(`elbow${tag}`, cone(add(palm, [0.028, 0.022, 0]), add(palm, [0.068, -0.024, -side * 0.006]), 0.022, 0.019)),
-        ];
-      }),
+      ...arms.map((arm) => [
+        on(`arm${arm.tag}`, cone(add(arm.shoulder, mul(arm.dir, build.upper * 0.42)), arm.elbow, 0.058, 0.052)),
+        on(`elbow${arm.tag}`, cone(arm.elbow, add(arm.elbow, mul(arm.dir, build.fore * 0.96)), 0.054, 0.04)),
+        ...hand(arm, 1),
+      ]),
       ...legs.map(({ tag, dir, hip, knee, ankle }) => [
-        on(`leg${tag}`, cone(add(hip, mul(dir, build.thigh * 0.5)), knee, 0.082, 0.07)),
-        on(`knee${tag}`, cone(knee, add(knee, mul(dir, build.shin * 0.3)), 0.07, 0.07)),
-        on(`knee${tag}`, cone(add(knee, mul(dir, build.shin * 0.3)), ankle, 0.07, 0.052)),
+        on(`leg${tag}`, cone(add(hip, mul(dir, build.thigh * 0.5)), knee, 0.08, 0.068)),
+        on(`knee${tag}`, cone(knee, add(knee, mul(dir, build.shin * 0.3)), 0.068, 0.068)),
+        on(`knee${tag}`, cone(add(knee, mul(dir, build.shin * 0.3)), ankle, 0.068, 0.05)),
       ]),
     ],
     { k: 0.03 },
@@ -450,23 +458,23 @@ function body(build) {
   const hem = hipY + 0.035;
   const shirt = layer(
     'shirt',
-    [
-      ...trunkShapes(0.008),
-      on('hips', cut(ellipsoid([0.006, hipY + 0.09, 0], [0.124, 0.11, 0.164]), [0, hem, 0], [0, -1, 0])),
-    ].map((shape) => ({ ...cut(shape, [0, hem, 0], [0, -1, 0]), bone: shape.bone })),
+    [...trunk(0.008), on('hips', ellipsoid([0.006, hipY + 0.09, 0], [0.122, 0.11, 0.162]))].map((shape) => ({ ...cut(shape, [0, hem, 0], [0, -1, 0]), bone: shape.bone })),
     arms.map(({ tag, dir, shoulder }) => {
       const end = add(shoulder, mul(dir, build.upper * 0.58));
-      return [on(`arm${tag}`, cut(cone(shoulder, add(end, mul(dir, 0.05)), 0.08, 0.067), end, dir))];
+      return [on(`arm${tag}`, cut(cone(shoulder, add(end, mul(dir, 0.05)), 0.078, 0.065), end, dir))];
     }),
     { k: 0.05, holes: [cone([0.012, neckY - 0.07, 0], [0.012, neckY + 0.2, 0], 0.064, 0.064)] },
   );
 
+  // The little mark over his heart, which is towards -z.
+  const mark = layer('trim', [on('spine', ellipsoid([0.121, spineY + t * 0.71, -0.078], [0.012, 0.021, 0.03]))], []);
+
   const shorts = layer(
     'shorts',
-    [pelvis(0.008)].map((shape) => ({ ...cut(shape, [0, hipY + 0.07, 0], [0, 1, 0]), bone: shape.bone })),
+    [on('hips', ellipsoid([0, hipY - 0.005, 0], [0.12, 0.118, 0.156]))].map((shape) => ({ ...cut(shape, [0, hipY + 0.07, 0], [0, 1, 0]), bone: shape.bone })),
     legs.map(({ tag, dir, hip }) => {
-      const end = add(hip, mul(dir, build.thigh * 0.72));
-      return [on(`leg${tag}`, cut(cone(add(hip, mul(dir, 0.02)), add(end, mul(dir, 0.08)), 0.104, 0.086), end, dir))];
+      const end = add(hip, mul(dir, build.thigh * 0.74));
+      return [on(`leg${tag}`, cut(cone(add(hip, mul(dir, 0.02)), add(end, mul(dir, 0.08)), 0.102, 0.084), end, dir))];
     }),
     { k: 0.05 },
   );
@@ -475,8 +483,8 @@ function body(build) {
     'shoe',
     [],
     legs.map(({ tag, dir, knee, ankle }) => [
-      on(`knee${tag}`, cone(add(knee, mul(dir, build.shin * 0.9)), add(ankle, mul(dir, 0.01)), 0.058, 0.062)),
-      on(`knee${tag}`, cut(cone(add(ankle, [-0.022, -0.006, 0]), add(ankle, [0.115, -0.016, 0]), 0.068, 0.06), [0, 0.004, 0], [0, -1, 0])),
+      on(`knee${tag}`, cone(add(knee, mul(dir, build.shin * 0.9)), add(ankle, mul(dir, 0.01)), 0.056, 0.06)),
+      on(`knee${tag}`, cut(cone(add(ankle, [-0.022, -0.006, 0]), add(ankle, [0.115, -0.016, 0]), 0.067, 0.059), [0, 0.004, 0], [0, -1, 0])),
     ]),
     { k: 0.03 },
   );
@@ -485,27 +493,115 @@ function body(build) {
     { layer: skin, cell: 0.012, triangles: 4200, marks: 14, seed: 3 },
     { layer: shirt, cell: 0.012, triangles: 5200, marks: 26, seed: 5 },
     { layer: shorts, cell: 0.012, triangles: 2400, marks: 10, seed: 7 },
-    { layer: shoe, cell: 0.008, triangles: 900, marks: 0, seed: 9 },
+    { layer: shoe, cell: 0.008, triangles: 900, seed: 9 },
+    { layer: mark, cell: 0.005, triangles: 80, lumps: 0, seed: 17 },
   ];
 }
 
-/** The head, its hair and the hair at the nape, each in the metres of the joint that carries it. */
-function head(radius) {
+/** A band of ribbon round whatever `under` is, `wide` across at height `y`, standing a little proud of it. */
+function band(clay, under, y, wide, proud = 0.007) {
+  return { clay, shapes: under.shapes, sdf: (p) => smax(under.sdf(p) - proud, Math.abs(p[1] - y) - wide / 2, 0.006), min: under.min, max: under.max };
+}
+
+/** Her: the bodice of a tipoy with its ribbon at the chest, sleeves to the elbow, and bare feet. */
+function womanBody() {
+  const { build, hipY, spineY, neckY, t, arms, legs } = frame('mother');
+
+  const skin = layer(
+    'skin',
+    [on('neck', cone([0, neckY - 0.11, 0], [0, neckY + 0.06, 0], 0.062, 0.056))],
+    [
+      ...arms.map((arm) => [
+        on(`arm${arm.tag}`, cone(add(arm.shoulder, mul(arm.dir, build.upper * 0.7)), arm.elbow, 0.046, 0.043)),
+        on(`elbow${arm.tag}`, cone(arm.elbow, add(arm.elbow, mul(arm.dir, build.fore * 0.96)), 0.044, 0.031)),
+        ...hand(arm, 0.82),
+      ]),
+      ...legs.map(({ tag, dir, hip, knee, ankle }) => [
+        on(`leg${tag}`, cone(add(hip, mul(dir, build.thigh * 0.55)), knee, 0.064, 0.054)),
+        on(`knee${tag}`, cone(knee, add(knee, mul(dir, build.shin * 0.3)), 0.053, 0.056)),
+        on(`knee${tag}`, cone(add(knee, mul(dir, build.shin * 0.3)), ankle, 0.056, 0.038)),
+        // A bare foot, with the toes pressed in.
+        on(`knee${tag}`, cut(cone(add(ankle, [-0.012, -0.008, 0]), add(ankle, [0.095, -0.022, 0]), 0.045, 0.034), [0, 0.004, 0], [0, -1, 0])),
+        ...[-0.022, 0, 0.022].map((z) => on(`knee${tag}`, ellipsoid(add(ankle, [0.118, -0.033, z]), [0.02, 0.015, 0.012]))),
+      ]),
+    ],
+    { k: 0.028 },
+  );
+
+  const waist = hipY + 0.05;
+  const bodiceTrunk = [
+    on('spine', ellipsoid([0, spineY + t * 0.66, 0], [0.104, 0.19, 0.148])),
+    on('spine', cone([0, spineY + t * 0.82, -0.092], [0, spineY + t * 0.82, 0.092], 0.064, 0.064)),
+    on('spine', ellipsoid([0.035, spineY + t * 0.6, 0], [0.082, 0.078, 0.118])),
+    on('spine', ellipsoid([0.006, spineY + t * 0.24, 0], [0.096, 0.17, 0.124])),
+    on('hips', ellipsoid([0, hipY + 0.03, 0], [0.11, 0.1, 0.146])),
+  ];
+  const under = layer('shirt', bodiceTrunk, [], { k: 0.05, holes: [cone([0.03, neckY - 0.08, 0], [0.03, neckY + 0.2, 0], 0.06, 0.066)] });
+  const bodice = layer(
+    'shirt',
+    bodiceTrunk,
+    arms.map(({ tag, dir, shoulder }) => {
+      const end = add(shoulder, mul(dir, build.upper * 0.82));
+      return [on(`arm${tag}`, cut(cone(shoulder, add(end, mul(dir, 0.04)), 0.058, 0.05), end, dir))];
+    }),
+    { k: 0.05, holes: [cone([0.03, neckY - 0.08, 0], [0.03, neckY + 0.2, 0], 0.06, 0.066)] },
+  );
+  const chest = spineY + t * 0.73;
+  const ribbons = [band('ribbon', under, chest, 0.038), band('trim', under, chest - 0.036, 0.016)];
+  const cuffs = layer(
+    'ribbon',
+    [],
+    arms.map(({ tag, dir, shoulder }) => {
+      const at = add(shoulder, mul(dir, build.upper * 0.77));
+      return [on(`arm${tag}`, cut(cut(cone(shoulder, add(shoulder, mul(dir, build.upper)), 0.064, 0.056), add(at, mul(dir, 0.022)), dir), at, mul(dir, -1)))];
+    }),
+  );
+
+  return [
+    { layer: skin, cell: 0.011, triangles: 5200, marks: 10, seed: 23 },
+    { layer: { ...bodice, sdf: (p) => bodice.sdf(p) }, cell: 0.011, triangles: 4200, marks: 16, seed: 25, waist },
+    { layer: ribbons[0], cell: 0.007, triangles: 700, lumps: 0, seed: 27 },
+    { layer: ribbons[1], cell: 0.006, triangles: 500, lumps: 0, seed: 29 },
+    { layer: cuffs, cell: 0.007, triangles: 320, lumps: 0, seed: 31 },
+  ];
+}
+
+/** The long skirt of the tipoy, pleated, with two ribbons above its hem, in the metres of the joint it swings from. */
+function skirt() {
+  const top = 0.035;
+  const bottom = -0.72;
+  const profile = [[top, 0.116], [-0.12, 0.152], [-0.3, 0.2], [-0.5, 0.254], [bottom, 0.3]];
+  const radius = (y) => {
+    const i = Math.max(1, profile.findIndex(([at]) => y >= at));
+    const [[y0, r0], [y1, r1]] = [profile[i - 1], profile[i === -1 ? profile.length - 1 : i]];
+    return r0 + ((r1 - r0) * Math.max(0, Math.min(1, (y - y0) / (y1 - y0 || 1))));
+  };
+  const cloth = (thick) => (p) => {
+    const [x, y, z] = [p[0] / 0.86, p[1], p[2] / 1.05];
+    const pleat = 1 + 0.06 * Math.sin(Math.atan2(z, x) * 13) * Math.min(1, -y * 3);
+    const shell = Math.abs(Math.hypot(x, z) - radius(y) * Math.max(0.5, pleat)) * 0.86 - thick;
+    return smax(shell, Math.max(y - top, bottom - y), 0.008);
+  };
+  const box = { min: [-0.3, bottom - 0.02, -0.36], max: [0.3, top + 0.02, 0.36] };
+  const plain = { sdf: cloth(0.013), ...box };
+  const ribbon = (clay, y, wide) => ({ clay, sdf: (p) => smax(cloth(0.019)(p), Math.abs(p[1] - y) - wide / 2, 0.006), ...box });
+  return [
+    { layer: { clay: 'shirt', ...plain }, cell: 0.011, triangles: 4600, marks: 20, seed: 33 },
+    { layer: ribbon('ribbon', bottom + 0.075, 0.05), cell: 0.008, triangles: 900, lumps: 0, seed: 35 },
+    { layer: ribbon('trim', bottom + 0.135, 0.022), cell: 0.007, triangles: 700, lumps: 0, seed: 37 },
+  ];
+}
+
+// ---------- Heads ----------
+
+/** What the two heads share: placing things in head radii, the face the features are laid on, and the eye sockets. */
+function headKit(radius) {
   const H = radius;
   const C = [FACE_AT.centre.x * H, FACE_AT.centre.y * H, 0];
   const at = (x, y, z) => add(C, [x * H, y * H, z * H]);
   const round = (x, y, z) => [x * H, y * H, z * H];
-  const skull = [
-    ellipsoid(C, round(0.93, 1.05, 0.93)),
-    ellipsoid(at(0.14, -0.46, 0), round(0.73, 0.55, 0.72)),
-  ];
-  const nose = ellipsoid(at(0.93, -0.15, 0), round(0.25, 0.18, 0.16));
-  const ears = [-1, 1].map((side) => ellipsoid(at(-0.08, -0.08, side * 0.93), round(0.14, 0.24, 0.11)));
-  const plain = (p) => smin(melt(skull, p, H * 0.4), Math.min(...ears.map((ear) => ear.sdf(p))), H * 0.08);
-  const face = (p) => smin(plain(p), nose.sdf(p), H * 0.1);
-
-  /** How far forward the face is at a height and across, without nose or sockets: what the features are laid on. */
-  const forward = (y, z) => {
+  /** How far forward `plain` is at a height and across. */
+  const forwardOf = (plain) => (y, z) => {
     let [low, high] = [C[0], C[0] + H * 1.6];
     for (let i = 0; i < 40; i += 1) {
       const middle = (low + high) / 2;
@@ -514,48 +610,129 @@ function head(radius) {
     }
     return low;
   };
-  const front = [];
-  const span = FRONT.to - FRONT.from;
-  for (let row = 0; row < FRONT.rows; row += 1) {
-    for (let col = 0; col < FRONT.cols; col += 1) front.push(Number(forward(FRONT.from + (span * row) / (FRONT.rows - 1), FRONT.from + (span * col) / (FRONT.cols - 1)).toFixed(4)));
-  }
-
-  const sockets = [-1, 1].map((side) => {
-    const r = FACE_AT.eye.radius * H;
-    const x = forward(FACE_AT.eye.y, side * FACE_AT.eye.z) + r * 0.45;
-    return ellipsoid([x, C[1] + FACE_AT.eye.y * H, side * FACE_AT.eye.z * H], [r, r * 1.05, r * 1.05]);
-  });
-  const sdf = (p) => Math.max(face(p), ...sockets.map((socket) => -socket.sdf(p)));
-  const headLayer = { sdf, min: at(-1.15, -1.15, -1.1), max: at(1.35, 1.15, 1.1) };
-
-  // A high forehead, the hair swept up and over, and down to the nape behind.
-  const cap = cut(ellipsoid(C, round(0.99, 1.12, 1.0)), at(0, 0.2, 0), [0.56, -1, 0]);
-  const locks = [-0.46, -0.15, 0.16, 0.47].flatMap((z) => {
-    const rise = 0.98 - z * z * 0.42;
-    const points = [at(-0.72, 0.55 - z * z * 0.2, z * 0.8 - 0.12), at(-0.22, rise + 0.06, z - 0.08), at(0.34, rise + 0.08, z + 0.14), at(0.68 - Math.abs(z - 0.1) * 0.24, rise - 0.24, z + 0.42)];
-    const thick = [0.16, 0.22, 0.2, 0.11];
-    return points.slice(1).map((to, i) => cone(points[i], to, thick[i] * H, thick[i + 1] * H));
-  });
-  const burns = [-1, 1].map((side) => ellipsoid(at(0.12, 0.08, side * 0.9), round(0.12, 0.3, 0.1)));
-  const hairShapes = [cap, ...locks, ...burns];
-  // The strands meet the cap softly but keep their furrows between them.
-  const hair = { sdf: (p) => melt(hairShapes, p, H * 0.075), min: at(-1.15, -0.5, -1.2), max: at(1.2, 1.45, 1.2) };
-
+  /** The height field of `plain`, what the brows and mouth are laid on, and `face` with its eye sockets pressed in. */
+  const features = (plain, face) => {
+    const forward = forwardOf(plain);
+    const front = [];
+    const span = FRONT.to - FRONT.from;
+    for (let row = 0; row < FRONT.rows; row += 1) {
+      for (let col = 0; col < FRONT.cols; col += 1) front.push(Number(forward(FRONT.from + (span * row) / (FRONT.rows - 1), FRONT.from + (span * col) / (FRONT.cols - 1)).toFixed(4)));
+    }
+    const sockets = [-1, 1].map((side) => {
+      const r = FACE_AT.eye.radius * H;
+      const x = forward(FACE_AT.eye.y, side * FACE_AT.eye.z) + r * 0.45;
+      return ellipsoid([x, C[1] + FACE_AT.eye.y * H, side * FACE_AT.eye.z * H], [r, r * 1.05, r * 1.05]);
+    });
+    const sdf = (p) => Math.max(face(p), ...sockets.map((socket) => -socket.sdf(p)));
+    return { front, layer: { clay: 'skin', sdf, min: at(-1.15, -1.2, -1.1), max: at(1.35, 1.15, 1.1) } };
+  };
   // Carried by the tail joint, which stands at the back of the crown.
   const pivot = [-0.62 * H, 1.25 * H, 0];
-  const nape = ellipsoid(sub(at(-0.52, -0.2, 0), pivot), round(0.52, 0.62, 0.82));
-  const tail = { sdf: nape.sdf, min: nape.min, max: nape.max };
+  const fromPivot = (x, y, z) => sub(at(x, y, z), pivot);
+  return { H, C, at, round, features, fromPivot };
+}
+
+/** His: narrow and long, clean-shaven, a straight nose, and ash-blond hair swept up over darker short sides. */
+function manHead(radius) {
+  const { H, C, at, round, features, fromPivot } = headKit(radius);
+  const skull = [ellipsoid(C, round(0.91, 1.07, 0.86)), ellipsoid(at(0.16, -0.5, 0), round(0.7, 0.56, 0.65))];
+  const chin = ellipsoid(at(0.56, -0.86, 0), round(0.24, 0.18, 0.27));
+  const ears = [-1, 1].map((side) => ellipsoid(at(-0.08, -0.06, side * 0.87), round(0.14, 0.26, 0.11)));
+  const nose = cone(at(0.82, 0.12, 0), at(0.99, -0.19, 0), 0.075 * H, 0.125 * H);
+  const plain = (p) => smin(smin(melt(skull, p, H * 0.4), chin.sdf(p), H * 0.18), Math.min(...ears.map((ear) => ear.sdf(p))), H * 0.08);
+  const { front, layer: skin } = features(plain, (p) => smin(plain(p), nose.sdf(p), H * 0.07));
+
+  // Short sides and back, darker, the temples drawn back a little.
+  const temples = [-1, 1].map((side) => ellipsoid(at(0.74, 0.74, side * 0.66), round(0.3, 0.2, 0.24)));
+  const close = cut(ellipsoid(C, round(0.945, 1.09, 0.895)), at(0, 0.18, 0), [0.56, -1, 0]);
+  const burns = [-1, 1].map((side) => ellipsoid(at(0.14, 0.02, side * 0.835), round(0.1, 0.24, 0.07)));
+  const roots = {
+    clay: 'roots',
+    sdf: (p) => Math.max(smin(close.sdf(p), Math.min(...burns.map((burn) => burn.sdf(p))), H * 0.05), ...temples.map((temple) => -temple.sdf(p))),
+    min: at(-1.15, -0.5, -1.1),
+    max: at(1.1, 1.25, 1.1),
+  };
+  // On top, a little longer and lighter: lifted at the front and swept across, towards his left.
+  const strands = [-0.5, -0.3, -0.1, 0.1, 0.3, 0.5].flatMap((z) => {
+    const high = 1.07 - z * z * 0.55;
+    const points = [at(0.7 - z * z * 0.45, 0.7 - z * z * 0.24, z + 0.16), at(0.56 - z * z * 0.4, high + 0.01, z - 0.02), at(0.06, high - 0.01, z - 0.18), at(-0.58, 0.82 - z * z * 0.3, z * 0.8 - 0.16)];
+    const thick = [0.09, 0.14, 0.14, 0.08];
+    return points.slice(1).map((to, i) => cone(points[i], to, thick[i] * H, thick[i + 1] * H));
+  });
+  // Blond to the very edge of the forehead, over the darker roots.
+  const fringe = cut(cut(ellipsoid(C, round(0.958, 1.103, 0.9)), at(0, 0.36, 0), [0.42, -1, 0]), at(0.2, 0, 0), [-1, 0, 0]);
+  const hair = { clay: 'hair', sdf: (p) => Math.max(smin(melt(strands, p, H * 0.09), fringe.sdf(p), H * 0.06), ...temples.map((temple) => -temple.sdf(p))), min: at(-1.1, 0.2, -1.1), max: at(1.2, 1.5, 1.1) };
+
+  const nape = ellipsoid(fromPivot(-0.48, -0.1, 0), round(0.42, 0.44, 0.72));
 
   return {
     front,
     parts: [
-      // No thumb marks across the face.
-      { name: 'head', clay: 'skin', layer: headLayer, cell: 0.008, triangles: 4200, marks: 8, lumps: 0.0018, seed: 11, keep: (p) => p[0] < C[0] + H * 0.45 },
-      { name: 'hair', clay: 'hair', layer: hair, cell: 0.007, triangles: 3400, marks: 6, lumps: 0.0015, seed: 13 },
-      { name: 'tail', clay: 'hair', layer: tail, cell: 0.009, triangles: 500, marks: 3, lumps: 0.004, seed: 15 },
+      {
+        name: 'head',
+        // No thumb marks across the face, nor along his bare jaw.
+        layers: [
+          { layer: skin, cell: 0.008, triangles: 4200, marks: 8, lumps: 0.0018, seed: 11, keep: (p) => p[0] < C[0] + H * 0.45 && p[1] > C[1] - H * 0.5 },
+        ],
+      },
+      {
+        name: 'hair',
+        layers: [
+          { layer: roots, cell: 0.008, triangles: 1600, lumps: 0.003, grain: 90, seed: 41 },
+          { layer: hair, cell: 0.007, triangles: 2800, marks: 4, lumps: 0.0015, seed: 13 },
+        ],
+      },
+      { name: 'tail', layers: [{ layer: { clay: 'roots', sdf: nape.sdf, min: nape.min, max: nape.max }, cell: 0.009, triangles: 500, lumps: 0.003, grain: 90, seed: 15 }] },
     ],
   };
 }
+
+/** Hers: round, with full cheeks and a small nose, and long straight hair parted in the middle. */
+function womanHead(radius) {
+  const { H, C, at, round, features, fromPivot } = headKit(radius);
+  const skull = [ellipsoid(C, round(0.92, 1.02, 0.94)), ellipsoid(at(0.14, -0.44, 0), round(0.68, 0.53, 0.74))];
+  const cheeks = [-1, 1].map((side) => ellipsoid(at(0.46, -0.3, side * 0.46), round(0.36, 0.3, 0.32)));
+  const chin = ellipsoid(at(0.52, -0.8, 0), round(0.2, 0.16, 0.24));
+  const ears = [-1, 1].map((side) => ellipsoid(at(-0.08, -0.1, side * 0.9), round(0.12, 0.2, 0.09)));
+  const nose = ellipsoid(at(0.93, -0.17, 0), round(0.17, 0.14, 0.17));
+  const bridge = cone(at(0.82, 0.08, 0), at(0.94, -0.15, 0), 0.06 * H, 0.08 * H);
+  const plain = (p) => smin(smin(smin(melt(skull, p, H * 0.4), Math.min(...cheeks.map((cheek) => cheek.sdf(p))), H * 0.3), chin.sdf(p), H * 0.2), Math.min(...ears.map((ear) => ear.sdf(p))), H * 0.08);
+  const { front, layer: skin } = features(plain, (p) => smin(plain(p), smin(nose.sdf(p), bridge.sdf(p), H * 0.08), H * 0.08));
+
+  /** A lock along some points, so thick at each. */
+  const lock = (points, thick) => points.slice(1).map((to, i) => cone(points[i], to, thick[i] * H, thick[i + 1] * H));
+  const cap = cut(ellipsoid(C, round(0.99, 1.12, 1.01)), at(0, 0.04, 0), [0.64, -1, 0]);
+  // From the parting down each side of the face to the shoulders.
+  const curtains = [-1, 1].flatMap((side) => [
+    ...lock([at(0.56, 0.9, side * 0.14), at(0.56, 0.52, side * 0.68), at(0.34, -0.02, side * 0.92), at(0.3, -0.9, side * 0.96), at(0.52, -1.95, side * 0.8)], [0.14, 0.17, 0.2, 0.18, 0.08]),
+    ...lock([at(0.2, 1.0, side * 0.3), at(0, 0.35, side * 0.92), at(-0.18, -0.6, side * 0.94), at(-0.2, -1.55, side * 0.72)], [0.2, 0.27, 0.24, 0.12]),
+  ]);
+  const parting = ellipsoid(at(0.1, 1.14, 0), round(1.0, 0.13, 0.035));
+  const long = [cap, ...curtains];
+  const hair = { clay: 'hair', sdf: (p) => smax(melt(long, p, H * 0.3), -parting.sdf(p), H * 0.05), min: at(-1.2, -2.2, -1.35), max: at(1.2, 1.4, 1.35) };
+
+  // Down her back, straight and long: strands side by side, ending at slightly different lengths.
+  const back = [-0.66, -0.4, -0.13, 0.13, 0.4, 0.66].flatMap((z, i) => {
+    const end = -2.4 - (i % 3) * 0.16 + z * z * 0.6;
+    return [cone(fromPivot(-0.56 + z * z * 0.3, 0.1, z * 0.95), fromPivot(-0.86 + z * z * 0.2, -0.8, z * 1.12), 0.3 * H, 0.25 * H), cone(fromPivot(-0.86 + z * z * 0.2, -0.8, z * 1.12), fromPivot(-0.76, end, z * 0.95), 0.25 * H, 0.1 * H)];
+  });
+  const tail = { clay: 'hair', sdf: (p) => melt(back, p, H * 0.14), min: fromPivot(-1.3, -2.85, -1.1), max: fromPivot(-0.1, 0.55, 1.1) };
+  tail.min = fromPivot(-1.3, -3.2, -1.1);
+
+  return {
+    front,
+    parts: [
+      { name: 'head', layers: [{ layer: skin, cell: 0.008, triangles: 4200, marks: 8, lumps: 0.0016, seed: 43, keep: (p) => p[0] < C[0] + H * 0.45 }] },
+      { name: 'hair', layers: [{ layer: hair, cell: 0.008, triangles: 3600, lumps: 0.0006, seed: 45 }] },
+      { name: 'tail', layers: [{ layer: tail, cell: 0.009, triangles: 1400, lumps: 0.0006, seed: 47 }] },
+    ],
+  };
+}
+
+const FIGURES = {
+  father: { body: manBody, head: manHead },
+  mother: { body: womanBody, head: womanHead, extra: () => [{ name: 'skirt', layers: skirt() }] },
+};
 
 // ---------- The file ----------
 
@@ -596,16 +773,18 @@ function write(name, meshes, skinned) {
   return { name, vertices: vertices.length, indices: index.length, at };
 }
 
+const moulded = ({ layer: l, ...how }) => ({ ...sculpt(l, how), clay: l.clay, shapes: l.shapes });
+
 for (const kind of SCULPTED) {
   console.log(kind);
   const build = BUILDS[kind];
-  const trunk = body(build).map(({ layer: l, ...how }) => ({ ...sculpt(l, how), clay: l.clay, shapes: l.shapes }));
-  const { front, parts } = head(build.head * HEAD_SCALE[kind]);
+  const figure = FIGURES[kind];
+  const { front, parts } = figure.head(build.head * HEAD_SCALE[kind]);
   people[kind] = {
     build,
     bind: BIND,
     front,
-    parts: [write('body', trunk, true), ...parts.map(({ name, clay, layer: l, ...how }) => write(name, [{ ...sculpt(l, how), clay }], false))],
+    parts: [write('body', figure.body().map(moulded), true), ...[...parts, ...(figure.extra?.() ?? [])].map(({ name, layers }) => write(name, layers.map(moulded), false))],
   };
 }
 

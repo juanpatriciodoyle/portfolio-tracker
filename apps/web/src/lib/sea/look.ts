@@ -11,7 +11,7 @@ import { focusOf, layoutOf, LAYOUT, PIECES, piecesOf, settingOf, workingOf, type
 import { blinking } from './locks/shutters';
 import { clamp, feel, lerp, pull, smooth, spring, TAU, towards, wrapAngle, type Spring } from './math';
 import type { Moon } from './moon';
-import { FISHING, KITCHEN_METRES, newMother, onTheWay, PEG_SECONDS, CHOP_SECONDS, SHIRTS, stepMother, taskOf, TASK_SECONDS, type Errand, type Mother, type Task } from './mother';
+import { FISHING, KITCHEN_METRES, newMother, onTheWay, PEG_SECONDS, CHOP_SECONDS, SHIRTS, stepMother, taskOf, TASK_SECONDS, type Chore, type Errand, type Mother, type Task } from './mother';
 import * as pose from './rig';
 import { STAR } from './star';
 import { BEAM, BOARD_SECONDS, CLIMB, DISEMBARK_SECONDS, veilOf } from './step';
@@ -484,6 +484,16 @@ export const motherAt = (look: Pick<Look, 'mum' | 'wade'>, ground: number): { x:
   return { x: mum.x, y: lerp(ground, homeHeight(mum.x, 1), wade), z: lerp(-0.1, 1, wade) };
 };
 
+/** How she feels about what has her busy. */
+function herMood(errand: Errand, task: Task | null, chore: Chore): pose.Mood {
+  if (errand === 'alarm') return 'scared';
+  if (errand === 'comfort') return 'worried';
+  if (errand !== null) return 'happy';
+  if (task === 'watch') return 'worried';
+  if (task === 'bringIn' || task === 'shelter' || task === 'saveAsado' || task === 'shovel') return 'straining';
+  return !task && chore === 'chopping' ? 'straining' : 'calm';
+}
+
 /** Her poses at each task of a weather. */
 function taskPose(task: Task, time: number, into: number): pose.Angles {
   if (task === 'bringIn') return pose.pegging((into / 1.4) % 1);
@@ -568,6 +578,8 @@ function stepMum(look: Look, world: World, scene: Scene, seconds: number, random
   if (mum.walking && mum.indoor > 0.001 && mum.indoor < KITCHEN_METRES - 0.001) yaw = onTheWay(mum.indoor).yaw + (mum.errand === null && (task === 'indoors' || mum.chore === 'baking') ? 0 : Math.PI);
   pose.move(figure, angles, seconds);
   pose.turn(figure, yaw, seconds);
+  const basting = busy && mum.chore === 'asado';
+  pose.express(figure, herMood(mum.errand, task, mum.chore), basting ? { x: 0.3 * Math.sin(world.time * 0.8), y: -0.6 } : { x: 0.4 * Math.sin(world.time * 0.31 + 2), y: 0.2 * Math.sin(world.time * 0.19) }, seconds);
   // Gathering mussels she goes down onto the sand the tide has left.
   pull(look.wade, task === 'mussels' && !mum.walking ? 1 : 0, feel(1.2, 1), seconds);
   const at = motherAt(look, groundAt(mum.x));

@@ -1,5 +1,5 @@
 /** What can be checked of the drawing without a screen. */
-import { Box3, Quaternion, Vector3 } from 'three';
+import { Box3, Quaternion, Vector3, type Color } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { bedHeight } from '../../../../lib/sea/ground';
 import { figurePose, newPose } from '../../../../lib/sea/pose';
@@ -7,7 +7,7 @@ import * as rig from '../../../../lib/sea/rig';
 import { REEF } from '../../../../lib/sea/threats/reef';
 import { BORE_WIDTH, LEAN, WAVES, waveHeight } from '../../../../lib/sea/water';
 import { clayGeometry, sculpted } from '../models/clay';
-import { BONES, SCULPTED } from '../models/clayShape';
+import { BONES, CLAY, SCULPTED, type Clay } from '../models/clayShape';
 import { makePerson } from '../models/person';
 import { palette } from '../models/materials';
 import { makeLowTide } from '../models/reef';
@@ -73,8 +73,7 @@ describe('the people in clay', () => {
   });
 
   it('are whole, and every vertex of a body follows its joints entirely', () => {
-    const colors = palette();
-    const paints = { skin: colors.skin, shirt: colors.shirt, shorts: colors.shorts, shoe: colors.shoe, hair: colors.hair };
+    const paints = Object.fromEntries(CLAY.map((each) => [each, palette().skin])) as Record<Clay, Color>;
     for (const kind of SCULPTED) {
       for (const part of sculpted(kind).parts) {
         const geometry = clayGeometry(part, paints);
@@ -94,14 +93,14 @@ describe('the family', () => {
   const colors = palette();
 
   it('can mark the father, and never either of the girls', () => {
-    expect(makePerson('father', colors, colors.shirt).wound).toBeDefined();
+    expect(makePerson('father', colors, colors.tee).wound).toBeDefined();
     for (const clothes of [colors.green, colors.amber]) expect(makePerson('twin', colors, clothes).wound).toBeUndefined();
     expect(makePerson('mother', colors, colors.dress).wound).toBeUndefined();
   });
 
   it('has the girls at about six tenths of their father’s height', () => {
     const tall = (kind: 'father' | 'twin') => {
-      const person = makePerson(kind, colors, colors.shirt);
+      const person = makePerson(kind, colors, colors.tee);
       person.set(figurePose());
       person.root.updateMatrixWorld(true);
       return new Box3().setFromObject(person.root).getSize(new Vector3()).y;

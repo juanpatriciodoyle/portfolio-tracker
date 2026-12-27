@@ -96,7 +96,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const sky = makeSky();
   const water = makeWater();
   const boat = makeBoat(colors, halo);
-  const father = makePerson('father', colors, colors.shirt);
+  const father = makePerson('father', colors, colors.tee);
   const twinA = makePerson('twin', colors, colors.green);
   const twinB = makePerson('twin', colors, colors.amber);
   const sharks = Array.from({ length: SHARKS }, () => makeShark(halo));

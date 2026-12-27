@@ -20,7 +20,6 @@ export function muted(color: string, grey: number, dark: number): THREE.Color {
 
 export function palette() {
   return {
-    shirt: muted(token('--accent-primary', '#2563EB'), 0.2, 0.12),
     green: muted(token('--color-profit', '#10B981'), 0.15, 0.05),
     amber: muted(token('--color-warning', '#F59E0B'), 0.1, 0.04),
     dress: muted(token('--chart-color-6', '#06B6D4'), 0.45, 0.28),
@@ -29,14 +28,23 @@ export function palette() {
     lamp: new THREE.Color('#ffe2ad'),
     moon: new THREE.Color('#b9ccff'),
     skin: new THREE.Color('#b9805e'),
-    fair: new THREE.Color('#c58a72'),
-    flax: new THREE.Color('#c2a565'),
     hair: new THREE.Color('#3a2417'),
     blond: new THREE.Color('#b08a4a'),
     hairGirl: new THREE.Color('#4a2c18'),
     shorts: new THREE.Color('#8a7a5c'),
     shoe: new THREE.Color('#26211f'),
-    apron: new THREE.Color('#cfc6b4'),
+    // The parents, in clay: his skin, hair, T-shirt, shorts and the mark on his chest; her skin, hair and
+    // the ribbons of her tipoy.
+    fair: new THREE.Color('#c58a72'),
+    flax: new THREE.Color('#b29a72'),
+    ash: new THREE.Color('#725436'),
+    tee: new THREE.Color('#d8d2c4'),
+    olive: new THREE.Color('#545d3e'),
+    mark: new THREE.Color('#d67f27'),
+    honey: new THREE.Color('#c58c67'),
+    ebony: new THREE.Color('#24150e'),
+    ribbon: new THREE.Color('#a8352f'),
+    gold: new THREE.Color('#cd9b36'),
   };
 }
 
