@@ -15,18 +15,18 @@ describe.skipIf(ON_CI)('the first trip', { timeout: 120_000 }, () => {
     expect(winRate(RUSHER, ROUNDS).rate).toBe(0);
   });
 
-  it('is won about half the time by an average player', () => {
+  it('is nearly always won by an average player, though not always', () => {
     const { rate } = winRate(AVERAGE, ROUNDS);
-    expect(rate).toBeGreaterThan(0.4);
-    expect(rate).toBeLessThan(0.65);
+    expect(rate).toBeGreaterThan(0.85);
+    expect(rate).toBeLessThan(0.98);
   });
 
   it('is nearly always won by a good one', () => {
     expect(winRate(GOOD, ROUNDS).rate).toBeGreaterThan(0.85);
   });
 
-  it('is usually lost by a good player who never uses the light', () => {
-    expect(winRate({ ...GOOD, lights: false }, ROUNDS).rate).toBeLessThan(0.5);
+  it('is often lost by a good player who never uses the light', () => {
+    expect(winRate({ ...GOOD, lights: false }, ROUNDS).rate).toBeLessThan(0.75);
   });
 
   it('has nothing that could not be answered, and lasts about two minutes, the climb included', () => {
@@ -38,11 +38,11 @@ describe.skipIf(ON_CI)('the first trip', { timeout: 120_000 }, () => {
 });
 
 describe.skipIf(ON_CI)('the hardest trip', { timeout: 120_000 }, () => {
-  it('is seldom won by an average player, and not always by a good one', () => {
-    expect(winRate(AVERAGE, ROUNDS, NIGHTS_BUILT).rate).toBeLessThan(0.3);
+  it('is often lost by an average player, and now and then by a good one', () => {
+    expect(winRate(AVERAGE, ROUNDS, NIGHTS_BUILT).rate).toBeLessThan(0.7);
     const { rate } = winRate(GOOD, ROUNDS, NIGHTS_BUILT);
-    expect(rate).toBeGreaterThan(0.6);
-    expect(rate).toBeLessThan(0.9);
+    expect(rate).toBeGreaterThan(0.8);
+    expect(rate).toBeLessThan(0.98);
   });
 
   it('can still be won by one who sees everything', () => {

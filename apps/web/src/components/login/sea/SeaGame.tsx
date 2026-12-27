@@ -17,7 +17,7 @@ import { project, thingAt, unproject, unprojectAt, type View } from '../../../li
 import type { Cue } from '../../../lib/sea/cueState';
 import type { LockKind } from '../../../lib/sea/locks/lock';
 import { TEACH } from '../../../lib/sea/cues';
-import { KEEP_KEY, levelOf, readKept, type Kept } from '../../../lib/sea/keep';
+import { KEEP_KEY, levelOf, newKept, readSound, soundEntry } from '../../../lib/sea/keep';
 import { newLook, settle, stepLook } from '../../../lib/sea/look';
 import { clamp, towards } from '../../../lib/sea/math';
 import { capture, mix, newPose, type Pose } from '../../../lib/sea/pose';
@@ -44,19 +44,22 @@ const SLOW = { seconds: 0.45, pace: 0.4 };
 const CUE_ABOVE = 58;
 const ON_A_LOCK: readonly Cue[] = ['shutters', 'gears', 'candles'];
 
-function kept(): Kept {
+/** What this visit to the page has reached: it outlasts the game's coming and going, and a reload starts it again. */
+const visit = newKept();
+
+function soundLeft(): boolean {
   try {
-    return readKept(localStorage.getItem(KEEP_KEY));
+    return readSound(localStorage.getItem(KEEP_KEY));
   } catch {
-    return readKept(null);
+    return readSound(null);
   }
 }
 
-function keep(entry: string): void {
+function leaveSound(on: boolean): void {
   try {
-    localStorage.setItem(KEEP_KEY, entry);
+    localStorage.setItem(KEEP_KEY, soundEntry(on));
   } catch {
-    // Blocked storage: what was reached lasts until the page is left.
+    // Blocked storage: it lasts until the page is left.
   }
 }
 
@@ -177,7 +180,7 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
   /** The father's lives left on this trip. */
   const [lives, setLives] = useState(LIVES);
   /** Whether the sound is on, as last left. */
-  const [audible, setAudible] = useState(() => kept().sound);
+  const [audible, setAudible] = useState(soundLeft);
   /** The keys are being played, not the pointer. */
   const [keyed, setKeyed] = useState(false);
   /** The key being shown on a thing for the first time, and where it is drawn. */
@@ -214,11 +217,10 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
   useEffect(() => {
     const element = canvas.current!;
     const stage = createStage(element);
-    const memory = kept();
-    const world = newWorld(levelOf(memory.trips), [], null, memory);
+    const world = newWorld(levelOf(visit.trips), [], null, visit);
     const sound = createSound();
-    sound.mute(!memory.sound);
-    let written = JSON.stringify(memory);
+    let sounding = soundLeft();
+    sound.mute(!sounding);
     let shownCue: Cue | null = null;
     let byKeys = false;
     const look = newLook(tonight());
@@ -261,9 +263,10 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
       return true;
     };
     const toggleSound = () => {
-      memory.sound = !memory.sound;
-      sound.mute(!memory.sound);
-      setAudible(memory.sound);
+      sounding = !sounding;
+      leaveSound(sounding);
+      sound.mute(!sounding);
+      setAudible(sounding);
     };
     const controls = createControls({
       playing: () => screenRef.current === 'playing',
@@ -364,12 +367,6 @@ export default function SeaGame({ onScreen }: { onScreen?: (screen: SeaScreen) =
       if (nowByKeys !== byKeys) {
         byKeys = nowByKeys;
         setKeyed(byKeys);
-      }
-      // Trips won, friends saved and what has been taught are written down as they change.
-      const entry = JSON.stringify(world.memory);
-      if (entry !== written) {
-        written = entry;
-        keep(entry);
       }
       const nowCue = playing ? world.cue.now : null;
       if (nowCue !== shownCue) {

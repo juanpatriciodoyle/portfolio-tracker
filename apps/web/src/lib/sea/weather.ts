@@ -9,8 +9,6 @@ import { newJellies, stepJellies, swarm, JELLY, type Jelly } from './threats/jel
 import { leave, newOrca, stepOrca, type Orca } from './threats/orca';
 import { interval, retire, type Passing } from './threats/passing';
 import { layReefs, newReefs, REEF, stepReefs, type Reef } from './threats/reef';
-import { newSpout, SPOUT, stepSpout, twist, type Spout } from './threats/spout';
-import { armAt, banish, newSquid, SQUID, stepSquid, type Squid } from './threats/squid';
 import { newWaves, raise, stepWaves, WAVE, type Wave } from './threats/wave';
 
 export type WeatherKind = 'waves' | 'low' | 'high' | 'ice' | 'hurricane';
@@ -31,6 +29,8 @@ const SWELL: Record<WeatherKind, number> = { waves: 1.5, low: 0.6, high: 1.2, ic
 export const CURRENT = 0.8;
 export const GUST = { seconds: 3.4, sail: 1.6, lowered: 0.45 } as const;
 export const LIGHTNING = { first: 1.5, every: 4.5, spread: 3.5 } as const;
+/** While the window is open on a flood, the least a swarm is kept waiting: long enough that nothing barks at it. */
+const WAIT = 1.2;
 /** Nothing new rises this close to a harbour. */
 const OFFSHORE = 3;
 
@@ -54,8 +54,6 @@ export interface Weather {
   jellies: Jelly[];
   cracks: Crack[];
   orca: Orca;
-  spout: Spout;
-  squid: Squid;
   gust: number;
   /** Seconds since lightning struck, where it struck, and seconds until the next. */
   flash: number;
@@ -77,8 +75,6 @@ export const newWeather = (bag: readonly WeatherKind[] = [], last: WeatherKind |
   jellies: newJellies(),
   cracks: newCracks(),
   orca: newOrca(),
-  spout: newSpout(),
-  squid: newSquid(),
   gust: 0,
   flash: 9,
   bolt: 0,
@@ -125,9 +121,8 @@ export const raging = (weather: Weather): boolean => weather.leg !== 0 && weathe
 export const stirring = (weather: Weather): boolean => weather.leg !== 0 && weather.stage !== 'calm';
 
 function clear(weather: Weather): void {
-  for (const slot of [...weather.reefs, ...weather.jellies, ...weather.cracks, weather.spout]) retire(slot);
+  for (const slot of [...weather.reefs, ...weather.jellies, ...weather.cracks]) retire(slot);
   for (const wave of weather.waves) wave.on = false;
-  banish(weather.squid);
 }
 
 function begin(weather: Weather, passing: Passing): void {
@@ -136,9 +131,9 @@ function begin(weather: Weather, passing: Passing): void {
   if (weather.kind === 'low') layReefs(weather.reefs, x, way, random);
   if (weather.kind === 'ice') Object.assign(weather.orca, newOrca());
   if (weather.kind === 'hurricane') {
-    weather.next = SPOUT.first;
+    // Nothing in a storm comes for them, so there is never anything next for the dog to bark at.
+    weather.next = Number.POSITIVE_INFINITY;
     weather.thunder = LIGHTNING.first;
-    Object.assign(weather.squid, newSquid());
   }
 }
 
@@ -151,6 +146,7 @@ function ahead(passing: Passing, far: number, from: number, to: number): number 
 function dangersAt(weather: Weather, passing: Passing, sea: Waters): void {
   const { seconds } = passing;
   weather.next -= seconds;
+  if (weather.kind === 'high' && sea.held) weather.next = Math.max(weather.next, WAIT);
   const due = (far: number) => (weather.next <= 0 ? ahead(passing, far, sea.from, sea.to) : null);
   if (weather.kind === 'waves') {
     const x = due(WAVE.ahead);
@@ -175,15 +171,6 @@ function dangersAt(weather: Weather, passing: Passing, sea: Waters): void {
     }
     stepCracks(weather.cracks, passing);
     stepOrca(weather.orca, passing);
-  } else if (weather.kind === 'hurricane') {
-    if (passing.way === 1) {
-      const x = due(SPOUT.ahead);
-      if (x !== null) {
-        twist(weather.spout, x, passing.random);
-        weather.next = interval(SPOUT.every, SPOUT.spread, passing);
-      }
-      stepSpout(weather.spout, passing);
-    }
   }
 }
 
@@ -192,6 +179,8 @@ export interface Waters {
   atSea: boolean;
   /** The crossing has come as far as the sign. */
   signal: boolean;
+  /** Nothing may come for them yet. */
+  held?: boolean;
   /** Seconds on the sea's clock: the gusts run on it. */
   time: number;
   /** The harbours' mouths, and how near one the weather has died down, 0 to 1. */
@@ -231,12 +220,9 @@ export function stepWeather(weather: Weather, leg: 1 | -1 | 0, passing: Passing,
     stepReefs(weather.reefs, passing);
     stepJellies(weather.jellies, passing);
     stepCracks(weather.cracks, passing);
-    stepSpout(weather.spout, passing);
   }
   stepWaves(weather.waves, passing, weather.strength);
   if (!on || weather.kind !== 'ice') leave(weather.orca, seconds);
-  // The squid comes only on the way home, and lingers a moment as it goes.
-  if (weather.kind === 'hurricane' && passing.way === -1 && (on || weather.squid.mode === 'leave')) stepSquid(weather.squid, passing);
 
   const storm = weather.kind === 'hurricane' ? weather.strength : 0;
   weather.gust = Math.sin((2 * Math.PI * sea.time) / GUST.seconds) * storm;
@@ -295,12 +281,7 @@ export function dangers(weather: Weather, boat: { x: number; facing: 1 | -1 }, g
   // On the ice it is the skier, ahead of the boat, who meets the cracks.
   const skier = boat.x + leadOf(weather, boat);
   weather.cracks.forEach((crack, i) => crack.on && !crack.spent && add(`crack${i}`, crack.x, 0, eta(crack.x, 0, skier), { hop: true, dim: true }, crack.lit));
-  const { orca, spout, squid } = weather;
+  const { orca } = weather;
   if (orca.mode === 'stalk' || orca.mode === 'warn') add('orca', orca.x, -0.3, eta(orca.x), { light: true }, orca.lit);
-  if (spout.on && !spout.spent) add('spout', spout.x, 0.4, eta(spout.x, -weather.leg * SPOUT.speed), { wait: true, dim: true }, spout.lit);
-  squid.arms.forEach((arm, i) => {
-    if (arm.mode === 'rise') add(`arm${i}`, armAt(squid, arm), 1.1, SQUID.rise - arm.time + SQUID.slap * 0.6, { light: true }, arm.lit);
-  });
-  if (squid.mode === 'eye') add('eye', squid.x, SQUID.depth, 1, { light: true }, squid.lit);
   return list;
 }

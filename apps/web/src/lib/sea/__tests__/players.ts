@@ -7,7 +7,6 @@ import { nextTurn } from '../locks/lock';
 import { startNight, stepWorld } from '../step';
 import { SHARK, type Shark } from '../threats/shark';
 import { REEF } from '../threats/reef';
-import { SPOUT } from '../threats/spout';
 import { coveredFor, dangers, pushOf, type WeatherKind } from '../weather';
 import { newWorld, NO_INPUT, PLACES, STEP, type Input, type SeaEvent, type World } from '../world';
 
@@ -68,7 +67,7 @@ interface Noted {
   lead: number;
   darkLead: number;
   darkNoticed: boolean;
-  /** Under a lifted spout, or over a covered reef, committed. */
+  /** Over a covered reef, committed. */
   going?: boolean;
 }
 
@@ -94,21 +93,6 @@ function weather(world: World, skill: Skill, noted: Map<string, Noted>, nerve: (
     const seen = danger.lit || !danger.dim;
     const spotted = seen ? reacted : memory.darkNoticed && world.time >= memory.since + skill.reaction + DARK.later;
     const way = (world.weather.leg || 1) as 1 | -1;
-    if (danger.wait && danger.id === 'spout') {
-      const { spout } = world.weather;
-      const gap = (spout.x - boat.x) * way;
-      if (!spotted || gap > 7 || gap < -SPOUT.reach) continue;
-      // Through while it is off the water, with time enough to get by; else wait short of it, backing off if it nears.
-      const left = SPOUT.down + SPOUT.up - (spout.time % (SPOUT.down + SPOUT.up));
-      // With the wind against them, and a moment to gather way. Once going under it, on they go.
-      if (spout.lift > 0.5 && (memory.going || left > (gap + SPOUT.reach) / 2.2 + 0.35)) {
-        memory.going = true;
-        continue;
-      }
-      memory.going = false;
-      input.drive = holdAt(gap, SPOUT.reach + 1.4, way);
-      continue;
-    }
     if (danger.id.startsWith('reef')) {
       const reef = world.weather.reefs[Number(danger.id.slice(4))]!;
       const gap = (reef.x - boat.x) * way;

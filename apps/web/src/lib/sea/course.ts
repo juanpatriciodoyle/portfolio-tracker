@@ -1,12 +1,12 @@
 /**
  * A crossing is a row of scenes, one at a time: calm water with the mate and the shooting star, the sharks, then on one
- * crossing a friend to rescue and on the other, now and then, a rare sight, then the sign of the weather and the weather
- * itself. They are gone by distance from the harbour left behind, so stopping skips nothing and going back replays
+ * crossing a friend to rescue and on the other a rare sight or, most times, the wood she sees to at home; then the sign
+ * of the weather and the weather itself. They are gone by distance from the harbour left behind, so stopping skips nothing and going back replays
  * nothing. Pure: the dice are given.
  */
 import { PLACES } from './world';
 
-export type Scene = 'calm' | 'sharks' | 'rescue' | 'sight' | 'sign' | 'weather';
+export type Scene = 'calm' | 'sharks' | 'rescue' | 'sight' | 'wood' | 'sign' | 'weather';
 
 /** Metres from the mouth of the harbour left behind where each begins; a friend or a sight waits at `there`. */
 export const COURSE = { sharks: 14, interlude: 64, there: 74, sign: 80 } as const;
@@ -31,13 +31,16 @@ export const farOn = (leg: 1 | -1, x: number): number => (leg === 1 ? x - PLACES
 /** Where along the sea lies a place `far` metres along the crossing going `leg`. */
 export const placeOn = (leg: 1 | -1, far: number): number => (leg === 1 ? PLACES.homeHarbour + far : PLACES.islandHarbour - far);
 
+/** Whether the crossing under way is the one with neither: she sees to the wood meanwhile. */
+export const woodLeg = ({ leg, friend, sight }: Course): boolean => leg !== 0 && friend !== leg && sight !== leg;
+
 /** What the crossing is at, `course.far` along it, while the weather has not yet come. */
 export function sceneAt({ leg, far, friend, sight }: Course): Scene {
   if (leg === 0 || far < COURSE.sharks) return 'calm';
   if (far >= COURSE.sign) return 'sign';
   if (far >= COURSE.interlude && friend === leg) return 'rescue';
   if (far >= COURSE.interlude && sight === leg) return 'sight';
-  return 'sharks';
+  return far >= COURSE.interlude ? 'wood' : 'sharks';
 }
 
 /** One step: where the boat has got to, and whether the weather has come. A new leg starts at nothing. */

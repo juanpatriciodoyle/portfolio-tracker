@@ -5,6 +5,9 @@
  * middle.
  */
 import * as THREE from 'three';
+import { drynessAt } from '../../../../lib/sea/creatureLook';
+import { homeHeight } from '../../../../lib/sea/ground';
+import { clamp, lerp } from '../../../../lib/sea/math';
 import { figurePose, type FigurePose, type Pose } from '../../../../lib/sea/pose';
 import { RESCUE } from '../../../../lib/sea/rescue';
 import * as rig from '../../../../lib/sea/rig';
@@ -208,6 +211,10 @@ function paddle(long: number, wide: number): THREE.BufferGeometry {
 
 /** How far above its place the turtle's shell is drawn: the rules keep that just under the water. */
 const RIDES = 0.09;
+/** Where her neck leaves the shell: her head is lifted about here. */
+const NECK = { x: 0.43, y: 0.02 } as const;
+/** The most she leans with the lie of the sand, in radians, and how far either side of her it is felt for. */
+const LEANS = { most: 0.3, over: 0.25 } as const;
 
 /** A sea turtle, nose towards +x, and the net it is caught in. */
 function makeTurtle() {
@@ -229,8 +236,17 @@ function makeTurtle() {
   head.scale.set(1.2, 0.92, 0.92);
   const beak = mesh(new THREE.ConeGeometry(0.052, 0.09, 10).rotateZ(-Math.PI / 2), under, 0.766, 0.072, 0);
   const tail = mesh(new THREE.ConeGeometry(0.035, 0.12, 8).rotateZ(Math.PI / 2), skin, -0.51, -0.01, 0);
-  body.add(mesh(shellGeometry(), shell), lip, plastron, neck, head, beak, tail);
-  for (const side of [-1, 1]) body.add(ball(0.022, black, 0.678, 0.117, side * 0.084), ball(0.0075, glint, 0.692, 0.127, side * 0.098));
+  // Her neck and all that is on the end of it, turning where it leaves the shell.
+  const face = [neck, head, beak];
+  for (const side of [-1, 1]) face.push(ball(0.022, black, 0.678, 0.117, side * 0.084), ball(0.0075, glint, 0.692, 0.127, side * 0.098));
+  const craned = new THREE.Group();
+  craned.name = 'turtle-head';
+  for (const part of face) {
+    part.position.x -= NECK.x;
+    part.position.y -= NECK.y;
+    craned.add(part);
+  }
+  body.add(mesh(shellGeometry(), shell), lip, plastron, craned, tail);
 
   const fore = paddle(0.56, 0.17);
   const hind = paddle(0.28, 0.12);
@@ -275,6 +291,12 @@ function makeTurtle() {
   root.add(afloat);
   const fadeBody = fading(body);
   const fadeNet = fading(net);
+  const solids: THREE.Mesh[] = [];
+  body.traverse((part) => {
+    if (part instanceof THREE.Mesh) solids.push(part);
+  });
+  // Turned first, then leant over its own side, then nose up or down.
+  root.rotation.order = 'YXZ';
 
   return {
     root,
@@ -283,13 +305,32 @@ function makeTurtle() {
       root.visible = at.alpha > 0.01;
       if (!root.visible) return;
       root.position.set(at.x, at.y, at.z);
-      root.rotation.y = at.yaw - 0.25 * Math.cos(at.yaw);
-      root.rotation.z = Math.sin(pose.time * 0.9) * 0.035 + 0.04;
+      const dry = drynessAt(at.x, at.z);
+      const yaw = at.yaw - 0.25 * Math.cos(at.yaw);
+      // On the sand she lies as it lies, along her and across.
+      const slopeX = (homeHeight(at.x + LEANS.over, at.z) - homeHeight(at.x - LEANS.over, at.z)) / (2 * LEANS.over);
+      const slopeZ = (homeHeight(at.x, at.z + LEANS.over) - homeHeight(at.x, at.z - LEANS.over)) / (2 * LEANS.over);
+      const lean = (slope: number) => clamp(Math.atan(slope), -LEANS.most, LEANS.most) * dry;
+      const bob = Math.sin(pose.time * 0.9) * 0.035 + 0.04;
+      // Crawling, she rears a little with each heave.
+      const heave = 0.03 + Math.sin(at.swim) * 0.03;
+      root.rotation.set(-lean(slopeX * Math.sin(yaw) + slopeZ * Math.cos(yaw)), yaw, lerp(bob, heave, dry) + lean(slopeX * Math.cos(yaw) - slopeZ * Math.sin(yaw)));
+      // Lifted to take what she is given, with a nod at each mouthful.
+      craned.position.set(NECK.x + 0.05 * at.head, NECK.y, 0);
+      craned.rotation.z = at.head * (0.65 + Math.sin(pose.time * 7) * 0.07);
       for (const { one, side, rear } of flippers) {
-        const stroke = Math.sin(at.swim + (rear ? 1.7 : 0));
-        one.rotation.z = rear ? -1.15 + stroke * 0.25 : -0.6 + stroke * 0.6;
-        one.rotation.x = -side * (rear ? 1.2 : 1.05 + Math.cos(at.swim) * 0.25);
+        const beat = at.swim + (rear ? 1.7 : 0);
+        const stroke = Math.sin(beat);
+        // In the water they paddle under her; on the sand they lie out flat, reach forward lifted and drag back along it.
+        const under = rear ? 1.2 : 1.05 + Math.cos(at.swim) * 0.25;
+        const flat = (rear ? 1.15 : 1.36) + Math.max(0, Math.cos(beat)) * 0.3;
+        const swept = rear ? -1.15 + stroke * 0.25 : -0.6 + stroke * 0.6;
+        const reach = rear ? -0.75 + stroke * 0.3 : -0.15 + stroke * 0.6;
+        one.rotation.set(-side * lerp(under, flat, dry), side * reach * dry, swept * (1 - dry));
       }
+      // A shadow to sit her on the sand. Not while she is part gone, when it would be darker than she is.
+      const casts = dry > 0.5 && at.alpha > 0.99;
+      for (const part of solids) part.castShadow = casts;
       fadeBody(at.alpha);
       fadeNet(at.alpha * at.net);
       // Cut, it slides off and sinks as it goes.

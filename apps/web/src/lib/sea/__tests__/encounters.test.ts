@@ -5,7 +5,7 @@ import { COURSE, placeOn } from '../course';
 import { CRAB, newCrab, stepCrab } from '../crab';
 import { LINGER, REST, TEACH } from '../cues';
 import type { Cue } from '../cueState';
-import { levelOf, newKept, readKept } from '../keep';
+import { levelOf, newKept, readSound, soundEntry } from '../keep';
 import { LIGHT } from '../light';
 import { friendFor, newRescue, RESCUE, stepRescue, type Meeting } from '../rescue';
 import { carried, newSight, SIGHT, stepSight } from '../sight';
@@ -23,14 +23,19 @@ function run(world: World, seconds: number, input: (world: World) => Partial<Inp
 }
 const types = (events: SeaEvent[]) => events.map((event) => event.type);
 
-describe('what the browser remembers', () => {
-  it('is nothing on a first visit, or when the entry is damaged', () => {
-    for (const raw of [null, '', 'x', '3', '{}', '{"trips":-1}', '{"trips":"two","saved":[],"turn":0,"learnt":[],"sound":true}']) expect(readKept(raw)).toEqual(newKept());
+describe('what is remembered', () => {
+  it('has the sound on for a first visit, or when the entry is damaged', () => {
+    for (const raw of [null, '', 'x', '3', '{}', '{"sound":"off"}']) expect(readSound(raw)).toBe(true);
   });
 
-  it('keeps what it knows and leaves out names it does not', () => {
-    const kept = { trips: 4, saved: ['dog', 'unicorn'], turn: 3, learnt: ['shark', 'fly'], sound: false };
-    expect(readKept(JSON.stringify(kept))).toEqual({ trips: 4, saved: ['dog'], turn: 3, learnt: ['shark'], sound: false });
+  it('keeps the sound as it was left, whatever else an older entry holds', () => {
+    expect(readSound(soundEntry(false))).toBe(false);
+    expect(readSound(soundEntry(true))).toBe(true);
+    expect(readSound('{"trips":4,"saved":["dog"],"turn":3,"learnt":["shark"],"sound":false}')).toBe(false);
+  });
+
+  it('starts every visit with nothing won and nothing taught', () => {
+    expect(newKept()).toEqual({ trips: 0, saved: [], turn: 0, learnt: [] });
   });
 
   it('gives a level more for every trip won, up to the sixth', () => {
@@ -100,7 +105,8 @@ describe('a friend adrift', () => {
     const world = trip(1);
     world.aboard.turtle = true;
     // Back among the sharks, the friend left to the other crossing.
-    world.course.friend = -1;
+    Object.assign(world.course, { friend: -1, far: 0 });
+    world.boat.x = placeOn(1, COURSE.sharks + 16);
     arrive(world.sharks[0]!, world.boat.x, 1, true);
     Object.assign(world.sharks[0]!, { mode: 'lunge', time: 0.69, lunge: 0.7, x: world.boat.x, y: 0, fromX: world.boat.x, aimX: world.boat.x });
     const events = types(run(world, 0.1));
@@ -126,8 +132,7 @@ describe('a friend adrift', () => {
   it('barks before a danger shows, once the dog is aboard', () => {
     const world = trip(0);
     world.aboard.dog = true;
-    world.course.scene = 'sharks';
-    world.course.friend = -1;
+    Object.assign(world.course, { friend: -1, far: 0 });
     world.boat.x = PLACES.homeHarbour + COURSE.sharks + 3;
     world.director.arrival = 0.9;
     expect(types(step(world))).toContain('bark');

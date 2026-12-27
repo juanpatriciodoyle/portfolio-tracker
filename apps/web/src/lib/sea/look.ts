@@ -5,17 +5,20 @@
 import { cameraGoal, type View } from './camera';
 import { newCreatureLook, stepCreatureLook, type CreatureLook } from './creatureLook';
 import { homeHeight } from './ground';
+import { COURSE, woodLeg } from './course';
+import type { Glimpsed } from './glimpse';
 import { boatToWorld, type BoatFrame } from './hull';
 import { LIGHT } from './light';
 import { focusOf, layoutOf, LAYOUT, PIECES, piecesOf, settingOf, workingOf, type Lock } from './locks/lock';
 import { blinking } from './locks/shutters';
 import { BEAT, dance, DANCERS, type Dancer } from './dance';
-import { GIFTS } from './gifts';
+import { GIFTS, isWon } from './gifts';
 import { clamp, feel, lerp, pull, smooth, spring, TAU, towards, wrapAngle, type Spring } from './math';
 import type { Moon } from './moon';
-import { FISHING, KITCHEN_METRES, newMother, onTheWay, PEG_SECONDS, CHOP_SECONDS, SHIRTS, stepMother, taskOf, TASK_SECONDS, type Chore, type Errand, type Mother, type Task } from './mother';
+import { afterDance, AT_OVEN, CHOP_SECONDS, DINNER, enoughWood, FEED_SECONDS, FISHING, GATHER_SECONDS, KITCHEN_METRES, newMother, onTheWay, PEG_SECONDS, SERVING, SHIRTS, stepMother, STOKE_SECONDS, taskOf, TASK_SECONDS, toBlock, type Chore, type Errand, type Mother, type Task } from './mother';
 import * as pose from './rig';
 import { STAR } from './star';
+import type { Landing } from './rescue';
 import { DANCE_ON, musicOf } from './sound';
 import { BEAM, BOARD_SECONDS, CLIMB, DAWN_SECONDS, DISEMBARK_SECONDS, veilOf } from './step';
 import { heelOf, newStrike, releaseAt, strikeAt, type SharkPlace, type Strike } from './strike';
@@ -25,7 +28,7 @@ import { flightRun, FLOORS, GALLERY_SPOT, PANEL, STAIR, STEPS, stairAt, type Pla
 import { waveHeight, waveSlope } from './water';
 import { iceOf, raging, stirring } from './weather';
 import { newWeatherLook, stepWeatherLook, type WeatherLook } from './weatherLook';
-import { atSea, BEACH, groundAt, PLACES, playable, type World } from './world';
+import { atSea, BEACH, BLOCK_Z, groundAt, PLACES, playable, type World } from './world';
 
 /** A person: a skeleton, and whether it is aboard (0) or on its own feet ashore (1). */
 export interface Person {
@@ -59,7 +62,7 @@ export interface SharkLook {
   release: { at: SharkPlace; seconds: number } | null;
 }
 
-export const PROPS = ['rod', 'axe', 'basket', 'shirt', 'taper', 'blanket', 'brush', 'dough', 'fish', 'cast', 'lamp', 'shovel', 'lantern', 'boots', 'shawl', 'spoon', 'kerchief', 'blooms'] as const;
+export const PROPS = ['rod', 'axe', 'basket', 'shirt', 'taper', 'blanket', 'brush', 'dough', 'fish', 'cast', 'lamp', 'shovel', 'lantern', 'boots', 'shawl', 'spoon', 'kerchief', 'blooms', 'wood', 'tray'] as const;
 export type Prop = (typeof PROPS)[number];
 
 /** The mate, passed round on the way: its seconds, who holds it and where it is. */
@@ -138,6 +141,11 @@ export interface Look {
   mate: Mate;
   star: StarLook;
   moon: Moon & { side: 1 | -1 };
+  /** The salteña in each one's hand, as much of it as is left. */
+  /** The salteña each holds, from whole (1) to eaten, and what she feeds the turtle. */
+  meal: { father: Spring; twinA: Spring; twinB: Spring; mother: Spring; greens: Spring };
+  /** Seconds each has had theirs. */
+  dinner: Record<'father' | 'twinA' | 'twinB' | 'mother', number>;
   creatures: CreatureLook;
   lighthouse: { lit: Spring; crank: number; glow: Spring; beam: number };
   tower: TowerLook;
@@ -150,6 +158,12 @@ export interface Look {
     door: Spring;
     oven: Spring;
     saltenas: number;
+    /** The clay oven outside, how hot it burns, and the salteñas on the tray she carries. */
+    clay: Spring;
+    tray: number;
+    /** Seconds left of the flare after wood is put in, and how much split wood lies by the block, 0 to 1. */
+    stoked: number;
+    heap: number;
     turn: Spring;
     /** Whether she has turned the asado this trip, and the seconds left of doing it. */
     turned: number;
@@ -170,12 +184,14 @@ export interface Look {
   gear: { skis: Spring; hats: Spring; around: Spring };
   /** How far down onto the bare sand she has stepped. */
   wade: Spring;
+  /** How far off the line she walks she has stepped: out to the block, or in to the clay oven. */
+  aside: Spring;
   /** How far each of the things home grows by has come in, in the order of `GIFTS`. */
   gifts: Spring[];
   /** The dance home: when its tune began, or NaN while there is none, and how far each dancer is in it. */
   dance: Record<Dancer, Dancing> & { since: number };
-  /** The round window on her: how long it is still open for, what it was last opened for, and where it looks. */
-  window: { shown: Spring; left: number; about: Task | Errand; x: number; y: number };
+  /** The round window on her: how open it is, what it last showed, and where it looks. */
+  window: { shown: Spring; about: Glimpsed | null; x: number; y: number };
   weather: WeatherLook;
   ready: boolean;
 }
@@ -242,13 +258,16 @@ export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 })
     mate: { time: -1, served: false, shown: spring(), flask: spring(), passed: spring(), at: { x: 0, y: 0, z: 0 }, pot: { x: 0, y: 0, z: 0 } },
     star: { x: 0, y: 0, glow: spring(), sky: spring(), streak: 0, held: spring() },
     moon,
+    meal: { father: spring(), twinA: spring(), twinB: spring(), mother: spring(), greens: spring() },
+    dinner: { father: 0, twinA: 0, twinB: 0, mother: 0 },
     creatures: newCreatureLook(),
     lighthouse: { lit: spring(), crank: 0, glow: spring(), beam: PLACES.lighthouse },
     gear: { skis: spring(), hats: spring(), around: spring() },
     wade: spring(),
+    aside: spring(),
     gifts: GIFTS.map(() => spring()),
     dance: { since: Number.NaN, mother: dancing(), father: dancing(), twinA: dancing(), twinB: dancing() },
-    window: { shown: spring(), left: 0, about: null, x: 0, y: 0 },
+    window: { shown: spring(), about: null, x: 0, y: 0 },
     weather: newWeatherLook(),
     tower: {
       cut: spring(),
@@ -280,6 +299,10 @@ export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 })
       door: spring(),
       oven: spring(0.25),
       saltenas: 0,
+      clay: spring(),
+      tray: 0,
+      stoked: 0,
+      heap: 0,
       turn: spring(),
       turned: 0,
       turning: 0,
@@ -476,16 +499,21 @@ function stepSharkLook(look: Look, world: World, scene: Scene, index: number, se
 }
 
 /** What calls the mother from her work. */
-function errandOf(world: World, scene: Scene): Errand {
+function errandOf(world: World, scene: Scene, mum: Mother): Errand {
   const { phase, since, paper, wound, star } = world;
   if (phase === 'washing' || phase === 'ashore') return 'comfort';
-  // Home, they eat together by the fire once she has held them.
-  if (phase === 'morning' && since > DANCE_ON) return 'feast';
+  // Home and the dancing done, she sees to everyone, and then they eat together by the fire.
+  if (phase === 'morning' && since > DANCE_ON) return afterDance(mum, world.aboard.turtle);
   if (phase === 'dawn' || phase === 'morning') return 'meet';
-  if (playable(phase) && (paper.mode === 'waiting' || (paper.mode === 'flying' && paper.time < 1.6))) return 'send';
-  if (playable(phase) && wound.hits > 0 && world.time - wound.since < 3.5) return 'alarm';
-  if (phase === 'boarding' || (phase === 'back' && since < 3.5)) return 'cheer';
-  if (playable(phase) && (star.state === 'crossing' || star.state === 'falling')) return 'point';
+  // Shown sending it, she goes on with it for as long as the window is open: from the block it is a run to the water.
+  const { about, left } = world.glimpse;
+  if (playable(phase) && (paper.mode === 'waiting' || (paper.mode === 'flying' && paper.time < 1.6) || (about === 'send' && left > 0))) return 'send';
+  // Shown at the wood, or putting the house back as it was, she is not called from it.
+  if (about !== 'wood' && about !== 'return' && mum.routine !== 'after' && !(phase === 'back' && mum.asadoIn)) {
+    if (playable(phase) && wound.hits > 0 && world.time - wound.since < 3.5) return 'alarm';
+    if (phase === 'boarding' || (phase === 'back' && since < 3.5)) return 'cheer';
+    if (playable(phase) && (star.state === 'crossing' || star.state === 'falling')) return 'point';
+  }
   if (phase === 'out' && since < 3) return 'greet';
   if (scene.invited) return 'wave';
   return null;
@@ -506,14 +534,22 @@ export function roastOf(world: World): number {
   return 1;
 }
 
-/** Where she stands: on the ground, down on the bare sand, or on her way in and out of the kitchen. */
-export const motherAt = (look: Pick<Look, 'mum' | 'wade' | 'dance'>, ground: number): { x: number; y: number; z: number } => {
+/** How far towards us the line she walks along lies, and the seconds the oven flares after wood is put in. */
+const WALKWAY = -0.1;
+/** A little in front of the block, so that the axe in her right hand meets the log. */
+const CHOP_AHEAD = 0.15;
+const STOKED = 5;
+/** How far before the wood's stretch of the course she sets off for the block, in metres. */
+const WOOD_AHEAD = 20;
+
+/** Where she stands: on the ground, down on the bare sand, off to the block or the oven, or in and out of the kitchen. */
+export const motherAt = (look: Pick<Look, 'mum' | 'wade' | 'aside' | 'dance'>, ground: number): { x: number; y: number; z: number } => {
   const { mum } = look;
   if (mum.indoor > 0.001) return onTheWay(mum.indoor);
   const wade = clamp(look.wade.x, 0, 1);
   const { weight, z, hop } = look.dance.mother;
   const danced = clamp(weight.x, 0, 1);
-  return { x: mum.x, y: lerp(ground, homeHeight(mum.x, 1), wade) + hop * danced, z: lerp(lerp(-0.1, 1, wade), z, danced) };
+  return { x: mum.x, y: lerp(ground, homeHeight(mum.x, 1), wade) + hop * danced, z: lerp(lerp(WALKWAY, 1, wade) + look.aside.x, z, danced) };
 };
 
 /** How she feels about what has her busy. */
@@ -532,6 +568,8 @@ function taskPose(task: Task, time: number, into: number): pose.Angles {
   if (task === 'shelter') return pose.sheltering;
   if (task === 'watch') return pose.lampHigh;
   if (task === 'mussels') return pose.gathering(time);
+  if (task === 'setOut') return pose.turningStake;
+  if (task === 'hang') return pose.pegging((into / 1.4) % 1);
   if (task === 'saveAsado') return into < TASK_SECONDS.saveAsado / 2 ? pose.turningStake : pose.carrying(into * 6);
   if (task === 'indoors') return pose.kneading(time);
   if (task === 'shovel') return pose.shovelling((into / 1.5) % 1);
@@ -541,10 +579,23 @@ function taskPose(task: Task, time: number, into: number): pose.Angles {
 
 function stepMum(look: Look, world: World, scene: Scene, seconds: number, random: () => number): void {
   const mum = look.mum;
-  const { weather, phase } = world;
-  const routine = scene.playing && playable(phase) && stirring(weather) ? weather.kind : null;
+  const { weather, phase, course, glimpse } = world;
+  // She finishes with the wood before she sees to the weather.
+  const weathering = playable(phase) && stirring(weather) && glimpse.about !== 'wood';
+  // What was taken in against a flood or a storm goes back out once they are clear of it, on the way home.
+  const putting = phase === 'back' && (mum.asadoIn || (mum.routine === 'after' && mum.shirts < SHIRTS));
+  const routine = !scene.playing ? null : weathering ? weather.kind : putting ? 'after' : null;
   mum.turnDue = !look.home.turned && look.home.roast.x > TURNING.at;
-  stepMother(mum, errandOf(world, scene), seconds, random, routine);
+  mum.oven = isWon('oven', world.memory.trips);
+  // On the crossing with the wood she is at the block when the window opens on her, and then takes it to burn.
+  if (scene.playing && playable(phase) && woodLeg(course) && course.far >= COURSE.interlude - WOOD_AHEAD && course.far < COURSE.interlude && !mum.errand && !routine) toBlock(mum);
+  mum.turtleBeached = look.creatures.turtle.beached;
+  stepMother(mum, errandOf(world, scene, mum), seconds, random, routine);
+  // Whatever else she has turned to meanwhile, she is shown at the wood: after any errand's end has picked her a chore.
+  if (glimpse.about === 'wood' && look.window.about !== 'wood') {
+    toBlock(mum);
+    enoughWood(mum);
+  }
   const task = taskOf(mum);
   const figure = look.mother;
   const t = mum.time;
@@ -574,7 +625,21 @@ function stepMum(look: Look, world: World, scene: Scene, seconds: number, random
   } else if (mum.errand === 'comfort') {
     angles = mum.walking ? pose.carrying(stride) : pose.embracing;
   } else if (mum.errand === 'feast') {
-    angles = mum.walking ? pose.walking(stride) : pose.eating(world.time + 2, 0.45);
+    // What is left on the tray goes with her to her place.
+    const tray = mum.served === SERVING.length && !mum.dined;
+    angles = !mum.walking ? pose.eating(world.time + 2, 0.45) : tray ? pose.withTray(pose.walking(stride)) : pose.walking(stride);
+  } else if (mum.errand === 'asado') {
+    angles = !mum.walking ? pose.turningStake : mum.asadoIn ? pose.carrying(stride) : pose.walking(stride);
+  } else if (mum.errand === 'turtle') {
+    angles = mum.walking ? pose.walking(stride) : mum.errandTime > 0 ? pose.feeding(world.time) : pose.STAND;
+  } else if (mum.errand === 'saltenas') {
+    angles = mum.walking ? pose.walking(stride) : pose.kneading(world.time);
+    // At the table under the window, turned our way.
+    if (!mum.walking) yaw = -Math.PI / 2;
+  } else if (mum.errand === 'serve') {
+    angles = mum.walking ? pose.withTray(pose.walking(stride)) : pose.withTray(pose.STAND, 1);
+  } else if (mum.errand === 'hang') {
+    angles = mum.walking ? pose.walking(stride) : pose.pegging((mum.errandTime / 1.4) % 1);
   } else if (mum.errand === 'alarm') {
     angles = mum.walking ? pose.lighting(stride, true) : pose.lampHigh;
   } else if (mum.errand === 'cheer') {
@@ -584,13 +649,15 @@ function stepMum(look: Look, world: World, scene: Scene, seconds: number, random
   } else if (mum.errand === 'send') {
     angles = mum.walking ? pose.carrying(stride) : pose.releasing(Math.min(1, mum.errandTime / 1.1));
   } else if (task) {
-    angles = mum.walking ? (task === 'saveAsado' && mum.asadoIn ? pose.carrying(stride) : pose.walking(stride, mum.routine === 'hurricane')) : taskPose(task, world.time, mum.taskTime);
+    angles = mum.walking ? ((task === 'saveAsado' || task === 'setOut') && mum.asadoIn ? pose.carrying(stride) : pose.walking(stride, mum.routine === 'hurricane')) : taskPose(task, world.time, mum.taskTime);
     if (task === 'indoors' && !mum.walking) yaw = -Math.PI / 2;
   } else if (mum.chore === 'porch') {
     angles = pose.lighting(stride, mum.walking);
   } else if (mum.walking) {
-    angles = pose.walking(stride);
+    angles = mum.chore === 'stoke' ? pose.withArmful(pose.walking(stride)) : pose.walking(stride);
   } else if (mum.chore === 'washing') angles = pose.pegging(look.cycle);
+  else if (mum.chore === 'gather') angles = pose.gathering(world.time);
+  else if (mum.chore === 'stoke') angles = pose.stoking;
   else if (mum.chore === 'chopping') angles = pose.chopping(look.cycle);
   else if (mum.chore === 'asado') {
     angles = turning ? pose.turningStake : pose.basting(t);
@@ -607,25 +674,35 @@ function stepMum(look: Look, world: World, scene: Scene, seconds: number, random
     angles = t < FISHING.cast ? pose.casting(t) : t < strike ? pose.angling(t) : t < reel ? pose.striking : pose.reeling(t);
   }
   // Going in or coming out, she faces the way she walks.
-  if (mum.walking && mum.indoor > 0.001 && mum.indoor < KITCHEN_METRES - 0.001) yaw = onTheWay(mum.indoor).yaw + (mum.errand === null && (task === 'indoors' || mum.chore === 'baking') ? 0 : Math.PI);
+  if (mum.walking && mum.indoor > 0.001 && mum.indoor < KITCHEN_METRES - 0.001) {
+    const goingIn = mum.errand === 'saltenas' || (mum.errand === null && (task === 'indoors' || mum.chore === 'baking'));
+    yaw = onTheWay(mum.indoor).yaw + (goingIn ? 0 : Math.PI);
+  }
   pose.move(figure, angles, seconds);
   pose.turn(figure, yaw, seconds);
   const basting = busy && mum.chore === 'asado';
   pose.express(figure, herMood(mum.errand, task, mum.chore), basting ? { x: 0.3 * Math.sin(world.time * 0.8), y: -0.6 } : { x: 0.4 * Math.sin(world.time * 0.31 + 2), y: 0.2 * Math.sin(world.time * 0.19) }, seconds);
-  // Gathering mussels she goes down onto the sand the tide has left.
-  pull(look.wade, task === 'mussels' && !mum.walking ? 1 : 0, feel(1.2, 1), seconds);
+  // Gathering mussels, or feeding the turtle, she goes down to the water's side of the shore.
+  pull(look.wade, (task === 'mussels' || mum.errand === 'turtle') && !mum.walking ? 1 : 0, feel(1.2, 1), seconds);
+  const atBlock = busy && (mum.chore === 'chopping' || mum.chore === 'gather');
+  const atOven = busy && mum.chore === 'stoke' && mum.oven;
+  pull(look.aside, (atBlock ? BLOCK_Z + CHOP_AHEAD : atOven ? AT_OVEN.z : WALKWAY) - WALKWAY, feel(0.7, 1), seconds);
   const at = motherAt(look, groundAt(mum.x));
   pose.trail(figure, at.x, at.y, seconds);
 
   const show = (prop: Prop, on: boolean) => pull(look.props[prop], on ? 1 : 0, feel(0.35, 1), seconds);
   show('rod', busy && mum.chore === 'fishing');
   show('axe', busy && mum.chore === 'chopping');
-  show('basket', mum.errand === null && (task ? task === 'bringIn' || task === 'mussels' : mum.chore === 'washing'));
-  show('shirt', (busy && mum.chore === 'washing' && look.cycle > 0.25 && look.cycle < 0.72) || (task === 'bringIn' && !mum.walking));
+  show('basket', mum.errand === 'hang' || (mum.errand === null && (task ? task === 'bringIn' || task === 'hang' || task === 'mussels' : mum.chore === 'washing')));
+  show('shirt', (busy && mum.chore === 'washing' && look.cycle > 0.25 && look.cycle < 0.72) || ((task === 'bringIn' || task === 'hang' || mum.errand === 'hang') && !mum.walking));
   show('taper', mum.errand === null && !task && mum.chore === 'porch');
   show('blanket', mum.errand === 'comfort');
   show('brush', busy && mum.chore === 'asado' && !turning);
-  show('dough', busy && mum.chore === 'baking');
+  show('dough', (busy && mum.chore === 'baking') || (mum.errand === 'saltenas' && !mum.walking));
+  // Out of the kitchen on the tray, round to each of them, and to her own place.
+  show('tray', mum.errand === 'serve' || (mum.errand === 'feast' && mum.served === SERVING.length && !mum.dined && mum.walking));
+  // The armful is taken up as she gathers, and goes with her until it is half put in.
+  show('wood', mum.errand === null && !task && ((mum.chore === 'gather' && !mum.walking && mum.time > GATHER_SECONDS / 2) || (mum.chore === 'stoke' && mum.time < STOKE_SECONDS / 2)));
   show('lamp', mum.errand === 'alarm' || task === 'watch' || (mum.routine === 'high' && task === 'indoors'));
   show('shovel', task === 'shovel');
   show('lantern', mum.errand === 'send' && mum.errandTime < 1);
@@ -638,8 +715,29 @@ function stepMum(look: Look, world: World, scene: Scene, seconds: number, random
   const out = busy && mum.chore === 'fishing' ? smooth(0.75, 1.5, t) * (1 - smooth(mum.length - FISHING.reel, mum.length - 0.1, t)) : 0;
   pull(look.props.cast, out, feel(0.25, 1), seconds);
 
+  stepMeal(look, seconds);
   stepHomeLook(look, world, seconds);
-  stepWindow(look, world, scene, task, seconds);
+  stepWindow(look, world, scene, seconds);
+}
+
+/** Seconds a salteña lasts in the hand, and how fast they come off the counter and the tray. */
+const SALTENA_SECONDS = 30;
+const SALTENAS = 5;
+
+/** Who holds a salteña, how much of it is left, how many are still on the tray, and the turtle's greens. */
+function stepMeal(look: Look, seconds: number): void {
+  const { mum, meal, dinner, home } = look;
+  const served = SERVING.slice(0, mum.served).map(({ who }) => who);
+  const sat = mum.errand === 'feast' && mum.served === SERVING.length && !mum.walking;
+  for (const who of ['father', 'twinA', 'twinB', 'mother'] as const) {
+    const has = who === 'mother' ? sat : served.includes(who);
+    if (has) dinner[who] += seconds;
+    pull(meal[who], has ? clamp(1 - dinner[who] / SALTENA_SECONDS, 0, 1) : 0, feel(0.35, 1), seconds);
+  }
+  pull(meal.greens, mum.errand === 'turtle' && mum.errandTime < FEED_SECONDS - 0.3 ? 1 : 0, feel(0.4, 1), seconds);
+  // Hers comes off the tray as she sits down with it.
+  const onTray = mum.baked ? SALTENAS - served.length - (dinner.mother > 0 ? 1 : 0) : 0;
+  home.tray = towards(home.tray, onTray, 3 * seconds);
 }
 
 /** The house as the weather and she have left it. */
@@ -647,11 +745,21 @@ function stepHomeLook(look: Look, world: World, seconds: number): void {
   const { home, mum } = look;
   const task = taskOf(mum);
   const busy = mum.errand === null && !mum.walking && !task;
-  const baking = busy && mum.chore === 'baking';
+  // After the dance she folds them at the same window, only quicker.
+  const folding = mum.errand === 'saltenas' && !mum.walking;
+  const baking = folding || (busy && mum.chore === 'baking');
   const ice = iceOf(world.weather);
   // Flooded or blown out, the fire dies; fed, sheltered or basting, it burns up.
   const out = mum.asadoIn && (mum.routine === 'high' || mum.routine === 'hurricane');
-  const fire = out ? (mum.routine === 'high' ? 0 : 0.12) : task === 'feed' || (mum.routine === 'ice' && mum.step > 0) ? 1 : mum.chore === 'asado' && busy ? 1 : 0.65;
+  // The split wood lies by the block, more at each blow, until she takes it up.
+  const cut = busy && mum.chore === 'chopping' ? Math.floor(mum.time / CHOP_SECONDS) / 3 : 0;
+  const taken = !mum.chopped || mum.chore === 'stoke' || (busy && mum.chore === 'gather' && mum.time > GATHER_SECONDS / 2);
+  home.heap = towards(home.heap, taken ? 0 : Math.min(1, Math.max(home.heap, cut)), 2 * seconds);
+  // Wood put in flares up: in the clay oven, or on the asado's fire before there is one.
+  home.stoked = busy && mum.chore === 'stoke' && mum.time > STOKE_SECONDS / 2 ? STOKED : Math.max(0, home.stoked - seconds);
+  const fed = home.stoked > 0;
+  pull(home.clay, fed && mum.oven ? 1 : 0, feel(0.9, 1), seconds);
+  const fire = out ? (mum.routine === 'high' ? 0 : 0.12) : task === 'feed' || (mum.routine === 'ice' && mum.step > 0) ? 1 : (mum.chore === 'asado' && busy) || (fed && !mum.oven) ? 1 : 0.65;
   pull(home.fire, fire, feel(1.6, 1), seconds);
   pull(home.roast, roastOf(world), feel(4, 1), seconds);
   pull(home.chimney, baking || mum.routine === 'ice' ? 1 : 0.3, feel(2.5, 1), seconds);
@@ -659,7 +767,8 @@ function stepHomeLook(look: Look, world: World, seconds: number): void {
   pull(home.door, mum.indoor > 0.3 && mum.indoor < KITCHEN_METRES - 1 ? 1 : 0, feel(0.5, 1), seconds);
   pull(home.oven, baking ? 1 : 0.25, feel(1.5, 1), seconds);
   // The salteñas appear one by one as she folds them, and are eaten slowly after.
-  home.saltenas = towards(home.saltenas, baking ? 5 : 0, seconds * (baking ? 0.55 : 0.07));
+  // Taken onto the tray, they are gone from the counter at once.
+  home.saltenas = towards(home.saltenas, baking ? SALTENAS : 0, seconds * (folding ? 1.1 : baking ? 0.55 : mum.errand === 'serve' ? 3 : 0.07));
   home.shirts.forEach((shirt, index) => pull(shirt, mum.shirts > index ? 1 : 0, feel(0.45, 0.7), seconds));
   home.porch.forEach((lamp, index) => pull(lamp, mum.lamps > index ? 1 : 0, feel(0.6, 1), seconds));
   // A lantern stands on the jetty for every trip won.
@@ -667,7 +776,7 @@ function stepHomeLook(look: Look, world: World, seconds: number): void {
   pull(home.asado, mum.asadoIn ? 0 : 1, feel(0.6, 1), seconds);
   pull(home.attic, mum.routine && task === 'indoors' && !mum.walking ? 1 : 0, feel(0.9, 1), seconds);
   // She opens the kitchen's from inside once she is at the window to bake, and closes them as she leaves.
-  pull(home.hatch, mum.indoor >= KITCHEN_METRES - 0.05 && !task && mum.errand === null && mum.chore === 'baking' ? 1 : 0, feel(0.7, 0.8), seconds);
+  pull(home.hatch, mum.indoor >= KITCHEN_METRES - 0.05 && !task && (folding || (mum.errand === null && mum.chore === 'baking')) ? 1 : 0, feel(0.7, 0.8), seconds);
   pull(home.snow, ice, feel(2, 1), seconds);
   pull(home.board, mum.sheltered ? 1 : 0, feel(0.5, 0.8), seconds);
   pull(home.pot, mum.routine === 'ice' && (mum.step === 2 || home.pot.x > 0.5) ? 1 : 0, feel(0.6, 1), seconds);
@@ -690,17 +799,11 @@ function gazeAt(who: Person, along: number, up: number): pose.Gaze {
   return { x: Math.sign(along) * Math.sin(head) * 1.8, y: up };
 }
 
-/** While they are far off, the round window opens on her when she does something new. */
-function stepWindow(look: Look, world: World, scene: Scene, task: Task | null, seconds: number): void {
+/** The round window on her, open for as long as the rules have it. */
+function stepWindow(look: Look, world: World, scene: Scene, seconds: number): void {
   const { window: round, mum } = look;
-  const away = scene.playing && playable(world.phase) && world.boat.x > PLACES.house + 24;
-  const about = task ?? (mum.errand === 'alarm' || mum.errand === 'send' || mum.errand === 'point' || mum.errand === 'cheer' ? mum.errand : null);
-  if (about !== round.about) {
-    round.about = about;
-    if (about && away) round.left = 4.5;
-  }
-  round.left = Math.max(0, round.left - seconds);
-  pull(round.shown, away && round.left > 0 ? 1 : 0, feel(0.6, 0.85), seconds);
+  round.about = world.glimpse.about;
+  pull(round.shown, scene.playing && world.glimpse.left > 0 ? 1 : 0, feel(0.6, 0.85), seconds);
   const at = motherAt(look, groundAt(mum.x));
   // It keeps on her, moving no faster than she does.
   if (round.shown.x < 0.02) Object.assign(round, { x: at.x, y: at.y + 1 });
@@ -836,8 +939,7 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   const { sea } = look.weather;
   const skiing = playable(phase) && iceOf(weather) > 0.5;
   const storm = raging(weather) && (weather.kind === 'waves' || weather.kind === 'hurricane');
-  const squid = weather.squid.mode === 'arms' || weather.squid.mode === 'eye';
-  const menaced = squid || weather.orca.mode === 'warn' || weather.orca.mode === 'breach' || (weather.spout.on && Math.abs(weather.spout.x - boat.x) < 4);
+  const menaced = weather.orca.mode === 'warn' || weather.orca.mode === 'breach';
   pull(gear.skis, skiing ? 1 : 0, feel(0.5, 1), seconds);
   pull(gear.hats, iceOf(weather) > 0.3 ? 1 : 0, feel(0.5, 0.8), seconds);
   // Inside the tower: from the step in at its door until he is out of it again.
@@ -891,9 +993,9 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
 
   // By the fire after, sitting round it to eat.
   if (phase === 'morning' && since > DANCE_ON) {
-    fatherLand = off(PLACES.fire + 1.05);
-    twinALand = off(PLACES.fire - 1.7);
-    twinBLand = off(PLACES.fire + 1.8);
+    fatherLand = off(DINNER.father);
+    twinALand = off(DINNER.twinA);
+    twinBLand = off(DINNER.twinB);
   }
 
   const walker = (who: Person, seat: { x: number; y: number; z: number }, land: { x: number; y: number } | null) =>
@@ -953,7 +1055,8 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
     angles = boat.hop === 'air' ? pose.jumped : pose.skiing(time, clamp(Math.abs(boat.vx) / 3, 0, 1));
     yaw = facing;
   } else if (phase === 'morning' && since > DANCE_ON) {
-    angles = dad.moving ? pose.walking(father.stride * 3.4) : pose.eating(time, 0.45);
+    // They wait for the asado, if it is still indoors.
+    angles = dad.moving ? pose.walking(father.stride * 3.4) : look.mum.asadoIn ? pose.seated(0.45) : pose.eating(time, 0.45);
     yaw = dad.moving ? facingYaw(dad.dir) : Math.PI;
   } else if (fatherLand) {
     angles = dad.moving ? pose.walking(father.stride * 3.4) : phase === 'dawn' || phase === 'morning' ? pose.embracing : pose.STAND;
@@ -965,11 +1068,8 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
     angles = pose.hurt;
   } else if (hopStage === 'crouch' || hopStage === 'settle') angles = pose.braced;
   else if (hopStage === 'air') angles = pose.jumped;
-  else if (storm && boat.lowered && !squid) angles = pose.holdingOn;
-  else if (squid) {
-    angles = pose.fending;
-    yaw = -Math.PI / 2;
-  } else if (fending) {
+  else if (storm && boat.lowered) angles = pose.holdingOn;
+  else if (fending) {
     angles = pose.fending;
     yaw = -Math.PI / 2;
   } else if (sharing) {
@@ -1027,7 +1127,7 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
       form = walk.moving ? pose.walking(who.stride * 4.4) : pose.onSand(0.42);
       turned = Math.PI;
     } else if (phase === 'morning' && since > DANCE_ON) {
-      form = walk.moving ? pose.walking(who.stride * 4.4) : pose.eating(time + lag * 2, 0.3);
+      form = walk.moving ? pose.walking(who.stride * 4.4) : look.mum.asadoIn ? pose.seated(0.3) : pose.eating(time + lag * 2, 0.3);
       turned = walk.moving ? facingYaw(walk.dir) : who.at.x < PLACES.fire ? 0 : Math.PI;
     } else if (land) {
       form = walk.moving ? pose.walking(who.stride * 4.4, true) : phase === 'dawn' || phase === 'morning' ? pose.cheering(time + lag) : pose.STAND;
@@ -1040,7 +1140,7 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
       // Round to face her father.
       turned = facing + Math.PI;
     } else if (hopStage === 'air') form = pose.leaping(0.14);
-    else if (squid || (storm && weather.kind === 'hurricane')) form = pose.huddled(0.14);
+    else if (storm && weather.kind === 'hurricane') form = pose.huddled(0.14);
     else if (coming) form = pose.cowering(0.14);
     else if (hunted || storm || skiing) form = pose.gripping(0.14);
     else if (scene.invited) {
@@ -1052,7 +1152,7 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
 
     // Their faces: frightened of what is on them, anxious for their father, delighted by a leap, a ride or home.
     const hurt = bitten || tending;
-    const feeling: pose.Mood = squid || coming
+    const feeling: pose.Mood = coming
       ? 'scared'
       : hurt || hunted || storm || phase === 'ashore'
         ? 'worried'
@@ -1138,6 +1238,13 @@ function stepDance(look: Look, world: World, seconds: number): void {
   pull(look.props.blooms, her ? 1 : 0, feel(0.35, 1), seconds);
 }
 
+/** How far the turtle has got, home with them: to the edge from the dawn, fed there, and then up by the fire. */
+function landingOf({ mum }: Look, { phase }: World): Landing {
+  if (phase !== 'dawn' && phase !== 'morning') return 'sea';
+  if (mum.fed) return 'fire';
+  return mum.errand === 'turtle' && mum.errandTime > 0 ? 'fed' : 'edge';
+}
+
 /** One step of everything that is drawn, after the rules have taken theirs. */
 export function stepLook(look: Look, world: World, scene: Scene, seconds: number, random: () => number): void {
   // Between two nights, while nothing can be seen, everything goes back to the start.
@@ -1153,11 +1260,11 @@ export function stepLook(look: Look, world: World, scene: Scene, seconds: number
     Object.assign(look.camera, { toward: goal.x, zoomTo: goal.ppm, liftTo: goal.focus * goal.ppm, lineTo: goal.line });
     look.boat.buoy.x = waveHeight(world.boat.x, 0, world.time, look.weather.sea);
     look.boat.y = look.boat.buoy.x;
-    // What was won on other nights is already there.
-    look.gifts.forEach((gift, index) => (gift.x = index < world.memory.trips ? 1 : 0));
+    // What was won earlier is already there.
+    look.gifts.forEach((gift, index) => (gift.x = isWon(GIFTS[index]!, world.memory.trips) ? 1 : 0));
     look.ready = true;
   }
-  look.gifts.forEach((gift, index) => pull(gift, index < world.memory.trips ? 1 : 0, feel(1.6, 1), seconds));
+  look.gifts.forEach((gift, index) => pull(gift, isWon(GIFTS[index]!, world.memory.trips) ? 1 : 0, feel(1.6, 1), seconds));
   const follow = scene.playing && (playable(world.phase) || world.phase === 'washing');
   // Crossing the whole sea, it travels and never whips round; nor does it snap in on the tower.
   look.camera.toward = towards(look.camera.toward, goal.x, PAN * seconds);
@@ -1186,7 +1293,7 @@ export function stepLook(look: Look, world: World, scene: Scene, seconds: number
   stepMum(look, world, scene, seconds, random);
   stepFamily(look, world, scene, seconds);
   stepDance(look, world, seconds);
-  stepCreatureLook(look.creatures, world, scene.playing, { y: look.boat.y, tilt: look.boat.tilt.x, yaw: look.boat.yaw.x, roll: look.boat.roll.x }, look.weather.sea, seconds);
+  stepCreatureLook(look.creatures, world, scene.playing, { y: look.boat.y, tilt: look.boat.tilt.x, yaw: look.boat.yaw.x, roll: look.boat.roll.x }, look.weather.sea, seconds, landingOf(look, world));
   stepTowerLook(look, world, scene, seconds);
   // After the family: the jaws and the mate go to where their hands are.
   stepMate(look, world, seconds);
@@ -1227,16 +1334,22 @@ function resetBehindVeil(look: Look, world: World): void {
   Object.assign(look, { weather: newWeatherLook(), creatures: newCreatureLook() });
   for (const value of Object.values(look.gear)) put(value, 0);
   put(look.wade, 0);
+  put(look.aside, 0);
+  // Whatever the last night left her holding in, a new one starts with it out, and nobody has eaten.
+  Object.assign(look.mum, { asadoIn: false, chopped: false, fed: false, baked: false, served: 0, dined: false, washingIn: false, turtleBeached: false, indoor: 0 });
+  Object.assign(look.dinner, { father: 0, twinA: 0, twinB: 0, mother: 0 });
   look.dance.since = Number.NaN;
   for (const dancer of DANCERS) put(look.dance[dancer].weight, 0);
   put(look.window.shown, 0);
-  Object.assign(look.window, { left: 0, about: null });
+  look.window.about = null;
   const { home } = look;
-  Object.assign(home, { turned: 0, turning: 0 });
+  Object.assign(home, { turned: 0, turning: 0, stoked: 0, heap: 0 });
   put(home.turn, 0);
   put(home.roast, RAW);
   put(home.asado, 1);
-  for (const value of [home.attic, home.hatch, home.snow, home.board, home.pot, home.flyer.alpha]) put(value, 0);
+  for (const value of [home.attic, home.hatch, home.snow, home.board, home.pot, home.clay, home.flyer.alpha]) put(value, 0);
+  home.tray = 0;
+  for (const value of Object.values(look.meal)) put(value, 0);
   look.ready = false;
 }
 

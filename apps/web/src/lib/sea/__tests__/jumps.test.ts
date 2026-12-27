@@ -53,7 +53,7 @@ function unseen(name: string, before: Map<string, number>, after: Map<string, nu
   if (name === 'sea.bore.x') return faded('sea.bore.height');
   if (/^sea\.ridges\.\d\.(x|face|foam)$/.test(name)) return faded(name.replace(/\w+$/, 'height'));
   // The weather's dangers, and what else fades in and out: nothing of one is seen while its alpha is gone.
-  const danger = /^weather\.(squid\.arms\.\d|reefs\.\d|logs\.\d|jellies\.\d|cracks\.\d|wreck|orca|spout|squid|paper)\.(?!alpha)/.exec(name);
+  const danger = /^weather\.(reefs\.\d|logs\.\d|jellies\.\d|cracks\.\d|wreck|orca|paper)\.(?!alpha)/.exec(name);
   if (danger) return faded(`weather.${danger[1]}.alpha`);
   // Lightning is new each time: it lights up where it strikes.
   if (name === 'weather.bolt') return before.get('weather.flash')! < 0.05;

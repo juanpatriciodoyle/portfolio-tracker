@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHORE_SECONDS, KITCHEN_METRES, newMother, onTheWay, SHIRTS, stepMother, type Chore, type Errand, type Mother } from '../mother';
+import { AT_OVEN, CHORE_SECONDS, KITCHEN_METRES, newMother, onTheWay, SHIRTS, stepMother, type Chore, type Errand, type Mother } from '../mother';
 import { PLACES, STEP } from '../world';
 import { seeded } from './players';
 
@@ -20,7 +20,8 @@ describe('the mother at home', () => {
     day(mother, 900, null, ({ chore, length }) => {
       if (chore !== done[done.length - 1]) {
         done.push(chore);
-        lengths.push(length);
+        // What follows chopping is over as soon as it is done.
+        if (chore !== 'gather' && chore !== 'stoke') lengths.push(length);
       }
     });
     expect(done.length).toBeGreaterThan(40);
@@ -28,7 +29,7 @@ describe('the mother at home', () => {
     expect(Math.min(...lengths)).toBeGreaterThanOrEqual(CHORE_SECONDS.least);
     expect(Math.max(...lengths)).toBeLessThanOrEqual(CHORE_SECONDS.least + CHORE_SECONDS.more);
     // All her work gets its turn.
-    expect(new Set(done)).toEqual(new Set(['washing', 'fishing', 'asado', 'chopping', 'baking', 'porch']));
+    expect(new Set(done)).toEqual(new Set(['washing', 'fishing', 'asado', 'chopping', 'baking', 'porch', 'gather', 'stoke']));
   });
 
   it('goes in to bake, and comes out before anything else, never jumping', () => {
@@ -67,6 +68,32 @@ describe('the mother at home', () => {
       before = { x, time, chore };
     });
     expect(longest).toBeLessThan(2);
+  });
+
+  it.each([
+    ['on the fire before the clay oven is won', false, PLACES.fire - 0.95],
+    ['in the clay oven once it is', true, AT_OVEN.x],
+  ])('puts every load she chops %s', (_name, oven, spot) => {
+    const mother = newMother();
+    mother.oven = oven;
+    let loads = 0;
+    let chopped = false;
+    day(mother, 900, null, (each) => {
+      if (chopped && !each.chopped) {
+        loads += 1;
+        expect(each.x).toBeCloseTo(spot, 1);
+      }
+      chopped = each.chopped;
+    });
+    expect(loads).toBeGreaterThan(5);
+  });
+
+  it('goes back to wood left lying, whatever she was called away for', () => {
+    const mother = newMother();
+    Object.assign(mother, { chore: 'chopping', chopped: true });
+    day(mother, 6, 'meet', () => undefined);
+    day(mother, STEP, null, () => undefined);
+    expect([mother.chore, mother.chopped]).toEqual(['gather', true]);
   });
 
   it('keeps no more shirts on the line than it holds', () => {

@@ -4,7 +4,7 @@
  */
 
 /** One for each thing, however it is answered. In the order they are taken when several wait to be shown. */
-export const CUES = ['shark', 'wave', 'crack', 'squid', 'orca', 'jelly', 'rock', 'spout', 'dog', 'turtle', 'fisher', 'shutters', 'gears', 'candles'] as const;
+export const CUES = ['shark', 'wave', 'crack', 'orca', 'jelly', 'rock', 'dog', 'turtle', 'fisher', 'shutters', 'gears', 'candles'] as const;
 export type Cue = (typeof CUES)[number];
 
 export interface CueState {

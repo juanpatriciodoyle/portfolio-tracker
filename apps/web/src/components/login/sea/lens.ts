@@ -27,6 +27,9 @@ export interface Lens {
   dispose(): void;
 }
 
+/** How much of the softness shows, both of what is far and of all but the puzzle: little, or it hides what is there. */
+const BLUR = 0.1;
+
 const VERTEX = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 /** How far out of focus a pixel is, 0 to 1. The sky, which nothing was drawn over, stays sharp: its stars would be lost. */
@@ -121,7 +124,7 @@ export function makeLens(): Lens {
     }
     void main() {
       vec3 col = texture2D(uScene, vUv).rgb;
-      float c = coc(vUv);
+      float c = coc(vUv) * ${BLUR.toFixed(2)};
       if (c > 0.001) {
         vec4 far = smoothed(uDistant, 4.0, 1.3);
         if (far.a > 0.004) col = mix(col, far.rgb / far.a, c);
@@ -197,7 +200,7 @@ export function makeLens(): Lens {
       }
 
       const u = compose.uniforms;
-      u.uSoft!.value = look.soft;
+      u.uSoft!.value = look.soft * BLUR;
       u.uFocus!.value.set(look.focus.x, look.focus.y, look.focus.radius);
       u.uSize!.value.copy(size);
       draw(renderer, compose, null);

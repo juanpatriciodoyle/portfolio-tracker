@@ -68,7 +68,7 @@ const rocks = (list: readonly (readonly [number, number, number])[], from = 0): 
 /** The shingle of the home shore, and a few boulders in the shallows. */
 export const HOME_ROCKS: Rock[] = rocks([
   [-12.4, 0.75, 0.34],
-  [-8.9, 0.82, 0.38],
+  [-9.35, 0.98, 0.38],
   [-6.8, 0.7, 0.26],
   [-5.1, 0.78, 0.25],
   [-2.6, 0.86, 0.4],

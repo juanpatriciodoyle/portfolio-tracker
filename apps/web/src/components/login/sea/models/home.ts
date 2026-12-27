@@ -1,20 +1,22 @@
 /**
  * The home shore: the house (`house.ts`, with its kitchen in `kitchen.ts`), its porch lamps, the jetty with a lantern for
  * every trip won, the washing line, the chopping block, the asado on its iron cross over the fire, and whatever the
- * mother has in her hands. For the weather: snow, a board round the fire, coffee with cuñapés and a shirt the wind takes.
+ * mother has in her hands or arms (the tray and what they eat from it are in `meal.ts`). For the weather: snow, a board
+ * round the fire, coffee with cuñapés and a shirt the wind takes.
  */
 import * as THREE from 'three';
 import { HOME_ROCKS, homeHeight, restingAt } from '../../../../lib/sea/ground';
 import { LAMP_TIMES } from '../../../../lib/sea/mother';
 import type { Pose } from '../../../../lib/sea/pose';
 import { smooth } from '../../../../lib/sea/math';
-import { BEACH, PLACES } from '../../../../lib/sea/world';
+import { BEACH, BLOCK_Z, PLACES } from '../../../../lib/sea/world';
 import { waveHeight } from '../../../../lib/sea/water';
 import { box, caustics, cylinder, dice, glowSprite, mesh, noise, rope, standard, type Palette } from './materials';
 import { makeAsado } from './asado';
 import { makeFire } from './fire';
 import { CHIMNEY_TOP, FLOOR, makeHouse, ROOF } from './house';
 import { makeKitchen } from './kitchen';
+import { inArms } from './meal';
 import { makePerson, type PersonModel } from './person';
 import { rockShape, submerged } from './stone';
 import { surface, tiled } from './surfaces';
@@ -72,7 +74,7 @@ function shore(random: () => number, time: { value: number }): THREE.Group {
   const taken = [
     [PLACES.fire, 0, 0.75],
     [PLACES.fire + 0.62, 0.43, 0.35],
-    [PLACES.chopping, 0, 0.4],
+    [PLACES.chopping, BLOCK_Z, 0.4],
     [PLACES.line + 0.05, 0.15, 0.35],
   ] as const;
   for (let i = 0; i < 130; i += 1) {
@@ -87,10 +89,10 @@ function shore(random: () => number, time: { value: number }): THREE.Group {
   return group;
 }
 
-/** The end of a sawn log, facing +z, with its rings. */
-function sawnEnd(radius: number): THREE.BufferGeometry {
+/** The end of a sawn log, facing +z, with its rings; or so much of it, `sweep` radians round from `from`. */
+function sawnEnd(radius: number, from = 0, sweep = Math.PI * 2): THREE.BufferGeometry {
   const around = 14;
-  const geometry = new THREE.RingGeometry(0.001, radius, around, 4);
+  const geometry = new THREE.RingGeometry(0.001, radius, around, 4, from, sweep);
   const colours = new Float32Array(geometry.attributes.position!.count * 3);
   for (let i = 0; i < geometry.attributes.position!.count; i += 1) {
     const ring = Math.floor(i / (around + 1));
@@ -98,6 +100,25 @@ function sawnEnd(radius: number): THREE.BufferGeometry {
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
   return geometry;
+}
+
+/**
+ * A length split from a log, lying along z with the log's heart at the origin: bark round its back, from angle 0 to
+ * `sweep`, and pale wood on its two split faces and at both sawn ends.
+ */
+function split(radius: number, length: number, sweep: number): { bark: THREE.BufferGeometry; pale: THREE.BufferGeometry[] } {
+  // The cylinder's own angles start a quarter turn from the ring's.
+  const bark = new THREE.CylinderGeometry(radius, radius, length, 6, 1, true, Math.PI / 2, sweep).rotateX(Math.PI / 2);
+  const face = (turn: 1 | -1) => new THREE.PlaneGeometry(radius, length).rotateX((turn * Math.PI) / 2).translate(radius / 2, 0, 0);
+  return {
+    bark: tiled(bark, 0.4),
+    pale: [
+      tiled(face(1), 0.4),
+      tiled(face(-1).rotateZ(sweep), 0.4),
+      sawnEnd(radius, 0, sweep).translate(0, 0, length / 2),
+      sawnEnd(radius, Math.PI - sweep, sweep).rotateY(Math.PI).translate(0, 0, -length / 2),
+    ],
+  };
 }
 
 /** A cheese roll, lumpy and cracked, browned on top. */
@@ -264,11 +285,13 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
 
   // The chopping block, the woodpile and the log under the axe.
   const block = PLACES.chopping;
+  /** The stacked wood keeps its own place, clear of the oven. */
+  const woodpile = -10.75;
   const pile = joiner();
   const bark = surface('rock', '#4a3524', { vertexColors: true, roughness: 1, bump: 1.6 });
   const sawn = surface('wood', '#b9915f', { vertexColors: true });
-  pile.add(bark, tiled(new THREE.CylinderGeometry(0.27, 0.3, 0.5, 14, 1, true), 0.45).translate(block, BEACH + 0.25, 0));
-  pile.add(sawn, sawnEnd(0.27).rotateX(-Math.PI / 2).translate(block, BEACH + 0.5, 0));
+  pile.add(bark, tiled(new THREE.CylinderGeometry(0.27, 0.3, 0.5, 14, 1, true), 0.45).translate(block, BEACH + 0.25, BLOCK_Z));
+  pile.add(sawn, sawnEnd(0.27).rotateX(-Math.PI / 2).translate(block, BEACH + 0.5, BLOCK_Z));
   for (const [x, y] of [
     [0, 0.09],
     [0.19, 0.09],
@@ -278,15 +301,15 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
     [0.19, 0.41],
   ] as const) {
     const length = 0.56 + random() * 0.08;
-    pile.add(bark, tiled(new THREE.CylinderGeometry(0.092, 0.092, length, 10, 1, true), 0.4).rotateX(Math.PI / 2).translate(block - 1.35 + x, BEACH + y, -0.75), shade());
-    pile.add(sawn, sawnEnd(0.092).translate(block - 1.35 + x, BEACH + y, -0.75 + length / 2), shade());
+    pile.add(bark, tiled(new THREE.CylinderGeometry(0.092, 0.092, length, 10, 1, true), 0.4).rotateX(Math.PI / 2).translate(woodpile + x, BEACH + y, -0.75), shade());
+    pile.add(sawn, sawnEnd(0.092).translate(woodpile + x, BEACH + y, -0.75 + length / 2), shade());
   }
   pile.build(root);
   const rough = surface('rock', '#4a3524', { repeat: [2, 1], roughness: 1, bump: 1.6 });
   const cut = surface('wood', '#b9915f');
-  const log = cylinder(0.11, 0.12, 0.3, rough, block, BEACH + 0.67, 0, 11);
+  const log = cylinder(0.11, 0.12, 0.3, rough, block, BEACH + 0.67, BLOCK_Z, 11);
   const halves = [-1, 1].map((side) => {
-    const half = mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.3, 9, 1, false, side < 0 ? Math.PI : 0, Math.PI), cut, block, BEACH + 0.67, 0);
+    const half = mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.3, 9, 1, false, side < 0 ? Math.PI : 0, Math.PI), cut, block, BEACH + 0.67, BLOCK_Z);
     root.add(half);
     return { half, side };
   });
@@ -423,6 +446,42 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
   const spoon = new THREE.Group();
   spoon.add(cylinder(0.012, 0.012, 0.4, oldWood, 0, -0.18, 0, 5), mesh(new THREE.SphereGeometry(0.035, 8, 6), oldWood, 0, -0.39, 0));
   inHand(spoon);
+  // What she has split, across both arms: wedges heaped three, two and one.
+  /** Across which angle each wedge is split, and how far its middle lies from the heart of the log. */
+  const [sweep, radius] = [1.9, 0.085];
+  const heart = (2 * radius * Math.sin(sweep / 2)) / (1.5 * sweep);
+  const PILE = [
+    [-0.095, 0.065, 0.4],
+    [0.005, 0.06, 2.3],
+    [0.1, 0.07, -0.8],
+    [-0.05, 0.135, -2.1],
+    [0.055, 0.14, 1.2],
+    [0.005, 0.205, -0.4],
+  ] as const;
+  /** Split wedges, each turned about its own middle and laid in its place in the pile. */
+  const wedgesOf = (places: readonly (readonly [number, number, number])[]) => {
+    const group = new THREE.Group();
+    const wedges = joiner();
+    for (const [x, y, turn] of places) {
+      const wedge = split(radius, 0.37 + random() * 0.07, sweep);
+      const [yaw, aside, tint] = [(random() - 0.5) * 0.24, (random() - 0.5) * 0.04, shade()];
+      const laid = (piece: THREE.BufferGeometry) => piece.translate(-heart * Math.cos(sweep / 2), -heart * Math.sin(sweep / 2), 0).rotateZ(turn).rotateY(yaw).translate(x, y, aside);
+      wedges.add(bark, laid(wedge.bark), tint);
+      for (const face of wedge.pale) wedges.add(sawn, laid(face), tint);
+    }
+    wedges.build(group);
+    return group;
+  };
+  const armful = wedgesOf(PILE);
+  armful.name = 'armful';
+  mother.root.add(armful);
+  // The same wood by the block until she gathers it, two wedges more at each blow.
+  const heap = [0, 2, 4].map((from) => {
+    const pair = wedgesOf(PILE.slice(from, from + 2));
+    pair.position.set(block - 0.45, homeHeight(block - 0.45, BLOCK_Z + 0.22) - 0.015, BLOCK_Z + 0.22);
+    root.add(pair);
+    return pair;
+  });
   // Boots for the wet sand, and a woven shawl for the cold.
   const leather = standard('#3a2b22', { roughness: 0.6, emissive: '#1a120d', emissiveIntensity: 0.6 });
   const boots = [mother.shins.left, mother.shins.right].map((shin) => {
@@ -668,23 +727,31 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
         [shawl, pose.props.shawl],
         [boots[0]!, pose.props.boots],
         [boots[1]!, pose.props.boots],
+        [armful, pose.props.wood],
       ] as const) {
         part.visible = amount > 0.02;
         part.scale.setScalar(Math.max(0.001, amount));
       }
+      heap.forEach((pair, index) => {
+        const amount = THREE.MathUtils.clamp(pose.home.heap * heap.length - index, 0, 1);
+        pair.visible = amount > 0.02;
+        pair.scale.setScalar(Math.max(0.001, amount));
+      });
+      // Towards her hands, lying on her forearms.
+      if (armful.visible) inArms(mother, 0.65, armful.position);
       kitchen.dough.scale.set(1.3 * (1 + 0.12 * pose.props.dough * Math.sin(time * 13)), 0.55 * (1 - 0.14 * pose.props.dough * Math.sin(time * 13)), 1);
 
       // The log: whole until the axe lands, then in two halves that fall away, then a fresh one.
       const chop = pose.props.axe > 0.5 ? pose.cycle : 0.3;
-      const split = smooth(0.62, 0.72, chop);
+      const parted = smooth(0.62, 0.72, chop);
       const whole = chop < 0.62 ? smooth(0.02, 0.18, chop) : 0;
       log.visible = whole > 0.02;
       log.scale.setScalar(Math.max(0.001, pose.props.axe > 0.5 ? whole : 1));
       for (const { half, side } of halves) {
         const gone = 1 - smooth(0.84, 0.97, chop);
         half.visible = chop >= 0.62 && gone > 0.02;
-        half.position.set(block + side * split * 0.3, BEACH + 0.67 - smooth(0.66, 0.86, chop) * 0.55, 0);
-        half.rotation.z = -side * split * 1.35;
+        half.position.set(block + side * parted * 0.3, BEACH + 0.67 - smooth(0.66, 0.86, chop) * 0.55, BLOCK_Z);
+        half.rotation.z = -side * parted * 1.35;
         half.scale.setScalar(Math.max(0.001, gone));
       }
 

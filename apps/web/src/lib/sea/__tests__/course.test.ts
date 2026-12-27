@@ -12,7 +12,8 @@ describe('the course of a crossing', () => {
     const at = (far: number) => sceneAt({ ...course, far });
     expect([at(0), at(COURSE.sharks), at(COURSE.interlude), at(COURSE.sign)]).toEqual(['calm', 'sharks', 'rescue', 'sign']);
     expect(sceneAt({ ...course, leg: -1, far: COURSE.interlude })).toBe('sight');
-    expect(sceneAt({ ...course, leg: -1, sight: 0, far: COURSE.interlude })).toBe('sharks');
+    expect(sceneAt({ ...course, leg: -1, sight: 0, far: COURSE.interlude })).toBe('wood');
+    expect(sceneAt({ ...course, leg: -1, sight: 0, far: COURSE.interlude - 1 })).toBe('sharks');
   });
 
   it('measures each way from the harbour left behind', () => {

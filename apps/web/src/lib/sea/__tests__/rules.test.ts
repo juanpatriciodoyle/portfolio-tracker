@@ -19,6 +19,8 @@ function atSea(x = 40): World {
   startNight(world);
   world.boat.x = x;
   world.director.arrival = Number.POSITIVE_INFINITY;
+  // Her window has had its showing for the lantern, so a bite here holds nothing off.
+  world.glimpse.done.push('send');
   return world;
 }
 

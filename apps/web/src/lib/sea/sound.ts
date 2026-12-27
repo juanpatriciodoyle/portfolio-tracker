@@ -7,7 +7,6 @@ import { BOAT } from './boat';
 import { farOn } from './course';
 import { piecesOf, workingOf, type Lock } from './locks/lock';
 import { clamp, smooth } from './math';
-import type { SquidMode } from './threats/squid';
 import { breathOf, stirring, type WeatherKind } from './weather';
 import { PLACES, type SeaEvent, type SeaEventType, type World } from './world';
 
@@ -28,15 +27,12 @@ export const SHORE = { crickets: 24, fire: 14, sight: 16 } as const;
 /** Seconds of the morning through which the dance's tune goes on. */
 export const DANCE_ON = 12;
 
-/** The squid is about them: no time for a tune. */
-const SQUID_ABOUT: readonly SquidMode[] = ['deep', 'arms', 'eye'];
-
 export function musicOf({ phase, since, boat, weather, course }: World): Music {
   if (phase === 'dawn' || (phase === 'morning' && since < DANCE_ON)) return 'home';
   if (phase !== 'out' && phase !== 'back') return 'none';
   // Once home has been seen, drifting back does not lose the tune.
   const seen = phase === 'back' && Math.max(course.far, farOn(-1, boat.x)) >= farOn(-1, PLACES.homeHarbour + SHORE.sight);
-  if (seen && !SQUID_ABOUT.includes(weather.squid.mode)) return 'home';
+  if (seen) return 'home';
   return stirring(weather) ? 'none' : 'calm';
 }
 

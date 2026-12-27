@@ -2,11 +2,10 @@
  * How the weather looks: each danger fades in as it comes and out as it goes, what the light falls on brightens, and
  * nothing is ever moved while it can be seen. Stepped with the rules; the drawing reads only the plain numbers.
  */
-import { clamp, feel, lerp, pull, smooth, spring, towards, wrapAngle, type Spring } from './math';
+import { clamp, feel, lerp, pull, spring, wrapAngle, type Spring } from './math';
 import { CRACK } from './threats/crack';
 import { JELLY } from './threats/jelly';
 import { REEF } from './threats/reef';
-import { SQUID } from './threats/squid';
 import { RIDGES, stillSea, type Sea } from './water';
 import { iceOf } from './weather';
 import type { World } from './world';
@@ -27,8 +26,6 @@ export interface WeatherLook {
   jellies: Shown[];
   cracks: Shown[];
   orca: Shown & { x: number; y: number; yaw: Spring; pitch: Spring; jaw: Spring; swim: number };
-  spout: Shown & { spin: number };
-  squid: Shown & { open: Spring; x: number; arms: (Shown & { rise: Spring; bend: Spring; x: number; side: 1 | -1 })[] };
   paper: Spring;
   /** The white of a lightning flash, and where it struck: moved only while unseen. */
   flash: Spring;
@@ -43,8 +40,6 @@ export const newWeatherLook = (): WeatherLook => ({
   jellies: Array.from({ length: JELLY.count }, shown),
   cracks: Array.from({ length: CRACK.count }, shown),
   orca: { ...shown(), x: 0, y: -6, yaw: spring(), pitch: spring(), jaw: spring(), swim: 0 },
-  spout: { ...shown(), spin: 0 },
-  squid: { ...shown(), open: spring(), x: 0, arms: Array.from({ length: SQUID.count }, () => ({ ...shown(), rise: spring(), bend: spring(), x: 0, side: 1 as const })) },
   paper: spring(),
   flash: spring(),
   bolt: 0,
@@ -91,27 +86,6 @@ export function stepWeatherLook(look: WeatherLook, world: World, playing: boolea
   seen.x = orca.x;
   seen.y = orca.y;
 
-  fade(look.spout, playing && weather.spout.on, weather.spout.lit, seconds, 0.7);
-  look.spout.spin += 7 * seconds;
-
-  const { squid } = weather;
-  const under = squid.mode === 'deep' || squid.mode === 'arms' || squid.mode === 'eye' || (squid.mode === 'leave' && squid.time < 0.8);
-  fade(look.squid, playing && under, squid.lit, seconds, 0.8);
-  if (look.squid.alpha.x < 0.02) look.squid.x = squid.x;
-  else look.squid.x = towards(look.squid.x, squid.x, 8 * seconds);
-  pull(look.squid.open, squid.mode === 'eye' ? 1 : squid.mode === 'deep' || squid.mode === 'arms' ? 0.22 : 0, feel(0.6, 0.8), seconds);
-  squid.arms.forEach((arm, index) => {
-    const view = look.squid.arms[index]!;
-    const out = playing && arm.mode !== 'off' && !(arm.mode === 'back' && arm.time > SQUID.back * 0.6);
-    fade(view, out, arm.lit, seconds, 0.3);
-    const x = squid.x + arm.offset;
-    if (view.alpha.x < 0.02) Object.assign(view, { x, side: arm.offset >= 0 ? 1 : -1 });
-    else view.x = towards(view.x, x, 9 * seconds);
-    pull(view.rise, arm.mode === 'rise' ? smooth(0, SQUID.rise * 0.7, arm.time) : arm.mode === 'slap' ? 0.75 : 0, feel(0.35, 0.8), seconds);
-    // It winds back, then comes down on the boat.
-    pull(view.bend, arm.mode === 'slap' ? 1 : arm.mode === 'rise' ? -0.3 * smooth(SQUID.rise * 0.6, SQUID.rise, arm.time) : 0, feel(arm.mode === 'slap' ? 0.22 : 0.4, 0.85), seconds);
-  });
-
   pull(look.paper, playing && (paper.mode === 'flying' || (paper.mode === 'caught' && paper.time < 0.2)) ? 1 : 0, feel(0.4, 1), seconds);
   // A new strike is placed while nothing of the last one shows.
   if (look.flash.x < 0.02) look.bolt = weather.bolt;
@@ -129,8 +103,6 @@ export interface WeatherPose {
   jellies: { x: number; y: number; alpha: number; lit: number }[];
   cracks: { x: number; open: number; alpha: number; lit: number }[];
   orca: { x: number; y: number; yaw: number; pitch: number; jaw: number; swim: number; alpha: number; lit: number };
-  spout: { x: number; lift: number; spin: number; alpha: number; lit: number };
-  squid: { x: number; open: number; alpha: number; lit: number; arms: { x: number; offset: number; rise: number; bend: number; alpha: number; lit: number }[] };
   paper: { x: number; y: number; alpha: number };
 }
 
@@ -153,8 +125,6 @@ export const newWeatherPose = (): WeatherPose => ({
   jellies: Array.from({ length: JELLY.count }, () => ({ ...faded(), y: -5 })),
   cracks: Array.from({ length: CRACK.count }, () => ({ ...faded(), open: 0 })),
   orca: { x: 0, y: -6, yaw: 0, pitch: 0, jaw: 0, swim: 0, alpha: 0, lit: 0 },
-  spout: { x: 0, lift: 0, spin: 0, alpha: 0, lit: 0 },
-  squid: { x: 0, open: 0, alpha: 0, lit: 0, arms: Array.from({ length: SQUID.count }, () => ({ x: 0, offset: 1, rise: 0, bend: 0, alpha: 0, lit: 0 })) },
   paper: { x: 0, y: 0, alpha: 0 },
 });
 
@@ -181,18 +151,5 @@ export function captureWeather(world: World, look: WeatherLook, sea: SeaPose, ou
   weather.cracks.forEach((crack, index) => Object.assign(out.cracks[index]!, { x: crack.x, open: crack.open, alpha: unit(look.cracks[index]!.alpha), lit: unit(look.cracks[index]!.lit) }));
   const { orca } = look;
   Object.assign(out.orca, { x: orca.x, y: orca.y, yaw: orca.yaw.x, pitch: orca.pitch.x, jaw: unit(orca.jaw), swim: orca.swim, alpha: unit(orca.alpha), lit: unit(orca.lit) });
-  Object.assign(out.spout, { x: weather.spout.x, lift: weather.spout.lift, spin: look.spout.spin, alpha: unit(look.spout.alpha), lit: unit(look.spout.lit) });
-  const { squid } = look;
-  Object.assign(out.squid, { x: squid.x, open: unit(squid.open), alpha: unit(squid.alpha), lit: unit(squid.lit) });
-  squid.arms.forEach((arm, index) => {
-    Object.assign(out.squid.arms[index]!, {
-      x: arm.x,
-      offset: arm.side,
-      rise: unit(arm.rise),
-      bend: clamp(arm.bend.x, -1, 1.2),
-      alpha: unit(arm.alpha),
-      lit: unit(arm.lit),
-    });
-  });
   Object.assign(out.paper, { x: world.paper.x, y: world.paper.y + world.sea.tide, alpha: unit(look.paper) });
 }

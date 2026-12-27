@@ -97,14 +97,14 @@ describe('the soundscape', () => {
     expect(stage('on')).toBe('none');
   });
 
-  it('strikes up the taquirari as home comes into sight, unless the squid has them', () => {
+  it('strikes up the taquirari as home comes into sight, storm or no storm', () => {
     const near = PLACES.homeHarbour + SHORE.sight;
     expect(soundscape(at('back', near, weathered('waves', -1))).music).toBe('home');
     expect(soundscape(at('back', near + 1, weathered('waves', -1))).music).toBe('none');
     // Seen once, it is not lost by drifting back.
     const drifted = at('back', near + 5, (world) => (weathered('waves', -1)(world), Object.assign(world.course, { leg: -1, far: PLACES.islandHarbour - near })));
     expect(soundscape(drifted).music).toBe('home');
-    expect(soundscape(at('back', near, (world) => (weathered('hurricane', -1)(world), (world.weather.squid.mode = 'arms')))).music).toBe('none');
+    expect(soundscape(at('back', near, weathered('hurricane', -1))).music).toBe('home');
     // On the way out home is behind them.
     expect(soundscape(at('out', near)).music).toBe('calm');
   });

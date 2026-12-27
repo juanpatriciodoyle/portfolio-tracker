@@ -309,6 +309,26 @@ export const cranking = (angle: number): Angles => ({
 
 export const embracing: Angles = { ...kneeling(0.34), armL: 1.45, elbowL: 0.5, armR: 1.3, elbowR: 0.65, nod: 0.1 };
 
+/** Split wood lies across her arms: held level, whatever her legs are about, so that it stays clear of her face. */
+export const withArmful = (under: Angles): Angles => ({ ...under, lean: -0.06, armL: 0.3, elbowL: 1.45, armR: 0.3, elbowR: 1.45 });
+/** Knees bent at the oven's mouth, or the fire, putting it in. */
+export const stoking: Angles = { lean: 0.6, nod: 0.15, legL: 0.4, kneeL: -0.6, legR: -0.15, kneeR: -0.4, drop: 0.28, armL: 0.65, elbowL: 0.4, armR: 0.65, elbowR: 0.4 };
+
+/** Down on her knees in the shallows, holding out what the turtle eats. */
+export const feeding = (time: number): Angles => ({ ...kneeling(0.5), lean: 0.75, nod: 0.1, armR: 0.8 + Math.sin(time * 2.4) * 0.06, elbowR: 0.15, armL: 0.5, elbowL: 0.6 });
+
+/** The tray level between her hands, whatever her legs are about. `bent` 1 as she holds it down to one of them. */
+export const withTray = (under: Angles, bent = 0): Angles => ({
+  ...under,
+  lean: 0.03 + 0.3 * bent,
+  drop: (under.drop ?? 0) + 0.14 * bent,
+  ...(bent > 0 ? { legL: 0.3, kneeL: -0.5, legR: -0.1, kneeR: -0.35 } : {}),
+  armL: 0.35,
+  elbowL: 1.25,
+  armR: 0.35,
+  elbowR: 1.25,
+});
+
 /** Sat on the sand, soaked. */
 export const onSand = (drop: number): Angles => ({ lean: 0.18, nod: 0.25, legL: 1.62, kneeL: -0.35, legR: 1.5, kneeR: -0.9, armL: 0.55, elbowL: 0.9, armR: 0.5, elbowR: 1.1, drop });
 

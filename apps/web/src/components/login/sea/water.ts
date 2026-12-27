@@ -113,8 +113,6 @@ export interface WaterValues {
   cracks: readonly { x: number; open: number; alpha: number; lit: number }[];
   /** The orca's shadow under the ice. */
   shadow: { x: number; alpha: number; lit: number };
-  /** Where a waterspout touches the sea, and how far it has lifted. */
-  spout: { x: number; lift: number; alpha: number; lit: number };
   rain: number;
 }
 
@@ -269,7 +267,6 @@ export function makeWater(): WaterModel {
     uRain: { value: 0 },
     uCracks: { value: Array.from({ length: CRACKS }, () => new THREE.Vector4()) },
     uShadow: { value: new THREE.Vector3() },
-    uSpout: { value: new THREE.Vector4() },
     uBoat: { value: new THREE.Vector4(0, 1, 0, 0) },
     uAir: { value: 0 },
     uRipple: { value: tiles.ripple },
@@ -301,7 +298,7 @@ export function makeWater(): WaterModel {
       ${NOISE}
       uniform vec3 uMoonDirection, uLampAt[${LAMPS}], uLampColor[${LAMPS}];
       uniform float uMoonLit, uAir, uReflect, uIce, uRain;
-      uniform vec4 uBoat, uRings[${RINGS}], uCracks[${CRACKS}], uSpout;
+      uniform vec4 uBoat, uRings[${RINGS}], uCracks[${CRACKS}];
       uniform vec3 uShadow;
       uniform vec2 uShoreAway, uViewport;
       uniform sampler2D uRipple, uShore, uReflection;
@@ -379,12 +376,6 @@ export function makeWater(): WaterModel {
         // Foam: on the crests, along the hull and round every shore.
         foam += smoothstep(0.17, 0.27, vWorld.y - uTide) * smoothstep(0.5, 0.68, grain) * 0.8 * (1.0 - uIce);
         foam += crest * smoothstep(0.3, 0.62, grain + crest * 0.25) * 1.1;
-        // Churned white where the spout touches.
-        if (uSpout.z > 0.01) {
-          float d = length(vec2(x - uSpout.x, p.y * 1.3));
-          float down = (1.0 - uSpout.y) * uSpout.z;
-          foam += down * (exp(-pow((d - 0.9 - 0.2 * sin(uTime * 5.0)) * 2.0, 2.0)) + smoothstep(1.3, 0.2, d) * smoothstep(0.3, 0.6, grain));
-        }
         vec2 rel = p - vec2(uBoat.x, 0.0);
         vec2 hull = vec2(rel.x * uBoat.y - rel.y * uBoat.z, rel.x * uBoat.z + rel.y * uBoat.y);
         float around = length(hull / vec2(2.3, 0.92));
@@ -600,7 +591,6 @@ export function makeWater(): WaterModel {
       shared.uRain.value = values.rain;
       values.cracks.forEach((crack, i) => shared.uCracks.value[i]!.set(crack.x, crack.open, crack.alpha, crack.lit));
       shared.uShadow.value.set(values.shadow.x, values.shadow.alpha, values.shadow.lit);
-      shared.uSpout.value.set(values.spout.x, values.spout.lift, values.spout.alpha, values.spout.lit);
       shared.uBoat.value.set(boat.x, Math.cos(boat.yaw), Math.sin(boat.yaw), boat.speed);
       shared.uAir.value = boat.air;
       shared.uShoreAway.value.set(values.shores.home, values.shores.island);

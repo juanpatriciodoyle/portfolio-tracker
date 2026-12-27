@@ -6,6 +6,7 @@ import { newBoat, type Boat, type Helm } from './boat';
 import { newCourse, type Course } from './course';
 import { newCrab, type Crab } from './crab';
 import { newCue, type CueState } from './cueState';
+import { newGlimpse, type Glimpse } from './glimpse';
 import { newKept, type Kept } from './keep';
 import { newRescue, noneAboard, type Aboard, type Rescue } from './rescue';
 import { newSight, type Sight } from './sight';
@@ -25,7 +26,7 @@ export const LIVES = 3;
 
 export const PLACES = {
   line: -11.6,
-  chopping: -9.4,
+  chopping: -8.45,
   house: -6.6,
   fire: -2.9,
   beach: 1.5,
@@ -42,6 +43,9 @@ export const PLACES = {
   crank: 160.8,
   lighthouse: 163.2,
 } as const;
+
+/** How far towards us of the line she walks the chopping block stands, so that it hides nothing behind it. */
+export const BLOCK_Z = 0.4;
 
 /** Heights of the wooden decks and of the rock the lighthouse stands on, above still water. */
 export const DECK = 0.48;
@@ -107,6 +111,8 @@ export interface World {
   sea: Sea;
   weather: Weather;
   paper: Paper;
+  /** The round window on her: rules, so that nothing comes while it is open. */
+  glimpse: Glimpse;
   /** This trip's friend adrift and those now with them; its rare sight; and the crab below. */
   rescue: Rescue;
   aboard: Aboard;
@@ -201,6 +207,7 @@ export function newWorld(night: number, bag: readonly WeatherKind[] = [], last: 
     sea: { ...stillSea(), ridges: weather.waves },
     weather,
     paper: newPaper(),
+    glimpse: newGlimpse(),
     rescue: newRescue(),
     aboard: noneAboard(),
     sight: newSight(),

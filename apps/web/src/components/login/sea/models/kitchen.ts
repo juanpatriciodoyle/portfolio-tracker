@@ -40,6 +40,25 @@ function wall(wide: number, tall: number): THREE.BufferGeometry {
   return tiled(geometry, 1.3);
 }
 
+/**
+ * A salteña: a plump half moon standing on its flat side at the origin, its braided edge along the top. Each call makes
+ * materials of its own, since what is in the house's tree is cut at the waterline and what is in the others' hands is not.
+ */
+export function makeSaltena(): THREE.Group {
+  const crust = standard('#d8933c', { emissive: '#c07722', emissiveIntensity: 0.3, roughness: 0.6 });
+  const braid = standard('#a9611f', { emissive: '#8a4a14', emissiveIntensity: 0.35, roughness: 0.6 });
+  const folded = joiner();
+  folded.add(crust, new THREE.SphereGeometry(0.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.05, 0.95, 0.62));
+  folded.add(braid, new THREE.TorusGeometry(0.07, 0.015, 6, 16, Math.PI).translate(0, 0.005, 0));
+  for (let k = 1; k < 6; k += 1) {
+    const angle = (k / 6) * Math.PI;
+    folded.add(braid, new THREE.SphereGeometry(0.018, 6, 6).translate(Math.cos(angle) * 0.072, Math.sin(angle) * 0.072 + 0.005, 0));
+  }
+  const out = new THREE.Group();
+  folded.build(out);
+  return out;
+}
+
 export function makeKitchen(random: () => number): Kitchen {
   const root = new THREE.Group();
   const join = joiner();
@@ -150,19 +169,8 @@ export function makeKitchen(random: () => number): Kitchen {
   dough.scale.set(1.3, 0.55, 1);
   root.add(dough);
 
-  // Each salteña: a plump half moon with its braided edge along the top.
-  const crust = standard('#d8933c', { emissive: '#c07722', emissiveIntensity: 0.3, roughness: 0.6 });
-  const braid = standard('#a9611f', { emissive: '#8a4a14', emissiveIntensity: 0.35, roughness: 0.6 });
-  const folded = joiner();
-  folded.add(crust, new THREE.SphereGeometry(0.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.05, 0.95, 0.62));
-  folded.add(braid, new THREE.TorusGeometry(0.07, 0.015, 6, 16, Math.PI).translate(0, 0.005, 0));
-  for (let k = 1; k < 6; k += 1) {
-    const angle = (k / 6) * Math.PI;
-    folded.add(braid, new THREE.SphereGeometry(0.018, 6, 6).translate(Math.cos(angle) * 0.072, Math.sin(angle) * 0.072 + 0.005, 0));
-  }
   // Folded once, and the rest made like it.
-  const first = new THREE.Group();
-  folded.build(first);
+  const first = makeSaltena();
   const saltenas = [0.62, 0.79, 1.42, 1.56, 0.96].map((x, index) => {
     const one = index === 0 ? first : first.clone();
     one.position.set(x, tableTop + 0.035, 0.06);

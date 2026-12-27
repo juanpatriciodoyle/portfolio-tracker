@@ -1,7 +1,7 @@
-/** Every trip won adds one thing at home, and it stays. */
+/** Every trip won adds two things at home, and they stay. */
 import { describe, expect, it } from 'vitest';
 import type { View } from '../camera';
-import { GIFTS, inTurn, toborochiAt } from '../gifts';
+import { GIFTS, inTurn, isWon, toborochiAt } from '../gifts';
 import { newKept } from '../keep';
 import { newLook, stepLook } from '../look';
 import { capture, newPose } from '../pose';
@@ -23,29 +23,42 @@ function home(trips: number) {
   return { world, after };
 }
 
-const won = (trips: number) => GIFTS.map((_, index) => (index < trips ? 1 : 0));
+const won = (trips: number) => GIFTS.map((_, index) => (index < trips * 2 ? 1 : 0));
 
 describe('home grows', () => {
-  it('has from the first frame what other nights won', () => {
-    for (let trips = 0; trips <= GIFTS.length + 1; trips += 1) expect(home(trips).after(STEP)).toEqual(won(trips));
+  it('brings two things with each trip won, the oven with the third, and all of them after five', () => {
+    const brought = [1, 2, 3, 4, 5].map((trips) => GIFTS.filter((gift) => isWon(gift, trips) && !isWon(gift, trips - 1)));
+    expect(brought).toEqual([
+      ['patuju', 'hammock'],
+      ['fileteado', 'lights'],
+      ['oven', 'swing'],
+      ['sapling', 'macaw'],
+      ['telescope', 'blossom'],
+    ]);
   });
 
-  it('adds the next thing with each trip won, gently, and keeps all the others', () => {
+  it('has from the first frame what other trips won', () => {
+    for (let trips = 0; trips <= GIFTS.length / 2 + 1; trips += 1) expect(home(trips).after(STEP)).toEqual(won(trips));
+  });
+
+  it('adds the next two with each trip won, gently, and keeps all the others', () => {
     const { world, after } = home(0);
     after(STEP);
-    for (let trips = 1; trips <= GIFTS.length; trips += 1) {
+    for (let trips = 1; trips <= GIFTS.length / 2; trips += 1) {
       world.memory.trips = trips;
-      let last = 0;
+      let last = [0, 0];
       for (let frame = 0; frame < 240; frame += 1) {
         const gifts = after(1 / 60);
-        const coming = gifts[trips - 1]!;
-        expect(coming - last).toBeLessThan(0.1);
-        expect(coming).toBeGreaterThanOrEqual(last - 0.001);
-        expect(gifts.slice(0, trips - 1).every((gift) => gift > 0.999)).toBe(true);
-        expect(gifts.slice(trips).every((gift) => gift === 0)).toBe(true);
+        const coming = gifts.slice(2 * trips - 2, 2 * trips);
+        coming.forEach((gift, index) => {
+          expect(gift - last[index]!).toBeLessThan(0.1);
+          expect(gift).toBeGreaterThanOrEqual(last[index]! - 0.001);
+        });
+        expect(gifts.slice(0, 2 * trips - 2).every((gift) => gift > 0.999)).toBe(true);
+        expect(gifts.slice(2 * trips).every((gift) => gift === 0)).toBe(true);
         last = coming;
       }
-      expect(last).toBeGreaterThan(0.999);
+      expect(Math.min(...last)).toBeGreaterThan(0.999);
     }
   });
 });

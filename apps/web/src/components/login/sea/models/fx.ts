@@ -1,7 +1,6 @@
 /**
- * Spray, bubbles, blood, smoke and sparks: the splash of a blow or an orca through the ice, the crest of a breaking
- * wave and the foot of a waterspout. Each mote grows from nothing and fades away; none of it
- * changes the game.
+ * Spray, bubbles, blood, smoke and sparks: the splash of a blow or an orca through the ice, and the crest of a
+ * breaking wave. Each mote grows from nothing and fades away; none of it changes the game.
  */
 import * as THREE from 'three';
 import type { Pose } from '../../../../lib/sea/pose';
@@ -143,7 +142,7 @@ export function makeFx(blood: THREE.Color): Fx {
   const plankton = new THREE.Color('#4cc9ff');
   const starry = new THREE.Color('#dfe9ff');
   let lastBoat = Number.NaN;
-  const owed = { bubbles: [0, 0], glow: [0, 0], fin: 0, wake: 0, chimney: 0, fire: 0, sparks: 0, star: 0, spout: 0, crest: 0, reef: 0 };
+  const owed = { bubbles: [0, 0], glow: [0, 0], fin: 0, wake: 0, chimney: 0, fire: 0, sparks: 0, star: 0, crest: 0, reef: 0 };
   /** Where the water stands, for splashes that only know where along the sea they are. */
   let tide = 0;
   const last = [new THREE.Vector2(), new THREE.Vector2()];
@@ -202,7 +201,7 @@ export function makeFx(blood: THREE.Color): Fx {
       const time = pose.time;
       const sea = pose.sea;
       tide = sea.tide;
-      const every = (key: 'fin' | 'wake' | 'chimney' | 'fire' | 'sparks' | 'star' | 'spout' | 'crest' | 'reef', rate: number, emit: () => void) => {
+      const every = (key: 'fin' | 'wake' | 'chimney' | 'fire' | 'sparks' | 'star' | 'crest' | 'reef', rate: number, emit: () => void) => {
         owed[key] += rate * seconds;
         while (owed[key] >= 1) {
           owed[key] -= 1;
@@ -286,15 +285,6 @@ export function makeFx(blood: THREE.Color): Fx {
             spray.emit({ x: reef.x + (random() - 0.5) * 0.9, y: waveHeight(reef.x, 0, time, sea) + 0.02, z: random() * 0.6, vx: (random() - 0.5) * 0.7, vy: 0.25 + random() * 0.6, fall: 1.6, life: 0.6 + random() * 0.6, size: 0.05 + random() * 0.09, alpha: 0.55, color: foam }),
           );
         }
-      }
-
-      // Spray torn off the foot of a waterspout while it touches.
-      const { spout } = pose.weather;
-      if (spout.alpha > 0.4 && spout.lift < 0.5) {
-        every('spout', 60 * spout.alpha, () => {
-          const side = random() * 2 - 1;
-          spray.emit({ x: spout.x + side * 0.9, y: sea.tide + 0.05, z: random() - 0.4, vx: side * (0.6 + random() * 2), vy: 1.2 + random() * 3, fall: 6, life: 0.5 + random() * 0.6, size: 0.06 + random() * 0.14, alpha: 0.7, color: random() < 0.5 ? white : foam });
-        });
       }
 
       // And off the lip of a wave about to break.

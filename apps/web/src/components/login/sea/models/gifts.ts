@@ -5,12 +5,13 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { amountOf, inTurn, toborochiAt } from '../../../../lib/sea/gifts';
+import { amountOf, CLAY_OVEN, inTurn, toborochiAt } from '../../../../lib/sea/gifts';
 import { homeHeight } from '../../../../lib/sea/ground';
 import { skin } from '../../../../lib/sea/hull';
 import { smooth } from '../../../../lib/sea/math';
 import type { Pose } from '../../../../lib/sea/pose';
 import { DECK, PLACES } from '../../../../lib/sea/world';
+import { makeFire } from './fire';
 import { selfLit } from './friends';
 import { FLOOR, Z } from './house';
 import { dice, glowSprite, mesh, paint, solid, standard, type Palette } from './materials';
@@ -508,8 +509,11 @@ function makeToborochi({ bark, painted }: Materials) {
 
 // A clay oven, left of the house.
 
+/** The puffs of smoke in the air at once. */
+const PUFFS = 8;
+
 function makeOven({ brick, adobe, wood }: Materials, halo: THREE.Texture) {
-  const root = named('oven', onGround(-9.76, -1.7));
+  const root = named('oven', onGround(CLAY_OVEN.x, CLAY_OVEN.z));
   const floor = 0.62;
   const dome = new THREE.SphereGeometry(0.46, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.08, 1).translate(0, floor, 0);
   // The short throat that juts from the dome, open towards us.
@@ -524,20 +528,43 @@ function makeOven({ brick, adobe, wood }: Materials, halo: THREE.Texture) {
   glow.position.set(0, floor + 0.08, 0.6);
   // The baker's paddle, leant against it.
   const paddle = [strut(at(0.72, -0.02, 0.45), at(0.53, 1.12, 0.3), 0.018), new THREE.BoxGeometry(0.2, 0.24, 0.022).rotateZ(0.165).translate(0.505, 1.24, 0.29)];
+  // Fed, flames lick out of its mouth and smoke goes up from the flue.
+  const flames = makeFire();
+  flames.root.position.set(0, floor - 0.02, 0.56);
+  flames.root.scale.setScalar(0.42);
+  const flueTop = at(-0.12, floor + 0.66, -0.14);
+  const puffs = Array.from({ length: PUFFS }, () => {
+    const puff = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: '#8a94a4', transparent: true, opacity: 0, depthWrite: false, fog: false }));
+    puff.renderOrder = 6;
+    return puff;
+  });
   root.add(
     merged([...plinth, arch].map((shape) => tiled(shape, 0.7)), brick),
     merged([dome, throat, flue, lip].map((shape) => tiled(shape, 0.9)), adobe),
     merged(paddle.map((shape) => tiled(shape, 0.6)), wood),
     mouth,
     glow,
+    flames.root,
+    ...puffs,
   );
   return {
     root,
-    set(amount: number, time: number) {
+    /** `heat` 0 is banked down, 1 just fed. */
+    set(amount: number, heat: number, time: number) {
       grow(root, amount);
       const flicker = 0.9 + 0.1 * Math.sin(time * 7.3) * Math.sin(time * 3.1);
-      embers.emissiveIntensity = 1.7 * flicker;
-      (glow.material as THREE.SpriteMaterial).opacity = 0.34 * amount * flicker;
+      embers.emissiveIntensity = (1.7 + 2.3 * heat) * flicker;
+      (glow.material as THREE.SpriteMaterial).opacity = (0.34 + 0.46 * heat) * amount * flicker;
+      glow.scale.setScalar(0.95 + 0.65 * heat);
+      flames.set(heat, time);
+      puffs.forEach((puff, index) => {
+        const part = (time * 0.32 + index / PUFFS) % 1;
+        puff.visible = heat > 0.01;
+        puff.position.set(flueTop.x + part * 0.5 + Math.sin(time + index * 2) * 0.06 * part, flueTop.y + part * 1.5, flueTop.z);
+        puff.scale.setScalar(0.14 + part * 0.6);
+        // Come and gone at nothing.
+        puff.material.opacity = heat * 0.34 * Math.min(1, part * 7) * (1 - part) ** 1.3;
+      });
     },
   };
 }
@@ -821,14 +848,14 @@ export function makeGifts(palette: Palette, halo: THREE.Texture): GiftsModel {
   return {
     ashore,
     aboard,
-    set({ gifts, time }) {
+    set({ gifts, home, time }) {
       patuju.set(amountOf(gifts, 'patuju'));
       hammock.set(amountOf(gifts, 'hammock'), time);
       fileteado.set(amountOf(gifts, 'fileteado'));
       lights.set(amountOf(gifts, 'lights'), time);
       swing.set(amountOf(gifts, 'swing'), time);
       tree.set(amountOf(gifts, 'sapling'), amountOf(gifts, 'blossom'), time);
-      oven.set(amountOf(gifts, 'oven'), time);
+      oven.set(amountOf(gifts, 'oven'), home.clay, time);
       macaw.set(amountOf(gifts, 'macaw'), time);
       telescope.set(amountOf(gifts, 'telescope'), time);
     },

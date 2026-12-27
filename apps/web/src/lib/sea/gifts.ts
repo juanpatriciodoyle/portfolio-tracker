@@ -1,8 +1,16 @@
-/** What home grows by: one thing for each trip won, in this order, and kept for good. */
+/** What home grows by: two things for each trip won, in this order, kept until the page is reloaded. */
 import { lerp, smooth } from './math';
 
-export const GIFTS = ['patuju', 'hammock', 'fileteado', 'lights', 'swing', 'sapling', 'oven', 'macaw', 'telescope', 'blossom'] as const;
+export const GIFTS = ['patuju', 'hammock', 'fileteado', 'lights', 'oven', 'swing', 'sapling', 'macaw', 'telescope', 'blossom'] as const;
 export type Gift = (typeof GIFTS)[number];
+
+export const GIFTS_A_TRIP = 2;
+
+/** Where the clay oven stands, once won. Its mouth looks towards us. */
+export const CLAY_OVEN = { x: -9.76, z: -1.7 } as const;
+
+/** Whether that many trips won have brought it. */
+export const isWon = (gift: Gift, trips: number): boolean => GIFTS.indexOf(gift) < trips * GIFTS_A_TRIP;
 
 /** How far one of them has come in, from a list in the order of `GIFTS`. */
 export const amountOf = (gifts: readonly number[], gift: Gift): number => gifts[GIFTS.indexOf(gift)] ?? 0;

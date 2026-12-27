@@ -4,12 +4,38 @@
  * turns the asado on its iron cross over the fire and makes salteñas in the kitchen. When weather comes she sees to the
  * house, its own way for each weather.
  */
+import { CLAY_OVEN } from './gifts';
 import { towards, wrapAngle } from './math';
 import type { WeatherKind } from './weather';
 import { BEACH, PLACES } from './world';
+import { ASHORE } from './rescue';
 
-export type Chore = 'washing' | 'fishing' | 'asado' | 'chopping' | 'baking' | 'porch';
+/** What she may turn to, and what follows chopping: the pieces gathered, then carried off and put in to burn. */
+export type Chore = 'washing' | 'fishing' | 'asado' | 'chopping' | 'baking' | 'porch' | 'gather' | 'stoke';
 export const CHORES: readonly Chore[] = ['washing', 'fishing', 'asado', 'chopping', 'baking', 'porch'];
+/** The chores of one load of wood: none is dropped for the asado's turn. */
+const WOOD: readonly Chore[] = ['chopping', 'gather', 'stoke'];
+/** Seconds to gather the pieces, and to put them in. */
+export const GATHER_SECONDS = 1.4;
+export const STOKE_SECONDS = 1.8;
+/** How long she goes on chopping while she waits to be told it is enough. */
+const UNTIL_TOLD = 30;
+/** Where she stands at the clay oven, beside its mouth, and how far in from the line she walks. */
+export const AT_OVEN = { x: CLAY_OVEN.x + 0.85, z: -0.45 } as const;
+
+/** Where each sits by the fire to eat, after the dance. */
+export const DINNER = { father: PLACES.fire + 1.05, twinA: PLACES.fire - 1.7, twinB: PLACES.fire + 1.8, mother: PLACES.fire - 0.9 } as const;
+/** Who she takes a salteña to, in this order, where she stands for it, behind them, and which way she turns. */
+export const SERVING = [
+  { who: 'twinA', x: DINNER.twinA + 0.5, facing: -1 },
+  { who: 'father', x: DINNER.father - 0.5, facing: 1 },
+  { who: 'twinB', x: DINNER.twinB - 0.4, facing: 1 },
+] as const;
+/** Seconds to feed the turtle, to fold the salteñas, to hand one over, and at the meal before she gets up again. */
+export const FEED_SECONDS = 2.6;
+export const FOLD_SECONDS = 5;
+export const HAND_SECONDS = 0.9;
+export const DINE_SECONDS = 9;
 
 /** The floor of the house, above the water. */
 export const HOUSE_FLOOR = 1.07;
@@ -39,21 +65,27 @@ export function onTheWay(metres: number): { x: number; y: number; z: number; yaw
  * What calls her away from it: to wave, to meet them, to eat with them by the fire, to nurse them; and for a moment, a
  * hit at sea, the lighthouse lit, a falling star, or a paper lantern to send.
  */
-export type Errand = 'greet' | 'wave' | 'meet' | 'comfort' | 'feast' | 'alarm' | 'cheer' | 'point' | 'send' | null;
+export type Errand = 'greet' | 'wave' | 'meet' | 'comfort' | 'feast' | 'alarm' | 'cheer' | 'point' | 'send'
+  // After the dance, in this order: the asado back out, the turtle fed, the salteñas made and served, the feast, and then
+  // the washing a flood or a storm made her take in.
+  | 'asado' | 'turtle' | 'saltenas' | 'serve' | 'hang' | null;
 
-/** What a weather asks of her. */
-export type Task = 'bringIn' | 'shelter' | 'watch' | 'mussels' | 'saveAsado' | 'indoors' | 'shovel' | 'feed' | 'brew';
+/** What a weather asks of her, and putting back what she took in against one. */
+export type Task = 'bringIn' | 'shelter' | 'watch' | 'mussels' | 'saveAsado' | 'indoors' | 'shovel' | 'feed' | 'brew' | 'setOut' | 'hang';
+/** A weather she is seeing to, or the putting back after one. */
+export type Round = WeatherKind | 'after';
 
-/** Her round in each weather. The last task of a round goes on as long as it lasts; on the ice she goes round again. */
-export const ROUTINES: Record<WeatherKind, readonly Task[]> = {
+/** Her round in each. The last task of a round goes on as long as it lasts; on the ice she goes round again. */
+export const ROUTINES: Record<Round, readonly Task[]> = {
   waves: ['bringIn', 'shelter', 'watch'],
   low: ['mussels'],
   high: ['saveAsado', 'bringIn', 'indoors'],
   ice: ['shovel', 'feed', 'brew'],
   hurricane: ['bringIn', 'saveAsado', 'indoors'],
+  after: ['setOut', 'hang'],
 };
 
-export const TASK_SECONDS: Record<Task, number> = { bringIn: 3, shelter: 3, watch: 6, mussels: 8, saveAsado: 2.4, indoors: 8, shovel: 5, feed: 2.6, brew: 6 };
+export const TASK_SECONDS: Record<Task, number> = { bringIn: 3, shelter: 3, watch: 6, mussels: 8, saveAsado: 2.4, indoors: 8, shovel: 5, feed: 2.6, brew: 6, setOut: 1.8, hang: 3 };
 
 export const CHORE_SECONDS = { least: 6, more: 6 };
 const WALK = 2.1;
@@ -78,7 +110,10 @@ const SPOT: Record<Exclude<Chore, 'porch'>, number> = {
   washing: PLACES.line + 0.55,
   fishing: PLACES.jettyEnd - 0.35,
   asado: PLACES.fire - 0.95,
-  chopping: PLACES.chopping - 0.75,
+  chopping: PLACES.chopping + 0.75,
+  gather: PLACES.chopping + 0.75,
+  // To the asado's fire until the clay oven is won.
+  stoke: PLACES.fire - 0.95,
   // The foot of the steps: from there she goes in.
   baking: KITCHEN_WAY[0]![0],
 };
@@ -108,13 +143,26 @@ export interface Mother {
   errand: Errand;
   /** Seconds on the errand, once there. */
   errandTime: number;
-  /** The weather she is seeing to, which task of its round, and seconds at it. */
-  routine: WeatherKind | null;
+  /** The round she is on, which task of it, and seconds at it. */
+  routine: Round | null;
   step: number;
   taskTime: number;
   /** What she has done to the house: the washing and the asado taken in, the fire sheltered. */
   asadoIn: boolean;
   sheltered: boolean;
+  /** Wood is chopped that has not yet been put in to burn. */
+  chopped: boolean;
+  /** The clay oven is there to take it. */
+  oven: boolean;
+  /** After the dance: the turtle fed, the salteñas made, how many have been handed one, and the meal eaten. */
+  fed: boolean;
+  baked: boolean;
+  served: number;
+  dined: boolean;
+  /** A flood or a storm made her take the washing in, and it has not gone back out. */
+  washingIn: boolean;
+  /** The turtle has reached the water's edge. */
+  turtleBeached: boolean;
 }
 
 export const newMother = (): Mother => ({
@@ -138,6 +186,14 @@ export const newMother = (): Mother => ({
   taskTime: 0,
   asadoIn: false,
   sheltered: false,
+  chopped: false,
+  oven: false,
+  fed: false,
+  baked: false,
+  served: 0,
+  dined: false,
+  washingIn: false,
+  turtleBeached: false,
 });
 
 /** The task before her, if a weather has her busy. */
@@ -154,22 +210,41 @@ const TASK_SPOT: Record<Task, number> = {
   shovel: -4.2,
   feed: PLACES.fire - 0.85,
   brew: PLACES.fire + 0.75,
+  setOut: PLACES.fire - 0.95,
+  hang: PLACES.line + 0.55,
 };
 
+/** What she sees to once the dancing is done, with the turtle come home with them or not. */
+export function afterDance(mother: Mother, turtle: boolean): Errand {
+  if (mother.asadoIn || (mother.errand === 'asado' && mother.errandTime < TASK_SECONDS.setOut)) return 'asado';
+  if (turtle && !mother.fed) return 'turtle';
+  if (!mother.baked) return 'saltenas';
+  if (mother.served < SERVING.length) return 'serve';
+  return mother.dined && mother.washingIn ? 'hang' : 'feast';
+}
+
 export function chooseChore(mother: Mother, random: () => number): Chore {
-  const open = CHORES.filter((chore) => chore !== mother.chore);
+  // Wood left lying is seen to first; nothing that was taken in is worked at until it is back out.
+  if (mother.chopped) return mother.chore === 'gather' ? 'stoke' : 'gather';
+  const open = CHORES.filter((chore) => chore !== mother.chore && !(mother.asadoIn && (chore === 'asado' || chore === 'washing')));
   return open[Math.floor(random() * open.length)]!;
 }
 
 function spotFor(mother: Mother): number {
   if (mother.errand === 'meet') return PLACES.beach - 0.2;
   if (mother.errand === 'comfort') return -2.45;
-  if (mother.errand === 'feast') return PLACES.fire - 0.9;
+  if (mother.errand === 'feast') return DINNER.mother;
+  if (mother.errand === 'asado') return TASK_SPOT.setOut;
+  if (mother.errand === 'turtle') return ASHORE.feeder;
+  if (mother.errand === 'saltenas') return KITCHEN_WAY[0]![0];
+  if (mother.errand === 'serve') return SERVING[Math.min(SERVING.length - 1, mother.served)]!.x;
+  if (mother.errand === 'hang') return TASK_SPOT.hang;
   // With a lamp, down to the water.
   if (mother.errand === 'alarm' || mother.errand === 'cheer' || mother.errand === 'point' || mother.errand === 'send') return PLACES.beach - 0.6;
   if (mother.errand !== null) return mother.x;
   const task = taskOf(mother);
   if (task) return TASK_SPOT[task];
+  if (mother.chore === 'stoke' && mother.oven) return AT_OVEN.x;
   if (mother.chore !== 'porch') return SPOT[mother.chore];
   // Along the porch, lamp by lamp.
   return PORCH[Math.min(PORCH.length - 1, Math.floor(mother.time / LAMP_EVERY))]!;
@@ -179,12 +254,40 @@ function begin(mother: Mother, chore: Chore, random: () => number): void {
   mother.chore = chore;
   mother.time = 0;
   mother.caught = false;
-  mother.length = CHORE_SECONDS.least + random() * CHORE_SECONDS.more;
+  mother.length = chore === 'gather' ? GATHER_SECONDS : chore === 'stoke' ? STOKE_SECONDS : CHORE_SECONDS.least + random() * CHORE_SECONDS.more;
+}
+
+/** Sends her to the block, to chop until she is told it is enough. With the wood already in hand, she goes on with it. */
+export function toBlock(mother: Mother): void {
+  if (!WOOD.includes(mother.chore)) Object.assign(mother, { chore: 'chopping', time: 0, caught: false });
+  if (mother.chore === 'chopping') mother.length = Math.max(mother.length, UNTIL_TOLD);
+}
+
+/** One more log, and she gathers what she has cut. */
+export function enoughWood(mother: Mother): void {
+  if (mother.chore === 'chopping') mother.length = Math.min(mother.length, mother.time + CHOP_SECONDS);
 }
 
 /** How fast she goes about each: she runs when she is called to the water. */
-const RUNS: readonly Errand[] = ['meet', 'comfort', 'alarm', 'cheer', 'point'];
-const HURRIES: readonly Task[] = ['bringIn', 'saveAsado'];
+const RUNS: readonly Errand[] = ['meet', 'comfort', 'alarm', 'cheer', 'point', 'send'];
+const HURRIES: readonly Task[] = ['bringIn', 'saveAsado', 'setOut', 'hang'];
+
+/** The washing goes back up a shirt at a time, over the seconds it takes to hang. */
+const hung = (mother: Mother, seconds: number): number => Math.max(mother.shirts, Math.min(SHIRTS, Math.floor((seconds / TASK_SECONDS.hang) * (SHIRTS + 1))));
+
+/** One step of an errand after the dance, once she is there. */
+function seeTo(mother: Mother): void {
+  const { errand, errandTime: at } = mother;
+  if (errand === 'asado' && at >= TASK_SECONDS.setOut / 2) mother.asadoIn = false;
+  if (errand === 'turtle' && at >= FEED_SECONDS) mother.fed = true;
+  if (errand === 'saltenas' && at >= FOLD_SECONDS) mother.baked = true;
+  if (errand === 'serve' && at >= HAND_SECONDS && mother.served < SERVING.length) Object.assign(mother, { served: mother.served + 1, errandTime: 0 });
+  if (errand === 'feast' && mother.served === SERVING.length && at >= DINE_SECONDS) mother.dined = true;
+  if (errand === 'hang') {
+    mother.shirts = hung(mother, at);
+    if (at >= TASK_SECONDS.hang) mother.washingIn = false;
+  }
+}
 
 /** One step of a task of a weather's round, once she is there. */
 function work(mother: Mother, task: Task, seconds: number): void {
@@ -192,11 +295,17 @@ function work(mother: Mother, task: Task, seconds: number): void {
   const done = mother.taskTime >= TASK_SECONDS[task];
   // The washing comes in a shirt at a time.
   if (task === 'bringIn') mother.shirts = Math.min(mother.shirts, Math.max(0, SHIRTS - Math.floor((mother.taskTime / TASK_SECONDS[task]) * (SHIRTS + 1))));
-  // Halfway through, it is done: the asado off the fire, the board up.
+  // The washing goes back up the same way.
+  if (task === 'hang') mother.shirts = hung(mother, mother.taskTime);
+  // Halfway through, it is done: the asado off the fire or back on it, the board up.
   if (mother.taskTime >= TASK_SECONDS[task] / 2) {
+    if (task === 'setOut') mother.asadoIn = false;
     if (task === 'saveAsado') mother.asadoIn = true;
     if (task === 'shelter') mother.sheltered = true;
+    // Only what a flood or a storm drove in is owed back after the meal.
+    if (task === 'bringIn' && (mother.routine === 'high' || mother.routine === 'hurricane')) mother.washingIn = true;
   }
+  if (task === 'hang' && done) mother.washingIn = false;
   if (!done) return;
   const round = ROUTINES[mother.routine!];
   if (mother.step < round.length - 1) mother.step += 1;
@@ -205,15 +314,17 @@ function work(mother: Mother, task: Task, seconds: number): void {
   mother.taskTime = 0;
 }
 
-export function stepMother(mother: Mother, errand: Errand, seconds: number, random: () => number, routine: WeatherKind | null = null): void {
+export function stepMother(mother: Mother, errand: Errand, seconds: number, random: () => number, routine: Round | null = null): void {
   if (routine !== mother.routine) {
     const was = mother.routine;
     mother.routine = routine;
     mother.step = 0;
     mother.taskTime = 0;
     if (routine === null && was !== null) {
-      // The weather over, everything goes back where it was.
-      Object.assign(mother, { asadoIn: false, sheltered: false });
+      // The weather over, the fire is uncovered. What she took in stays in until they are clear of it.
+      mother.sheltered = false;
+      // Just pegged, the washing is not what she goes to next.
+      if (was === 'after') mother.chore = 'washing';
       begin(mother, chooseChore(mother, random), random);
     }
   }
@@ -223,12 +334,12 @@ export function stepMother(mother: Mother, errand: Errand, seconds: number, rand
     mother.errandTime = 0;
     if (errand === null && was !== null && !mother.routine) begin(mother, chooseChore(mother, random), random);
   }
-  if (mother.turnDue && mother.chore !== 'asado' && mother.errand === null && !mother.routine) begin(mother, 'asado', random);
+  if (mother.turnDue && !mother.asadoIn && mother.chore !== 'asado' && !WOOD.includes(mother.chore) && mother.errand === null && !mother.routine) begin(mother, 'asado', random);
 
   const spot = spotFor(mother);
   const task = taskOf(mother);
   const pace = RUNS.includes(mother.errand) || (task && HURRIES.includes(task)) ? RUN : WALK;
-  const inside = mother.errand === null && (task ? task === 'indoors' : mother.chore === 'baking');
+  const inside = mother.errand === 'saltenas' || (mother.errand === null && (task ? task === 'indoors' : mother.chore === 'baking'));
   let walking: boolean;
   if (mother.indoor > 0 && !inside) {
     // Out of the kitchen first, the way she went in.
@@ -259,24 +370,26 @@ export function stepMother(mother: Mother, errand: Errand, seconds: number, rand
   mother.walking = walking;
 
   if (mother.errand !== null) {
-    // Whatever she was called for, she turns to the sea.
-    if (!walking) {
-      mother.errandTime += seconds;
-      mother.facing = 1;
-    }
+    if (walking) return;
+    // Whatever she was called for, she turns to the sea; to whoever she is handing to; or to the line.
+    mother.facing = mother.errand === 'serve' ? SERVING[Math.min(SERVING.length - 1, mother.served)]!.facing : mother.errand === 'hang' ? -1 : 1;
+    // Kneeling waits for the turtle.
+    if (mother.errand === 'turtle' && !mother.turtleBeached) return;
+    mother.errandTime += seconds;
+    seeTo(mother);
     return;
   }
   if (walking) return;
 
   if (task) {
     // Turned to her work: the fire and the sea to her right, the line and the house to her left.
-    mother.facing = task === 'bringIn' || task === 'indoors' || task === 'shovel' ? -1 : 1;
+    mother.facing = task === 'bringIn' || task === 'hang' || task === 'indoors' || task === 'shovel' ? -1 : 1;
     work(mother, task, seconds);
     return;
   }
 
   // At her spot, turned to her work.
-  mother.facing = mother.chore === 'fishing' || mother.chore === 'asado' || mother.chore === 'chopping' ? 1 : -1;
+  mother.facing = mother.chore === 'fishing' || mother.chore === 'asado' || (mother.chore === 'stoke' && !mother.oven) ? 1 : -1;
   const earlier = mother.time;
   mother.time += seconds;
 
@@ -293,5 +406,8 @@ export function stepMother(mother: Mother, errand: Errand, seconds: number, rand
     const strike = mother.length - FISHING.strike;
     if (earlier < strike && mother.time >= strike) mother.caught = random() < 0.7;
   }
-  if (mother.time >= mother.length) begin(mother, chooseChore(mother, random), random);
+  if (mother.chore === 'chopping' && mother.time >= CHOP_SECONDS) mother.chopped = true;
+  if (mother.time < mother.length) return;
+  if (mother.chore === 'stoke') mother.chopped = false;
+  begin(mother, mother.chore === 'gather' ? 'stoke' : chooseChore(mother, random), random);
 }

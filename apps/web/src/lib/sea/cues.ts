@@ -10,7 +10,6 @@ import { SKI } from './threats/crack';
 import { JELLY } from './threats/jelly';
 import { REEF } from './threats/reef';
 import { hunting, SHARK } from './threats/shark';
-import { armAt, SQUID } from './threats/squid';
 import { PANEL, panelY } from './tower';
 import { raging } from './weather';
 import { atSea, PLACES, playable, type Input, type World } from './world';
@@ -25,9 +24,7 @@ interface Spot {
  * How near is near enough to show it: seconds for what is coming, metres for what waits. A moment is short, so one that
  * lurks waits until it can be made out: `lurker` for the shark and the orca, which turn up further off and unseen.
  */
-const SOON = { wave: 1.8, crack: 1.6, reef: 5, jelly: 7, spout: 8, friend: 9, lurker: 6 } as const;
-/** Seconds an arm has been rising before there is enough of it above the water to point at. */
-const RISEN = 0.8;
+const SOON = { wave: 1.8, crack: 1.6, reef: 5, jelly: 7, friend: 9, lurker: 6 } as const;
 /** As slow as this and they are waiting. */
 const STILL = 0.7;
 /** A teaching moment: how slow the sea runs through it, and the most real seconds that lasts. */
@@ -68,11 +65,6 @@ function find(cue: Cue, world: World): Spot | null {
     const crack = weather.cracks.find((each) => each.on && !each.spent && (each.x - skier) * boat.facing > 0 && Math.abs(each.x - skier) / speed < SOON.crack);
     return crack ? at(crack.x, 0.1) : null;
   }
-  if (cue === 'squid') {
-    const arm = weather.squid.arms.find((each) => each.mode === 'rise' && each.time > RISEN);
-    if (arm) return at(armAt(weather.squid, arm), 1.1);
-    return weather.squid.mode === 'eye' ? at(weather.squid.x, SQUID.depth) : null;
-  }
   if (cue === 'orca') {
     const { mode, x } = weather.orca;
     return (mode === 'stalk' || mode === 'warn') && Math.abs(x - boat.x) < SOON.lurker ? at(x, -0.3) : null;
@@ -81,17 +73,14 @@ function find(cue: Cue, world: World): Spot | null {
     const jelly = weather.jellies.find((each) => each.on && !each.spent && each.y > JELLY.stings && ahead(each.x) > HULL.half && ahead(each.x) < SOON.jelly);
     return jelly ? at(jelly.x, -0.3) : null;
   }
-  if (cue === 'rock') {
-    const reef = weather.reefs.find((each) => each.on && !each.spent && sea.tide < REEF.shows && ahead(each.x) > REEF.reach && ahead(each.x) < REEF.reach + SOON.reef);
-    return reef ? { x: reef.x, y: Math.max(sea.tide, REEF.tip) } : null;
-  }
-  const spout = weather.spout;
-  return spout.on && !spout.spent && ahead(spout.x) > 0 && ahead(spout.x) < SOON.spout ? at(spout.x, 1.5) : null;
+  // What is left is the rock.
+  const reef = weather.reefs.find((each) => each.on && !each.spent && sea.tide < REEF.shows && ahead(each.x) > REEF.reach && ahead(each.x) < REEF.reach + SOON.reef);
+  return reef ? { x: reef.x, y: Math.max(sea.tide, REEF.tip) } : null;
 }
 
 /** Whether what was asked on this step answers it. */
 function did(cue: Cue, world: World, input: Input): boolean {
-  const { boat, weather, rescue } = world;
+  const { boat, rescue } = world;
   const waiting = Math.abs(boat.vx) < STILL;
   switch (cue) {
     case 'shark':
@@ -100,16 +89,12 @@ function did(cue: Cue, world: World, input: Input): boolean {
       return input.hop;
     case 'wave':
       return input.hop || input.lower;
-    case 'squid':
-      return input.light;
     case 'orca':
       return input.light || Math.abs(boat.vx) > 2.5;
     case 'jelly':
       return input.light || waiting;
     case 'rock':
       return waiting;
-    case 'spout':
-      return waiting && !weather.spout.spent;
     case 'dog':
     case 'turtle':
     case 'fisher':

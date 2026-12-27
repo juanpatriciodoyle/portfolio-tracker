@@ -18,6 +18,7 @@ import { makeSights } from './models/sights';
 import { makeDrift } from './models/drift';
 import { makeFx } from './models/fx';
 import { makeHome } from './models/home';
+import { makeMeal } from './models/meal';
 import { makeIce } from './models/ice';
 import { makeIsland } from './models/island';
 import { halo as haloTexture, palette as readPalette, solid } from './models/materials';
@@ -30,8 +31,6 @@ import { makeRing } from './models/ring';
 import { makeSeaBed } from './models/seabed';
 import { SHARKS } from '../../../lib/sea/threats/shark';
 import { makeShark } from './models/shark';
-import { makeSpout } from './models/spout';
-import { makeSquid } from './models/squid';
 import { makeStar } from './models/star';
 import { surfacesReady } from './models/surfaces';
 import { makeFall } from './models/weather';
@@ -121,8 +120,6 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const lowTide = makeLowTide();
   const drift = makeDrift(halo);
   const orca = makeOrca();
-  const spout = makeSpout(halo);
-  const squid = makeSquid(halo);
   const fall = makeFall();
   const paper = makePaper(halo);
   const ice = makeIce(father, twinA, twinB, home.mother);
@@ -132,6 +129,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const crab = makeCrab();
   const cue = makeCue();
   const dancing = makeDance(home.mother);
+  const meal = makeMeal(father, twinA, twinB, home.mother);
   const gifts = makeGifts(colors, halo);
   // Before the shores are clipped, or what stands at home would show through the far sea.
   home.root.add(gifts.ashore);
@@ -219,13 +217,13 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   veil.renderOrder = 100;
 
   scene.add(sky.mesh, water.root, seabed.root, boat.root, boat.beam, father.root, twinA.root, twinB.root, ...sharks.map((shark) => shark.root), home.root, island.root, star.root, mate.root, fx.root, air, moon, moon.target, rim);
-  scene.add(lowTide.root, drift.root, orca.root, spout.root, squid.root, fall.root, paper.root, ice.root);
+  scene.add(lowTide.root, drift.root, orca.root, fall.root, paper.root, ice.root);
   /** Laid over the finished picture, so that the lens leaves them as they are. */
   const over = new THREE.Scene();
   over.add(chargeRing.mesh, porthole.mesh, veil);
   scene.add(friends.root, sights.root, crab.root, cue.root);
   /** Under the sea or far out on it: nothing her window on the shore can see. None holds a light, whose going would rebuild shaders. */
-  const offshore = [seabed.root, lowTide.root, drift.root, orca.root, spout.root, squid.root, friends.root, sights.root, crab.root, cue.root];
+  const offshore = [seabed.root, lowTide.root, drift.root, orca.root, friends.root, sights.root, crab.root, cue.root];
   /** What the water does not mirror. */
   const unmirrored = [sky.mesh, water.root, seabed.root, fx.root, boat.beam, lowTide.root, drift.root, orca.root, fall.root, crab.root, cue.root, ...sharks.map((shark) => shark.root)];
 
@@ -360,7 +358,6 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       sea: pose.sea,
       cracks: weather.cracks,
       shadow: { x: weather.orca.x, alpha: weather.orca.alpha * (weather.orca.y < -0.3 ? 1 : 0), lit: weather.orca.lit },
-      spout: weather.spout,
       rain: weather.rain,
     };
   };
@@ -464,8 +461,6 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       lowTide.set(pose);
       drift.set(pose);
       orca.set(pose);
-      spout.set(pose);
-      squid.set(pose);
       fall.set(pose, frame.x, ratio);
       paper.set(pose);
       ice.set(pose);
@@ -475,6 +470,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       cue.set(pose);
       gifts.set(pose);
       dancing.set(pose);
+      meal.set(pose);
       sinkHome(pose.home.z);
       sinkIsland(pose.island.z);
       fx.update(pose, seconds, home);

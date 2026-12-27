@@ -27,6 +27,14 @@ export interface Aboard {
   fisher: boolean;
 }
 
+/**
+ * Where the turtle waits at the water's edge when she comes home with them, and where she lies by the fire after.
+ * `feeder` is how far along the mother kneels to reach her head.
+ */
+export const ASHORE = { edge: { x: -0.3, z: 0.9 }, fire: { x: -1.95, z: 0.5 }, feeder: -1.65 } as const;
+/** How far she has come: still at sea, waiting at the edge, being fed there, or up by the fire. */
+export type Landing = 'sea' | 'edge' | 'fed' | 'fire';
+
 export const RESCUE = {
   /** How near its middle the boat must be to reach a dog or a turtle, and how slowly it must be going. */
   reach: 2.6,

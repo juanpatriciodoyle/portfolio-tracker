@@ -7,6 +7,7 @@ import { BOAT, hopLeft, OPEN_WATER, stepBoat, type Helm } from './boat';
 import { stepCourse } from './course';
 import { CRAB, stepCrab } from './crab';
 import { stepCue } from './cues';
+import { held, stepGlimpse } from './glimpse';
 import { bedHeight } from './ground';
 import { inBeam, LIGHT, putOut, stepLantern, swing, type Point } from './light';
 import { drag, isOpen, newLock, nextTurn, piecesOf, press, scoreOf, turnPiece } from './locks/lock';
@@ -278,8 +279,8 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
   if (starlit) lantern.charge = LIGHT.full;
 
   // The light. It costs nothing in harbour, nor by starlight; with the fisherman beside them it fills twice as fast.
-  const held = (control || world.phase === 'lamp') && input.light;
-  if (stepLantern(lantern, held, control && input.press, !control || starlit || !atSea(boat.x), seconds, world.aboard.fisher ? 2 : 1)) tell('relit', boat.x, 2);
+  const pressing = (control || world.phase === 'lamp') && input.light;
+  if (stepLantern(lantern, pressing, control && input.press, !control || starlit || !atSea(boat.x), seconds, world.aboard.fisher ? 2 : 1)) tell('relit', boat.x, 2);
   const lamp = lanternAt(world);
   const goal = input.aim && (control || world.phase === 'lamp') ? Math.atan2(input.aim.y - lamp.y, input.aim.x - lamp.x) : autoAim(world);
   lantern.aim = swing(lantern.aim, goal, seconds);
@@ -302,6 +303,7 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
     if (sighted) tell(sighted, world.sight.x, 2);
   }
   boat.lift = control ? carried(world.sight).lift : towards(boat.lift, 0, 2 * seconds);
+  stepGlimpse(world, seconds);
   // The crab walks the bed after them, and lifts its claws when a light finds it.
   const bed = bedHeight(world.crab.x, CRAB.z);
   const spotted = control && ((starlit && Math.abs(world.crab.x - boat.x) < STAR.light) || (lantern.shining && inBeam(lamp, lantern.aim, { x: world.crab.x, y: bed }, CRAB.radius)));
@@ -309,7 +311,7 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
   const passing: Passing = { was, x: boat.x, vx: boat.vx, air: boat.air, lowered: boat.lowered, way: leg || weather.leg || 1, lead: leadOf(weather, boat), tide: sea.tide, dark: lantern.dark > 0, seconds, random, level: world.night, lit: litAt, hurt };
   const shelter = smooth(PLACES.homeHarbour, PLACES.homeHarbour + SHELTER, boat.x) * (1 - smooth(PLACES.islandHarbour - SHELTER, PLACES.islandHarbour, boat.x));
   const breaching = weather.orca.mode === 'breach';
-  const change = stepWeather(weather, leg, passing, { atSea: control && atSea(boat.x), signal: course.scene === 'sign', time: world.time, from: PLACES.homeHarbour, to: PLACES.islandHarbour, shelter });
+  const change = stepWeather(weather, leg, passing, { atSea: control && atSea(boat.x), signal: course.scene === 'sign', held: held(world.glimpse), time: world.time, from: PLACES.homeHarbour, to: PLACES.islandHarbour, shelter });
   if (change === 'sign') tell('sign', boat.x, 0);
   if (change === 'thunder') tell('thunder', weather.bolt, 0);
   if (!breaching && weather.orca.mode === 'breach') tell('breach', weather.orca.x, 0);
@@ -377,7 +379,7 @@ export function stepWorld(world: World, input: Input, random: () => number, seco
   }
   // The dog they saved barks towards the next danger before it shows.
   if (control && world.aboard.dog && world.time - world.barked > BARK.rest) {
-    const soon = (course.scene === 'sharks' && world.director.arrival > 0 && world.director.arrival < BARK.ahead) || (raging(weather) && weather.next > 0 && weather.next < BARK.ahead);
+    const soon = (course.scene === 'sharks' && !held(world.glimpse) && world.director.arrival > 0 && world.director.arrival < BARK.ahead) || (raging(weather) && weather.next > 0 && weather.next < BARK.ahead);
     if (soon) {
       world.barked = world.time;
       tell('bark', boat.x + (leg || 1) * 3, 1);

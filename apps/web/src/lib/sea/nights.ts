@@ -2,6 +2,7 @@
  * How hard the trip is. Each one won makes the next a level harder, up to the sixth: the shark, one at a time, grows
  * quicker and the light holds it off for less long. When it comes is the course's.
  */
+import { held } from './glimpse';
 import { arrive, flee, type Pace } from './threats/shark';
 import { atSea, BLOOD_SECONDS, playable, type World } from './world';
 
@@ -38,7 +39,8 @@ export const DIRECTOR = { first: 0.5, between: 1.2, spread: 1 } as const;
 
 export function stepDirector(world: World, seconds: number, random: () => number): void {
   const { director, boat, sharks, phase, course } = world;
-  if (!playable(phase) || !atSea(boat.x) || course.scene !== 'sharks') {
+  // While the window is open on her nothing comes, and what was hunting leaves them.
+  if (!playable(phase) || !atSea(boat.x) || course.scene !== 'sharks' || held(world.glimpse)) {
     Object.assign(director, { arrival: DIRECTOR.first, keen: false });
     for (const shark of sharks) flee(shark, boat.x);
     return;

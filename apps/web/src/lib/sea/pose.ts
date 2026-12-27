@@ -22,8 +22,8 @@ export type FigurePose = Record<Joint | Trait, number> & { x: number; y: number;
 export interface FriendsPose {
   /** `crate` 1 while it floats on one, `bark` how far it is barking. */
   dog: { x: number; y: number; z: number; yaw: number; alpha: number; bark: number; crate: number };
-  /** `net` 1 while it is caught in one, `swim` the beat of its flippers. */
-  turtle: { x: number; y: number; z: number; yaw: number; alpha: number; net: number; swim: number };
+  /** `net` 1 while it is caught in one, `swim` the beat of its flippers, `head` how far it is raised to be fed. */
+  turtle: { x: number; y: number; z: number; yaw: number; alpha: number; net: number; swim: number; head: number };
   /** `lamp` how brightly his burns. */
   fisher: { x: number; y: number; z: number; yaw: number; alpha: number; lamp: number };
 }
@@ -75,6 +75,11 @@ export interface Pose {
     door: number;
     oven: number;
     saltenas: number;
+    /** How hot the clay oven outside burns, 0 to 1, and how many salteñas lie on the tray. */
+    clay: number;
+    tray: number;
+    /** How much split wood lies by the chopping block, 0 to 1. */
+    heap: number;
     turn: number;
     won: number;
     /** How done the asado is, from raw at 0. */
@@ -131,6 +136,8 @@ export interface Pose {
   blood: { x: number; y: number; age: number; alpha: number }[];
   dawn: number;
   moon: { lit: number; side: number };
+  /** The salteña in each one's hand, 1 whole and 0 none. */
+  meal: { father: number; twinA: number; twinB: number; mother: number; greens: number };
   veil: number;
   /** How far each of the things home grows by has come in, 0 to 1, in the order of `GIFTS`. */
   gifts: number[];
@@ -154,7 +161,7 @@ export const newPose = (): Pose => ({
   props: Object.fromEntries(PROPS.map((prop) => [prop, 0])) as Record<Prop, number>,
   cycle: 0,
   wrap: 0,
-  home: { z: 0, shirts: [0, 0, 0], porch: [0, 0, 0], fire: 0, chimney: 0, door: 0, oven: 0, saltenas: 0, turn: 0, won: 0, roast: 0, asado: 1, attic: 0, hatch: 0, snow: 0, board: 0, pot: 0, flyer: { x: 0, y: 0, turn: 0, alpha: 0 } },
+  home: { z: 0, shirts: [0, 0, 0], porch: [0, 0, 0], fire: 0, chimney: 0, door: 0, oven: 0, saltenas: 0, clay: 0, tray: 0, heap: 0, turn: 0, won: 0, roast: 0, asado: 1, attic: 0, hatch: 0, snow: 0, board: 0, pot: 0, flyer: { x: 0, y: 0, turn: 0, alpha: 0 } },
   gear: { skis: 0, hats: 0 },
   window: { shown: 0, x: 0, y: 0 },
   sea: newSeaPose(),
@@ -180,7 +187,7 @@ export const newPose = (): Pose => ({
   },
   friends: {
     dog: { x: 0, y: 0, z: 0, yaw: 0, alpha: 0, bark: 0, crate: 0 },
-    turtle: { x: 0, y: 0, z: 0, yaw: 0, alpha: 0, net: 0, swim: 0 },
+    turtle: { x: 0, y: 0, z: 0, yaw: 0, alpha: 0, net: 0, swim: 0, head: 0 },
     fisher: { x: 0, y: 0, z: 0, yaw: 0, alpha: 0, lamp: 0 },
   },
   sights: {
@@ -193,6 +200,7 @@ export const newPose = (): Pose => ({
   blood: Array.from({ length: 6 }, () => ({ x: 0, y: 0, age: 0, alpha: 0 })),
   dawn: 0,
   moon: { lit: 1, side: 1 },
+  meal: { father: 0, twinA: 0, twinB: 0, mother: 0, greens: 0 },
   veil: 0,
   soft: 0,
   gifts: GIFTS.map(() => 0),
@@ -275,6 +283,9 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   out.home.door = clamp(look.home.door.x, 0, 1);
   out.home.oven = clamp(look.home.oven.x, 0, 1);
   out.home.saltenas = look.home.saltenas;
+  out.home.clay = clamp(look.home.clay.x, 0, 1);
+  out.home.tray = look.home.tray;
+  out.home.heap = look.home.heap;
   out.home.turn = look.home.turn.x;
   out.home.roast = clamp(look.home.roast.x, 0, 1);
   out.home.won = clamp(look.home.won.x, 0, NIGHTS_BUILT - 1);
@@ -326,6 +337,7 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   out.dawn = clamp(look.dawn.x, 0, 1);
   out.moon.lit = look.moon.lit;
   out.moon.side = look.moon.side;
+  for (const who of ['father', 'twinA', 'twinB', 'mother', 'greens'] as const) out.meal[who] = clamp(look.meal[who].x, 0, 1);
   out.veil = veilOf(world);
   out.soft = clamp(look.tower.soft.x, 0, 1);
   look.gifts.forEach((gift, index) => (out.gifts[index] = clamp(gift.x, 0, 1)));
@@ -336,7 +348,7 @@ function captureCreatures(look: CreatureLook, out: Pose): void {
   const unit = (value: number) => clamp(value, 0, 1);
   const { dog, turtle, fisher, whale, ghost, meteors, crab, cue } = look;
   Object.assign(out.friends.dog, { x: dog.x, y: dog.y, z: dog.z + (dog.atHome ? out.home.z : 0), yaw: dog.yaw.x, alpha: unit(dog.alpha.x), bark: unit(dog.bark.x), crate: unit(dog.crate.x) });
-  Object.assign(out.friends.turtle, { x: turtle.x, y: turtle.y, z: turtle.z, yaw: turtle.yaw.x, alpha: unit(turtle.alpha.x), net: unit(turtle.net.x), swim: turtle.swim });
+  Object.assign(out.friends.turtle, { x: turtle.x, y: turtle.y, z: turtle.z, yaw: turtle.yaw.x, alpha: unit(turtle.alpha.x), net: unit(turtle.net.x), swim: turtle.swim, head: unit(turtle.head.x) });
   Object.assign(out.friends.fisher, { x: fisher.x, y: fisher.y, z: fisher.z, yaw: fisher.yaw.x, alpha: unit(fisher.alpha.x), lamp: unit(fisher.lamp.x) });
   Object.assign(out.sights.whale, { x: whale.x, y: whale.y, z: whale.z, yaw: whale.yaw.x, alpha: unit(whale.alpha.x), blow: unit(whale.blow.x) });
   Object.assign(out.sights.ghost, { x: ghost.x, y: ghost.y, z: ghost.z, alpha: unit(ghost.alpha.x) });

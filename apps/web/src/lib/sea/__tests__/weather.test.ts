@@ -9,10 +9,8 @@ import { GRACE, startNight, stepWorld } from '../step';
 import { JELLY } from '../threats/jelly';
 import { hunting } from '../threats/shark';
 import { REEF } from '../threats/reef';
-import { SPOUT } from '../threats/spout';
-import { SQUID } from '../threats/squid';
 import { WAVE } from '../threats/wave';
-import { BREATH, breathOf, coveredFor, dangers, drawWeather, newWeather, SIGN_SECONDS, tideOf, WEATHERS, type WeatherKind } from '../weather';
+import { BREATH, breathOf, coveredFor, dangers, drawWeather, newWeather, SIGN_SECONDS, swellOf, tideOf, WEATHERS, type WeatherKind } from '../weather';
 import { newWorld, NO_INPUT, PLACES, STEP, type Input, type SeaEvent, type World } from '../world';
 import { AVERAGE, PERFECT, playNight, seeded } from './players';
 
@@ -260,46 +258,17 @@ describe('ice', () => {
 });
 
 describe('a hurricane', () => {
-  it('lets them pass under a lifted waterspout, and strikes one touching down', () => {
-    for (const [time, hurt] of [
-      [SPOUT.down + 0.4, false],
-      [0.2, true],
-    ] as const) {
-      const world = raging('hurricane');
-      Object.assign(world.weather.spout, { x: world.boat.x + 1.2, on: true, time, lift: time > SPOUT.down ? 1 : 0, spent: false, off: 0 });
-      expect(types(run(world, 0.6, () => ({ drive: 1 }))).includes('blow')).toBe(hurt);
-    }
-  });
-
-  /** On the way home, the squid beneath them. */
-  const squid = (): World => raging('hurricane', 'back');
-
-  it('has arms that light burns back, then an eye that light sends away', () => {
-    const world = squid();
-    const events = run(world, 24, (at) => {
-      at.lantern.charge = 4;
-      return { light: true };
-    });
-    expect(types(events)).not.toContain('blow');
-    expect(['leave', 'gone']).toContain(world.weather.squid.mode);
-  });
-
-  it('slaps whoever does not light an arm, hop or no hop', () => {
-    const world = squid();
-    const events = types(run(world, SQUID.arrives + SQUID.deep + SQUID.rise + SQUID.slap + 0.2, (at) => ({ hop: at.weather.squid.arms.some((arm) => arm.mode === 'slap') })));
-    expect(events).toContain('blow');
-  });
-
-  it('sends no arm while the lantern is out, and takes back one that was rising', () => {
-    const world = squid();
-    run(world, SQUID.arrives + SQUID.deep + 0.4);
-    expect(world.weather.squid.arms.some((arm) => arm.mode === 'rise')).toBe(true);
-    // Her paper lantern, which would relight it, has already had its turn.
-    world.paper.mode = 'caught';
-    world.lantern.dark = 4;
-    const events = types(run(world, 3.9));
+  it.each(['out', 'back'] as const)('pushes them about on the way %s, with nothing in it that can hurt', (phase) => {
+    const world = raging('hurricane', phase);
+    world.director.arrival = Number.POSITIVE_INFINITY;
+    const events = types(run(world, 20));
+    expect(events).toContain('thunder');
     expect(events).not.toContain('blow');
-    expect(world.weather.squid.arms.every((arm) => arm.mode === 'off' || arm.mode === 'back')).toBe(true);
+    expect(dangers(world.weather, world.boat, 0)).toEqual([]);
+  });
+
+  it('has the biggest waves of all the weathers', () => {
+    for (const kind of WEATHERS) if (kind !== 'hurricane') expect(swellOf({ ...newWeather(), kind, strength: 1 })).toBeLessThan(swellOf({ ...newWeather(), kind: 'hurricane', strength: 1 }));
   });
 });
 
