@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { halfBeam, sheer, skin as hullSkin } from '../../../../lib/sea/hull';
 import type { Pose } from '../../../../lib/sea/pose';
-import { box, canvasCloth, cylinder, glowSprite, mesh, planks, rope, standard, type Palette } from './materials';
+import { box, canvasCloth, cylinder, glowSprite, mesh, rope, standard, type Palette } from './materials';
+import { relief, surface } from './surfaces';
 
 const STATIONS = 34;
 const RINGS = 16;
@@ -63,6 +64,8 @@ export interface BoatModel {
   root: THREE.Group;
   /** The light beam and its lamp live in the world, not in the boat. */
   beam: THREE.Group;
+  /** The lantern's own light: it casts shadows. */
+  lamp: THREE.PointLight;
   set(pose: Pose): void;
 }
 
@@ -73,10 +76,10 @@ export const LANTERN_AT = { x: 0.46, y: 2.55, z: 0.2 } as const;
 
 export function makeBoat(palette: Palette, halo: THREE.Texture): BoatModel {
   const root = new THREE.Group();
-  const outer = standard('#ffffff', { map: planks('#7a4a2b', 9, 3), roughness: 0.68, side: THREE.FrontSide });
-  const inner = standard('#ffffff', { map: planks('#8d6440', 11, 7), roughness: 0.85, side: THREE.BackSide });
-  const dark = standard('#4a2a17', { roughness: 0.6 });
-  const spar = standard('#6b4426', { roughness: 0.55 });
+  const outer = surface('planks', '#7a4a2b', { roughness: 0.68, side: THREE.FrontSide });
+  const inner = surface('planks', '#8d6440', { side: THREE.BackSide });
+  const dark = surface('wood', '#4a2a17', { roughness: 0.6 });
+  const spar = surface('wood', '#6b4426', { roughness: 0.55 });
   const line = standard('#b59a6a', { roughness: 0.95, emissive: '#b59a6a', emissiveIntensity: 0.08 });
   const hull = hullGeometry();
   root.add(mesh(hull, outer), mesh(hull, inner));
@@ -99,14 +102,14 @@ export function makeBoat(palette: Palette, halo: THREE.Texture): BoatModel {
   const transom = new THREE.Shape();
   transom.moveTo(skin(-1, -1).z, skin(-1, -1).y);
   for (let i = -8; i <= 8; i += 1) transom.lineTo(skin(-1, i / 8).z, skin(-1, i / 8).y);
-  const stern = mesh(new THREE.ShapeGeometry(transom), standard('#ffffff', { map: planks('#6e4227', 5, 11, [0.8, 1]), side: THREE.DoubleSide }), -2.25, 0, 0);
+  const stern = mesh(new THREE.ShapeGeometry(transom), surface('planks', '#6e4227', { repeat: [0.8, 1], side: THREE.DoubleSide }), -2.25, 0, 0);
   stern.rotation.y = -Math.PI / 2;
   root.add(stern);
   // A rudder behind.
   root.add(box(0.07, 0.75, 0.05, dark, -2.34, -0.1, 0), box(0.5, 0.05, 0.05, spar, -2.1, 0.55, 0));
 
   // Floor boards and thwarts.
-  const floor = standard('#ffffff', { map: planks('#6d4d31', 8, 5, [1.4, 0.6]) });
+  const floor = surface('planks', '#6d4d31', { repeat: [1.4, 0.6] });
   root.add(box(3.4, 0.05, 1.15, floor, -0.15, -0.16, 0));
   for (const [x, wide] of [
     [-1.42, 1.3],
@@ -132,10 +135,11 @@ export function makeBoat(palette: Palette, halo: THREE.Texture): BoatModel {
   // A coil of rope and a crate on the floor.
   const coil = mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 20), line, 1.55, -0.09, 0.1);
   coil.rotation.x = Math.PI / 2;
-  root.add(coil, box(0.34, 0.24, 0.34, standard('#ffffff', { map: planks('#73502f', 3, 9) }), -0.75, -0.02, -0.3));
+  root.add(coil, box(0.34, 0.24, 0.34, surface('planks', '#73502f', { repeat: [0.6, 0.35] }), -0.75, -0.02, -0.3));
 
   const canvasMap = canvasCloth(2);
-  const canvas = standard('#ffffff', { map: canvasMap, roughness: 0.92, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: canvasMap, emissiveIntensity: 0.07 });
+  // The painted seams and patches, with the weave of real cloth over them.
+  const canvas = standard('#ffffff', { map: canvasMap, normalMap: relief('cloth', [3, 3]), roughness: 0.92, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: canvasMap, emissiveIntensity: 0.07 });
   const main = sailGrid(16, 20);
   const jib = sailGrid(10, 14);
   const tack = new THREE.Vector3(2.38, sheer(1) + 0.22, 0);
@@ -171,6 +175,8 @@ export function makeBoat(palette: Palette, halo: THREE.Texture): BoatModel {
   const light = new THREE.PointLight(palette.warm, 12, 13, 1.5);
   light.position.y = -0.24;
   lantern.add(near, far, light);
+  // Its own frame would stand between the flame and everything.
+  lantern.userData.noShadow = true;
   root.add(lantern);
 
   // The beam they drive the creatures back with.
@@ -214,6 +220,7 @@ export function makeBoat(palette: Palette, halo: THREE.Texture): BoatModel {
   return {
     root,
     beam,
+    lamp: light,
     set(pose) {
       const { boat } = pose;
       root.position.set(boat.x, boat.y, 0);

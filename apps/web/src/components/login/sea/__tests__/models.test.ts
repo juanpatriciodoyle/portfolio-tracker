@@ -7,7 +7,7 @@ import * as rig from '../../../../lib/sea/rig';
 import { REEF } from '../../../../lib/sea/threats/reef';
 import { BORE_WIDTH, LEAN, WAVES, waveHeight } from '../../../../lib/sea/water';
 import { clayGeometry, sculpted } from '../models/clay';
-import { BONES, CLAY, SCULPTED, type Clay } from '../models/clayShape';
+import { BONES, CLAY, KIND_OF, SCULPTED, type Clay } from '../models/clayShape';
 import { makePerson } from '../models/person';
 import { palette } from '../models/materials';
 import { makeLowTide } from '../models/reef';
@@ -69,11 +69,11 @@ describe('a low tide drawn', () => {
 
 describe('the people in clay', () => {
   it('were sculpted to the builds they are posed with: run scripts/sculpt-people.mjs after changing one', () => {
-    for (const kind of SCULPTED) expect(sculpted(kind).build).toEqual(rig.BUILDS[kind]);
+    for (const kind of SCULPTED) expect(sculpted(kind).build).toEqual(rig.BUILDS[KIND_OF[kind]]);
   });
 
   it('are whole, and every vertex of a body follows its joints entirely', () => {
-    const paints = Object.fromEntries(CLAY.map((each) => [each, palette().skin])) as Record<Clay, Color>;
+    const paints = Object.fromEntries(CLAY.map((each) => [each, palette().fair])) as Record<Clay, Color>;
     for (const kind of SCULPTED) {
       for (const part of sculpted(kind).parts) {
         const geometry = clayGeometry(part, paints);

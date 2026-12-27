@@ -31,7 +31,7 @@ export const DANCE_ON = 12;
 /** The squid is about them: no time for a tune. */
 const SQUID_ABOUT: readonly SquidMode[] = ['deep', 'arms', 'eye'];
 
-function musicOf({ phase, since, boat, weather, course }: World): Music {
+export function musicOf({ phase, since, boat, weather, course }: World): Music {
   if (phase === 'dawn' || (phase === 'morning' && since < DANCE_ON)) return 'home';
   if (phase !== 'out' && phase !== 'back') return 'none';
   // Once home has been seen, drifting back does not lose the tune.

@@ -9,7 +9,7 @@ import { figurePose, type FigurePose, type Pose } from '../../../../lib/sea/pose
 import { RESCUE } from '../../../../lib/sea/rescue';
 import * as rig from '../../../../lib/sea/rig';
 import { box, cylinder, glowSprite, limb, mesh, planks, rope, standard, type Palette } from './materials';
-import { makeShapedPerson } from './person';
+import { makePerson } from './person';
 
 export interface FriendsModel {
   root: THREE.Group;
@@ -357,7 +357,7 @@ function makeFisher(colors: Palette, halo: THREE.Texture) {
   hull.add(transom, box(0.24, 0.05, 0.82, timber, -0.5, 0.17, 0));
 
   // Him: in an oilskin and a sou'wester, grey bearded, on the thwart with a line out.
-  const man = makeShapedPerson('father', { ...colors, blond: new THREE.Color('#a29d93'), shorts: new THREE.Color('#2c3442') }, new THREE.Color('#c28a24'));
+  const man = makePerson('fisher', colors, new THREE.Color('#c28a24'));
   man.wound?.stain.removeFromParent();
   man.wound?.cloth.removeFromParent();
   const sat: FigurePose = { ...figurePose(), ...rig.seated(0.1), lean: 0.12, armL: 0.55, elbowL: 0.8, armR: 0.7, elbowR: 0.75, x: -0.5, y: -0.56 };
@@ -369,9 +369,7 @@ function makeFisher(colors: Palette, halo: THREE.Texture) {
   crown.scale.set(1.05, 0.98, 1);
   const brim = mesh(new THREE.CylinderGeometry(h * 1.1, h * 1.8, h * 0.34, 22, 1, true), oilskin, -h * 0.06, h * 1.48, 0);
   brim.rotation.z = 0.16;
-  const beard = ball(h * 0.62, lifted('#b9b3a6', 0.9, 0.16), h * 0.6, h * 0.44);
-  beard.scale.set(0.72, 0.85, 1.05);
-  man.head.add(crown, brim, beard);
+  man.head.add(crown, brim);
   hull.add(man.root);
   const hand = rig.armPoint('father', { x: sat.x, y: sat.y, z: sat.z, yaw: 0, roll: 0, joints: (joint) => sat[joint] }, 1);
   const tip: [number, number, number] = [1.2, 1.02, 0.85];
@@ -425,7 +423,10 @@ function makeFisher(colors: Palette, halo: THREE.Texture) {
       const lit = THREE.MathUtils.clamp(at.lamp, 0, 1);
       // Lit, he looks up at it.
       sat.nod = Math.sin(pose.time * 0.6) * 0.05 - 0.16 * lit;
-      man.set(sat);
+      // Anxious while his lamp is out, delighted once it is lit.
+      const face = (trait: keyof typeof rig.MOODS.happy) => THREE.MathUtils.lerp(rig.MOODS.worried[trait], rig.MOODS.happy[trait], lit);
+      const eyes = { gazeX: 0.4 * Math.sin(pose.time * 0.41), gazeY: 0.2 * Math.sin(pose.time * 0.27) };
+      man.set({ ...sat, ...eyes, brow: face('brow'), knit: face('knit'), smile: face('smile'), open: face('open'), lids: Math.max(face('lids'), rig.blinkAt(pose.time, 4)) });
       glass.color.copy(out).lerp(colors.lamp, lit);
       const flicker = 1 + 0.06 * Math.sin(pose.time * 17) + 0.04 * Math.sin(pose.time * 29);
       (near.material as THREE.SpriteMaterial).opacity = at.alpha * lit * 0.95;

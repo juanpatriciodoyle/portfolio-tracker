@@ -4,9 +4,11 @@
  */
 import { depthOf, type View } from './camera';
 import type { CreatureLook } from './creatureLook';
+import { DANCERS } from './dance';
+import { GIFTS } from './gifts';
 import { LAYOUT, PIECES } from './locks/lock';
 import { motherAt, PROPS, type Look, type Person, type Prop } from './look';
-import { clamp } from './math';
+import { clamp, lerp } from './math';
 import { blinkAt, JOINTS, TRAITS, type Figure, type Joint, type Trait } from './rig';
 import { NIGHTS_BUILT } from './nights';
 import { veilOf } from './step';
@@ -14,7 +16,7 @@ import { SHARKS } from './threats/shark';
 import { captureWeather, newSeaPose, newWeatherPose, type SeaPose, type WeatherPose } from './weatherLook';
 import { BLOOD_SECONDS, type World } from './world';
 
-export type FigurePose = Record<Joint | Trait, number> & { x: number; y: number; z: number; yaw: number; roll: number; hair: number; skirt: number };
+export type FigurePose = Record<Joint | Trait, number> & { x: number; y: number; z: number; yaw: number; roll: number; hair: number; skirt: number; flare: number };
 
 /** A dog on a crate, a turtle in a net and a fisherman without a light: whichever this trip brings. */
 export interface FriendsPose {
@@ -130,10 +132,14 @@ export interface Pose {
   dawn: number;
   moon: { lit: number; side: number };
   veil: number;
+  /** How far each of the things home grows by has come in, 0 to 1, in the order of `GIFTS`. */
+  gifts: number[];
+  /** How soft the lens makes all but the puzzle before him. */
+  soft: number;
 }
 
 /** A figure at the origin with every joint straight and no expression. */
-export const figurePose = (): FigurePose => ({ ...(Object.fromEntries([...JOINTS, ...TRAITS].map((key) => [key, 0])) as Record<Joint | Trait, number>), x: 0, y: 0, z: 0, yaw: 0, roll: 0, hair: 0, skirt: 0 });
+export const figurePose = (): FigurePose => ({ ...(Object.fromEntries([...JOINTS, ...TRAITS].map((key) => [key, 0])) as Record<Joint | Trait, number>), x: 0, y: 0, z: 0, yaw: 0, roll: 0, hair: 0, skirt: 0, flare: 0 });
 
 export const newPose = (): Pose => ({
   time: 0,
@@ -188,6 +194,8 @@ export const newPose = (): Pose => ({
   dawn: 0,
   moon: { lit: 1, side: 1 },
   veil: 0,
+  soft: 0,
+  gifts: GIFTS.map(() => 0),
 });
 
 /** `whose` sets each person's blinking apart from the others'. */
@@ -202,6 +210,7 @@ function writeFigure(out: FigurePose, figure: Figure, x: number, y: number, z: n
   out.yaw = figure.yaw.x;
   out.hair = figure.hair.x;
   out.skirt = figure.skirt.x;
+  out.flare = clamp(figure.flare.x, 0, 1);
 }
 
 const writePerson = (out: FigurePose, who: Person, time: number, whose: number) => writeFigure(out, who.figure, who.at.x, who.at.y, who.at.z, who.at.roll, time, whose);
@@ -247,6 +256,12 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   writePerson(out.twinB, look.twinB, world.time, 2);
   const mum = motherAt(look, motherGround);
   writeFigure(out.mother, look.mother, mum.x, mum.y, mum.z, 0, world.time, 3);
+  // Whoever is dancing goes over to the steps of it, by as much as they are into it.
+  for (const dancer of DANCERS) {
+    const { weight, angles } = look.dance[dancer];
+    const danced = clamp(weight.x, 0, 1);
+    if (danced > 0) for (const joint of JOINTS) out[dancer][joint] = lerp(out[dancer][joint], angles[joint], danced);
+  }
   out.wound.shirt = clamp(look.wound.shirt.x, 0, 1);
   out.wound.cloth = clamp(look.wound.cloth.x, 0, 1);
   for (const prop of PROPS) out.props[prop] = clamp(look.props[prop].x, 0, 1);
@@ -312,6 +327,8 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   out.moon.lit = look.moon.lit;
   out.moon.side = look.moon.side;
   out.veil = veilOf(world);
+  out.soft = clamp(look.tower.soft.x, 0, 1);
+  look.gifts.forEach((gift, index) => (out.gifts[index] = clamp(gift.x, 0, 1)));
   return out;
 }
 

@@ -4,20 +4,22 @@
  */
 import type { Kind } from '../../../../lib/sea/rig';
 
-/** Who has been sculpted. The others are still turned shapes. */
-export const SCULPTED = ['father', 'mother'] as const satisfies readonly Kind[];
+/** Who has been sculpted: the family (one mould for both twins) and the fisherman a trip may bring. */
+export const SCULPTED = ['father', 'mother', 'twin', 'fisher'] as const;
 export type Sculpted = (typeof SCULPTED)[number];
+/** Whose build and poses each follows. */
+export const KIND_OF: Record<Sculpted, Kind> = { father: 'father', mother: 'mother', twin: 'twin', fisher: 'father' };
 
 /** The joints a clay body bends at, in the order its vertices name them. */
 export const BONES = ['hips', 'spine', 'neck', 'legL', 'kneeL', 'legR', 'kneeR', 'armL', 'elbowL', 'armR', 'elbowR'] as const;
 export type Bone = (typeof BONES)[number];
 
 /** What a vertex is made of: the game gives each its colour. */
-export const CLAY = ['skin', 'shirt', 'shorts', 'shoe', 'hair', 'roots', 'ribbon', 'trim'] as const;
+export const CLAY = ['skin', 'shirt', 'shorts', 'shoe', 'hair', 'roots', 'beard', 'ribbon', 'trim'] as const;
 export type Clay = (typeof CLAY)[number];
 
 /** A clay head is bigger than a real one, so that a face on it reads from far away. */
-export const HEAD_SCALE: Record<Sculpted, number> = { father: 1.38, mother: 1.35 };
+export const HEAD_SCALE: Record<Sculpted, number> = { father: 1.38, mother: 1.35, twin: 1.15, fisher: 1.38 };
 
 /** How far the limbs stand out from the body while it is sculpted, so that they do not stick to it. Radians. */
 export const BIND = { arm: 0.5, leg: 0.07 } as const;

@@ -1,12 +1,14 @@
 /**
- * The bottom of the sea: sand in low dunes with boulders and small fish going round. Deep in the dark,
+ * The bottom of the sea: sand in low dunes with rocks, pebbles and small fish going round. Deep in the dark,
  * it is mostly guessed at until a light falls on it.
  */
 import * as THREE from 'three';
 import { BED_ROCKS, bedHeight, restingAt } from '../../../../lib/sea/ground';
 import { smooth } from '../../../../lib/sea/math';
 import type { Pose } from '../../../../lib/sea/pose';
-import { boulder, caustics, dice, grain, mesh, noise, standard } from './materials';
+import { caustics, dice, mesh, noise } from './materials';
+import { rockShape } from './stone';
+import { surface } from './surfaces';
 
 export interface SeaBedModel {
   root: THREE.Group;
@@ -20,6 +22,7 @@ function sand(time: { value: number }): THREE.Mesh {
   geometry.rotateX(-Math.PI / 2);
   const position = geometry.attributes.position!;
   const colors = new Float32Array(position.count * 3);
+  const uv = geometry.attributes.uv!;
   const pale = new THREE.Color('#8d7f62');
   const dark = new THREE.Color('#4b4c42');
   for (let i = 0; i < position.count; i += 1) {
@@ -27,21 +30,26 @@ function sand(time: { value: number }): THREE.Mesh {
     const z = position.getZ(i) - 11.4;
     // Its near edge drops away out of sight.
     position.setXYZ(i, x, z > 2.3 ? -16 : bedHeight(x, z) - 0.03, Math.min(z, 2.4));
+    uv.setXY(i, x / 2.6, z / 2.6);
     const patch = noise(x * 0.5, z * 0.7, 4);
     // Lost in the dark the further off it lies.
     const off = 0.25 + 0.75 * smooth(-22, -3, z);
-    dark.clone().lerp(pale, patch).multiplyScalar((0.75 + noise(x * 4, z * 4, 8) * 0.5) * 0.6 * off).toArray(colors, i * 3);
+    // Broad patches alone: anything finer than the mesh would crumple it, and the sand's grain is in its picture.
+    dark.clone().lerp(pale, patch).multiplyScalar((0.82 + noise(x * 1.3, z * 1.3, 8) * 0.36) * 0.6 * off).toArray(colors, i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  return mesh(geometry, caustics(standard('#ffffff', { vertexColors: true, roughness: 1 }), time, 0.55));
+  return mesh(geometry, caustics(surface('sand', '#ffffff', { vertexColors: true, roughness: 1, bump: 1.2 }), time, 0.55));
 }
+
+/** Small stones strewn over the sand. */
+const PEBBLES = 320;
 
 function boulders(time: { value: number }): THREE.Group {
   const group = new THREE.Group();
-  const material = caustics(standard('#7b7f84', { map: grain('#c4c2bc', 33, 1800, [2, 2]), roughness: 1, vertexColors: true }), time, 0.5);
+  const material = caustics(surface('rock', '#5f656b', { vertexColors: true, roughness: 0.95, bump: 1.3 }), time, 0.5);
   // Three shapes are enough, turned and sized differently. Shaded as if dry: the water in front of them does the rest.
-  const shapes = [11, 47, 96].map((seed) => boulder(1, seed, material, new THREE.Vector3(0, 2, 0)).geometry);
+  const shapes = [11, 47, 96].map((seed) => rockShape(1, seed, 6, 0.8));
   const random = dice(29);
   const turn = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -56,6 +64,19 @@ function boulders(time: { value: number }): THREE.Group {
     out.frustumCulled = false;
     group.add(out);
   });
+  const pebbles = new THREE.InstancedMesh(rockShape(1, 63, 1, 0.8), material, PEBBLES);
+  for (let index = 0; index < PEBBLES; index += 1) {
+    // Most of them near at hand, where the lantern reaches.
+    const x = 8 + random() * 148;
+    const z = -9 + random() ** 0.6 * 10.6;
+    // Only grit along the crab's path, or it would walk through them.
+    const radius = (0.04 + random() ** 3 * 0.16) * (Math.abs(z - 0.3) < 0.45 ? 0.35 : 1);
+    turn.setFromAxisAngle(up, random() * Math.PI * 2);
+    const at = new THREE.Vector3(x, bedHeight(x, z) + radius * 0.2, z);
+    pebbles.setMatrixAt(index, new THREE.Matrix4().compose(at, turn, new THREE.Vector3(radius, radius, radius)));
+  }
+  pebbles.frustumCulled = false;
+  group.add(pebbles);
   return group;
 }
 

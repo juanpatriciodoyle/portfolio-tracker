@@ -31,9 +31,10 @@ const SKIRT = feel(0.8, 0.35);
 export interface Figure {
   joints: Record<Joint, Spring>;
   yaw: Spring;
-  /** How far hair and skirt trail behind. */
+  /** How far hair and skirt trail behind, and how far a skirt flies out in a spin. */
   hair: Spring;
   skirt: Spring;
+  flare: Spring;
   face: Record<Trait, Spring>;
   lastX: number;
   lastY: number;
@@ -42,7 +43,7 @@ export interface Figure {
 export function newFigure(yaw = 0): Figure {
   const joints = Object.fromEntries(JOINTS.map((joint) => [joint, spring(0)])) as Record<Joint, Spring>;
   const face = Object.fromEntries(TRAITS.map((trait) => [trait, spring(0)])) as Record<Trait, Spring>;
-  return { joints, yaw: spring(yaw), hair: spring(), skirt: spring(), face, lastX: Number.NaN, lastY: 0 };
+  return { joints, yaw: spring(yaw), hair: spring(), skirt: spring(), flare: spring(), face, lastX: Number.NaN, lastY: 0 };
 }
 
 /** Which way to be turned: 0 faces the island, π faces home, π/2 has its back to us. */

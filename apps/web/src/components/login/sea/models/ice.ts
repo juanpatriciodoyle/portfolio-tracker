@@ -1,58 +1,72 @@
-/** The frozen sea's gear: his skis and the ropes he tows by, and the striped wool hats with ear flaps they all put on. */
+/** The frozen sea's gear: his skis and the ropes he tows by, and the plain wool hats they all put on. */
 import * as THREE from 'three';
 import type { Pose } from '../../../../lib/sea/pose';
 import { armPoint } from '../../../../lib/sea/rig';
-import { box, cylinder, mesh, paint, standard } from './materials';
+import { box, cylinder, mesh, standard } from './materials';
 import type { PersonModel } from './person';
+import { surface } from './surfaces';
 
 export interface IceModel {
   root: THREE.Group;
   set(pose: Pose): void;
 }
 
-/** Bands of dyed wool, with a row of little figures. */
-function wool(base: string, band: string): THREE.CanvasTexture {
-  return paint(128, 64, (context) => {
-    context.fillStyle = base;
-    context.fillRect(0, 0, 128, 64);
-    for (const [y, tall, color] of [
-      [8, 6, band],
-      [20, 3, '#f2ead8'],
-      [34, 10, band],
-      [50, 4, '#f2ead8'],
-    ] as const) {
-      context.fillStyle = color;
-      context.fillRect(0, y, 128, tall);
-    }
-    context.fillStyle = '#1d1a22';
-    for (let x = 4; x < 128; x += 12) context.fillRect(x, 37, 5, 4);
-  });
+/** A hat's shape from the edge of its turned-up brim to its crown, as (out, up) in head radii. */
+const HAT = [
+  [0.95, 0],
+  [1.01, 0.04],
+  [1.02, 0.25],
+  [0.96, 0.3],
+  [0.96, 0.31],
+  [0.93, 0.54],
+  [0.83, 0.76],
+  [0.63, 0.94],
+  [0.35, 1.05],
+  [0.001, 1.09],
+] as const;
+/** The points of `HAT` that are the brim, and the stitches round it. */
+const BRIM = 4;
+const AROUND = 56;
+
+/** Knitted: a turned-up brim in ribs, a shade darker in the furrows, and a soft round crown. */
+function knitted(head: number): THREE.BufferGeometry {
+  const geometry = new THREE.LatheGeometry(
+    HAT.map(([out, up]) => new THREE.Vector2(out * head, up * head)),
+    AROUND,
+  );
+  const position = geometry.attributes.position!;
+  const colours = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i += 1) {
+    const rib = i % HAT.length < BRIM ? Math.floor(i / HAT.length) % 2 : -1;
+    const proud = rib < 0 ? 1 : 1 + (rib ? -0.018 : 0.022);
+    position.setXYZ(i, position.getX(i) * proud, position.getY(i), position.getZ(i) * proud);
+    colours.fill(rib < 0 ? 1 : rib ? 0.62 : 0.92, i * 3, i * 3 + 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
-/** A knitted cap with flaps over the ears and a tassel, fitted to a head. */
-function hat(person: PersonModel, base: string, band: string): THREE.Group {
+/** A plain wool hat, stretched to fit: front to back, up, and side to side, for the hair each has under it. */
+function hat(person: PersonModel, colour: string, [long, tall, wide]: readonly [number, number, number]): THREE.Group {
   const h = person.headSize;
-  const knit = standard('#ffffff', { map: wool(base, band), roughness: 1, emissive: base, emissiveIntensity: 0.18, side: THREE.DoubleSide });
+  const wool = surface('cloth', colour, { repeat: [7, 2], bump: 1.5, shine: 0.18, roughness: 1, side: THREE.DoubleSide, vertexColors: true });
   const group = new THREE.Group();
-  const crown = mesh(new THREE.SphereGeometry(h * 1.2, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.46), knit, 0, 0, 0);
-  crown.scale.set(1.02, 1.12, 1);
+  const crown = mesh(knitted(h), wool);
+  crown.scale.set(long, tall, wide);
   group.add(crown);
-  for (const side of [-1, 1]) {
-    const flap = mesh(new THREE.ConeGeometry(h * 0.46, h * 0.9, 10, 1, true), knit, -h * 0.06, -h * 0.28, side * h * 1.04);
-    flap.rotation.x = Math.PI;
-    flap.scale.z = 0.3;
-    group.add(flap, cylinder(h * 0.035, h * 0.035, h * 0.6, knit, -h * 0.06, -h * 0.95, side * h * 1.04, 5));
-  }
-  group.add(mesh(new THREE.SphereGeometry(h * 0.3, 10, 8), standard(band, { roughness: 1, emissive: band, emissiveIntensity: 0.2 }), 0, h * 1.42, 0));
-  group.position.set(0.004, h * 1.32, 0);
+  // Pushed back a little: clear of the brows in front, low over the nape.
+  group.position.set(-h * 0.04, h * 1.44, 0);
+  group.rotation.z = 0.14;
   person.head.add(group);
   return group;
 }
 
 export function makeIce(father: PersonModel, twinA: PersonModel, twinB: PersonModel, mother: PersonModel): IceModel {
   const root = new THREE.Group();
-  const hats = [hat(father, '#2f5f9e', '#c2303a'), hat(twinA, '#3f7a3a', '#e0a52c'), hat(twinB, '#c2303a', '#2f9d8f')];
-  const hers = hat(mother, '#6d3f97', '#e8792b');
+  // His for the quiff, theirs for two buns, hers for long hair.
+  const hats = [hat(father, '#2f5f9e', [1.08, 1.06, 1.03]), hat(twinA, '#3f7a3a', [1, 1.19, 1.32]), hat(twinB, '#c2303a', [1, 1.19, 1.32])];
+  const hers = hat(mother, '#6d3f97', [1, 1, 1.24]);
 
   const board = standard('#8a5a34', { roughness: 0.4, emissive: '#3a2414', emissiveIntensity: 0.5 });
   const skis = [father.shins.left, father.shins.right].map((shin) => {

@@ -1,22 +1,28 @@
 /**
- * The panel before the father on each floor and the puzzle mounted on it: shutters over slots of light, a train of brass
- * gears from the twins' wheel to the lamp's clock, or candles of wax on brass. All of it comes from the picture alone.
+ * The panel before the father on each floor and the puzzle mounted on it: louvred shutters of wood over slots of light, a
+ * train of brass gears from the twins' wheel to the lamp's clock, or candles of wax on brass. All of it comes from the
+ * picture alone.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cameFrom } from '../../../../lib/sea/locks/candles';
 import { SHUTTERS } from '../../../../lib/sea/locks/shutters';
 import { clamp, lerp, smooth } from '../../../../lib/sea/math';
 import type { Pose } from '../../../../lib/sea/pose';
 import { CANDLE, candleSpot, GEAR, PANEL, panelY, PEGS, readGears, SHUTTER, shutterX, TOWER } from '../../../../lib/sea/tower';
-import { box, cylinder, glowSprite, mesh, planks, standard, type Palette } from './materials';
+import { cog } from './clockwork';
+import { batch, flameMaterial, flameShape, stretched } from './masonry';
+import { box, cylinder, glowSprite, mesh, standard, type Palette } from './materials';
+import { relief, surface, tiled } from './surfaces';
 
 /** The panel's face stands out from the wall behind it by this. */
 const FACE = 0.04;
-/** Metres from one tooth of a gear to the next, round its pitch circle: the same on all, so that they mesh. */
-const TOOTH = 0.04;
+/** The boards the panel is made of, and the slats of each leaf of a shutter. */
+const BOARDS = 5;
+const SLATS = 4;
 /** Brass that is still, brass that turns, and the flush of a gear that jams: its colour, then its own light. */
 const METAL = {
-  still: { colour: new THREE.Color('#7d6636'), light: new THREE.Color('#241b09') },
+  still: { colour: new THREE.Color('#a58a52'), light: new THREE.Color('#453512') },
   turning: { colour: new THREE.Color('#dcae54'), light: new THREE.Color('#5e4312') },
   jammed: new THREE.Color('#70210f'),
 };
@@ -36,33 +42,29 @@ export interface LocksModel {
 export const additive = (color: THREE.ColorRepresentation, opacity = 0): THREE.MeshBasicMaterial =>
   new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
 
-/** A toothed wheel of that pitch radius, pierced between four spokes where there is room for it. */
-function cog(radius: number): THREE.ExtrudeGeometry {
-  const teeth = Math.round((Math.PI * 2 * radius) / TOOTH);
-  const step = (Math.PI * 2) / teeth;
-  const [root, tip] = [radius - GEAR.tooth, radius + GEAR.tooth];
-  const points = Array.from({ length: teeth }, (_, tooth) =>
-    (
-      [
-        [root, -0.3],
-        [tip, -0.17],
-        [tip, 0.17],
-        [root, 0.3],
-      ] as const
-    ).map(([out, along]) => new THREE.Vector2(Math.cos((tooth + along) * step) * out, Math.sin((tooth + along) * step) * out)),
-  ).flat();
-  const shape = new THREE.Shape(points);
-  const [inner, outer] = [radius * 0.3, root - 0.012];
-  if (outer - inner > 0.018) {
-    for (let spoke = 0; spoke < 4; spoke += 1) {
-      const [from, to] = [(spoke * Math.PI) / 2 + 0.28, ((spoke + 1) * Math.PI) / 2 - 0.28];
-      const hole = new THREE.Path();
-      hole.absarc(0, 0, outer, from, to, false);
-      hole.absarc(0, 0, inner, to, from, true);
-      shape.holes.push(hole);
-    }
-  }
-  return new THREE.ExtrudeGeometry(shape, { depth: 0.022, bevelThickness: 0.004, bevelSize: 0.003, bevelOffset: -0.003, bevelSegments: 1, curveSegments: 8 });
+/** A leaf of a shutter, one metre tall to be drawn down to size: two stiles and the louvres between them. */
+function leafShape(wide: number): THREE.BufferGeometry {
+  const slats = Array.from({ length: SLATS }, (_, slat) => new THREE.BoxGeometry(wide - 0.022, 0.8 / SLATS, 0.014).rotateX(-0.42).translate(0, (slat + 0.5) / SLATS - 0.5, 0.026));
+  const stiles = [-1, 1].map((side) => new THREE.BoxGeometry(0.012, 1, 0.026).translate(side * (wide / 2 - 0.006), 0, 0.022));
+  return mergeGeometries([new THREE.BoxGeometry(wide, 1, 0.012).translate(0, 0, 0.012), ...slats, ...stiles]);
+}
+
+/** A candle burnt down to `tall`, its lip uneven and its wax run down one side. */
+function waxShape(tall: number, piece: number): THREE.BufferGeometry {
+  const profile = [
+    [0, 0],
+    [0.029, 0],
+    [0.027, tall - 0.007],
+    [0.0262, tall - 0.001],
+    [0.021, tall + 0.002],
+    [0.011, tall - 0.004],
+    [0, tall - 0.005],
+  ] as const;
+  const drips = [0, 1, 2].map((drip) => {
+    const [angle, run] = [piece * 2.3 + drip * 2.1, 0.008 + ((piece * 5 + drip * 3) % 4) * 0.006];
+    return new THREE.SphereGeometry(0.0058, 6, 6).scale(1, run / 0.0116, 1).translate(Math.sin(angle) * 0.0262, tall - run / 2, Math.cos(angle) * 0.0262);
+  });
+  return mergeGeometries([new THREE.LatheGeometry(profile.map(([out, up]) => new THREE.Vector2(out, up)), 16), ...drips]);
 }
 
 export function makeLocks(palette: Palette, halo: THREE.Texture): LocksModel {
@@ -75,8 +77,12 @@ export function makeLocks(palette: Palette, halo: THREE.Texture): LocksModel {
     faded.push({ material, full });
     return material;
   };
-  const wood = own(standard('#4a3524', { map: planks('#a98a66', 6, 35), roughness: 0.85, emissive: '#1d120a' }));
-  const brass = own(standard('#c8a256', { metalness: 0.7, roughness: 0.34, emissive: '#4c3812', emissiveIntensity: 0.7 }));
+  const wood = own(surface('wood', '#4f3823', { shine: 0.14, roughness: 0.8 }));
+  const oak = own(surface('wood', '#7a5535', { shine: 0.17, roughness: 0.62, bump: 0.6 }));
+  // Brushed: the faintest unevenness, the same on every piece of brass.
+  const brushed = relief('plaster', [8, 8]);
+  const brassed = { metalness: 0.75, roughness: 0.3, normalMap: brushed, normalScale: new THREE.Vector2(0.35, 0.35) };
+  const brass = own(standard('#c8a256', { ...brassed, emissive: '#4c3812', emissiveIntensity: 0.7 }));
   const iron = own(standard('#2b3138', { metalness: 0.6, roughness: 0.5 }));
   const glowing = (size = 1) => {
     const sprite = glowSprite(halo, palette.warm, size);
@@ -92,8 +98,12 @@ export function makeLocks(palette: Palette, halo: THREE.Texture): LocksModel {
   const frame = (width: number, height: number, thick: number, material: THREE.Material, x: number, y: number, z: number) => {
     const out = new THREE.Group();
     out.position.set(x, y, z);
-    out.add(box(width + thick, thick, thick, material, 0, height / 2, 0), box(width + thick, thick, thick, material, 0, -height / 2, 0));
-    out.add(box(thick, height, thick, material, -width / 2, 0, 0), box(thick, height, thick, material, width / 2, 0, 0));
+    const bars = batch();
+    for (const side of [-1, 1]) {
+      bars.add(material, new THREE.BoxGeometry(width + thick, thick, thick), 0, (side * height) / 2, 0);
+      bars.add(material, new THREE.BoxGeometry(thick, height, thick), (side * width) / 2, 0, 0);
+    }
+    bars.into(out);
     return out;
   };
   /** A bright hoop round the chosen gear or the flame, of radius 1 until it is sized. */
@@ -103,47 +113,72 @@ export function makeLocks(palette: Palette, halo: THREE.Texture): LocksModel {
     out.renderOrder = 7;
     return { out, material };
   };
-  root.add(box(PANEL.size, PANEL.size, 0.04, wood), frame(PANEL.size, PANEL.size, 0.05, brass, 0, 0, FACE - 0.02));
+  const board = batch();
+  const plank = PANEL.size / BOARDS;
+  for (let i = 0; i < BOARDS; i += 1) {
+    // Grain running up, each board cut from somewhere else in the log.
+    const cut = tiled(new THREE.BoxGeometry(PANEL.size, plank - 0.005, 0.04), 0.8);
+    board.add(wood, stretched(cut, 1, 1, i * 0.37), (i + 0.5) * plank - PANEL.size / 2, 0, 0, [0, 0, Math.PI / 2]);
+  }
+  const rim = batch();
+  for (const side of [-1, 1]) {
+    rim.add(brass, new THREE.BoxGeometry(PANEL.size + 0.05, 0.05, 0.05), 0, (side * PANEL.size) / 2, FACE - 0.02);
+    rim.add(brass, new THREE.BoxGeometry(0.05, PANEL.size, 0.05), (side * PANEL.size) / 2, 0, FACE - 0.02);
+    for (const up of [-1, 0, 1]) rim.add(brass, new THREE.SphereGeometry(0.019, 10, 8).scale(1, 1, 0.6), (side * PANEL.size) / 2, (up * PANEL.size) / 2, FACE + 0.006);
+    rim.add(brass, new THREE.SphereGeometry(0.019, 10, 8).scale(1, 1, 0.6), 0, (side * PANEL.size) / 2, FACE + 0.006);
+  }
+  board.into(root);
+  rim.into(root);
 
   // ---------- Shutters over five slots, and the lamp that blinks above them ----------
   const shutters = new THREE.Group();
   const behind = own(new THREE.MeshBasicMaterial({ color: '#ffcb7d' }));
+  const leafWide = SHUTTER.width - 0.015;
+  const louvred = leafShape(leafWide);
   const slots = Array.from({ length: SHUTTERS }, (_, piece) => {
     const slot = new THREE.Group();
+    slot.name = `shutter${piece}`;
     slot.position.set(shutterX(piece), SHUTTER.y, FACE);
     const light = mesh(new THREE.PlaneGeometry(SHUTTER.width - 0.03, SHUTTER.height - 0.02), behind);
-    const leaves = [1, -1].map((side) => ({ side, leaf: box(SHUTTER.width - 0.015, 1, 0.03, wood, 0, 0, 0.02) }));
+    // Each leaf with a strip of brass along the edge that meets the light.
+    const leaves = [1, -1].map((side) => ({ side, leaf: mesh(louvred, oak), lip: box(leafWide, 0.011, 0.018, brass, 0, 0, 0.034) }));
     // A bright line round it while it is chosen.
     const chosen = additive(palette.lamp);
     const marker = frame(SHUTTER.width + 0.05, SHUTTER.height + 0.05, 0.018, chosen, 0, 0, 0.05);
     // On each bar, not on their group, which would draw it over the water.
     for (const part of marker.children) part.renderOrder = 7;
-    slot.add(light, frame(SHUTTER.width, SHUTTER.height, 0.022, brass, 0, 0, 0.02), ...leaves.map(({ leaf }) => leaf), marker);
+    slot.add(light, frame(SHUTTER.width, SHUTTER.height, 0.022, brass, 0, 0, 0.02), ...leaves.flatMap(({ leaf, lip }) => [leaf, lip]), marker);
     shutters.add(slot);
     return { leaves, chosen };
   });
   const blinker = own(standard('#d9cdb2', { emissive: palette.lamp, emissiveIntensity: 0.1, roughness: 0.3 }));
   const beacon = glowing();
   beacon.position.set(0, SHUTTER.lamp, FACE + 0.14);
-  shutters.add(mesh(new THREE.SphereGeometry(0.075, 18, 14), blinker, 0, SHUTTER.lamp, FACE + 0.06), cylinder(0.09, 0.09, 0.03, brass, 0, SHUTTER.lamp + 0.085, FACE + 0.06), cylinder(0.06, 0.08, 0.05, brass, 0, SHUTTER.lamp - 0.09, FACE + 0.06), beacon);
+  shutters.add(mesh(new THREE.SphereGeometry(0.075, 18, 14), blinker, 0, SHUTTER.lamp, FACE + 0.06), beacon);
+  batch()
+    .add(brass, new THREE.CylinderGeometry(0.05, 0.092, 0.035, 18), 0, SHUTTER.lamp + 0.088, FACE + 0.06)
+    .add(brass, new THREE.SphereGeometry(0.018, 10, 8), 0, SHUTTER.lamp + 0.115, FACE + 0.06)
+    .add(brass, new THREE.CylinderGeometry(0.062, 0.084, 0.05, 18), 0, SHUTTER.lamp - 0.09, FACE + 0.06)
+    .into(shutters);
 
   // ---------- Gears, from the wheel the twins crank to the clock of the lamp ----------
   const gears = new THREE.Group();
   const cogs = GEAR.radius.map(cog);
   /** A wheel that pales and warms as it turns, each with its own metal. */
   const wheel = (geometry: THREE.BufferGeometry) => {
-    const material = own(standard(METAL.still.colour, { metalness: 0.7, roughness: 0.34, emissive: METAL.still.light }));
+    const material = own(standard(METAL.still.colour, { ...brassed, emissive: METAL.still.light }));
     return { out: mesh(geometry, material), material };
   };
   const shade = (material: THREE.MeshStandardMaterial, turning: number, jam: number) => {
     material.color.lerpColors(METAL.still.colour, METAL.turning.colour, turning);
     material.emissive.lerpColors(METAL.still.light, METAL.turning.light, turning).lerp(METAL.jammed, jam);
   };
-  const pegs = Array.from({ length: PEGS }, () => {
+  const pegs = Array.from({ length: PEGS }, (_, peg) => {
     const at = new THREE.Group();
     const gear = wheel(cogs[0]!);
     const ring = hoop(0.045);
-    at.add(gear.out, boss(0.017, 0.055, iron, 0, 0, 0.02), ring.out);
+    at.name = `peg${peg}`;
+    at.add(gear.out, boss(0.017, 0.055, iron, 0, 0, 0.02), boss(0.009, 0.012, brass, 0, 0, 0.052), ring.out);
     gears.add(at);
     return { at, gear, ring };
   });
@@ -158,45 +193,51 @@ export function makeLocks(palette: Palette, halo: THREE.Texture): LocksModel {
   const driven = wheel(cog(GEAR.clock));
   const dial = own(standard('#e9e1cc', { emissive: '#6e6247', emissiveIntensity: 0.5, roughness: 0.5 }));
   const face = mesh(new THREE.CircleGeometry(0.074, 32), dial, 0, 0, 0.033);
-  const marks = Array.from({ length: 12 }, (_, hour) => {
-    const mark = box(0.006, hour % 3 ? 0.01 : 0.018, 0.002, iron, Math.sin((hour * Math.PI) / 6) * 0.06, Math.cos((hour * Math.PI) / 6) * 0.06, 0.035);
-    mark.rotation.z = (-hour * Math.PI) / 6;
-    return mark;
-  });
+  const marks = batch();
+  for (let hour = 0; hour < 12; hour += 1) {
+    const angle = (hour * Math.PI) / 6;
+    marks.add(iron, new THREE.BoxGeometry(0.006, hour % 3 ? 0.01 : 0.018, 0.002), Math.sin(angle) * 0.06, Math.cos(angle) * 0.06, 0.035, [0, 0, -angle]);
+  }
+  marks.into(clock);
   const hand = (width: number, length: number, z: number) => mesh(new THREE.BoxGeometry(width, length, 0.003).translate(0, length / 2 - 0.008, 0), iron, 0, 0, z);
   const [hours, minutes] = [hand(0.01, 0.043, 0.038), hand(0.007, 0.064, 0.042)];
-  clock.add(driven.out, face, mesh(new THREE.TorusGeometry(0.074, 0.007, 8, 32), brass, 0, 0, 0.034), ...marks, hours, minutes, boss(0.008, 0.012, brass, 0, 0, 0.047));
+  clock.add(driven.out, face, mesh(new THREE.TorusGeometry(0.074, 0.007, 8, 32), brass, 0, 0, 0.034), hours, minutes, boss(0.008, 0.012, brass, 0, 0, 0.047));
   gears.add(clock);
 
   // ---------- Candles, and the fuse of light that follows the flame ----------
   const candles = new THREE.Group();
   const wick = own(standard('#1c140d'));
-  const fire = own(new THREE.MeshBasicMaterial({ color: '#ffd27a', fog: false }));
+  const fire = own(flameMaterial('#ffd27a'));
   const fuse = own(new THREE.MeshBasicMaterial({ color: '#ffa347', fog: false }), 0.95);
-  const drop = new THREE.LatheGeometry(
+  const drop = flameShape();
+  // A saucer of brass with a turned-up lip.
+  const dish = new THREE.LatheGeometry(
     [
-      [0, 0],
-      [0.013, 0.007],
-      [0.017, 0.02],
-      [0.012, 0.037],
-      [0.004, 0.052],
-      [0, 0.062],
-    ].map(([x, y]) => new THREE.Vector2(x, y)),
-    12,
+      [0, -0.009],
+      [0.04, -0.009],
+      [0.046, -0.004],
+      [0.056, 0.005],
+      [0.056, 0.009],
+      [0.049, 0.008],
+      [0.041, 0.002],
+      [0, 0.002],
+    ].map(([out, up]) => new THREE.Vector2(out, up)),
+    20,
   );
   const stands = Array.from({ length: CANDLE.across ** 2 }, (_, piece) => {
     const at = new THREE.Group();
+    at.name = `candle${piece}`;
     // Not all burnt down alike.
     const tall = 0.06 + ((piece * 7) % 5) * 0.006;
     const top = FOOT + tall;
-    const wax = own(standard('#efe3c4', { roughness: 0.6, emissive: '#5a4628', emissiveIntensity: 0.6 }));
+    const wax = own(standard('#efe3c4', { roughness: 0.55, emissive: '#5a4628', emissiveIntensity: 0.6 }));
     const flame = mesh(drop, fire, 0, top + 0.008, 0);
     const shine = glowing(0.21);
     shine.position.set(0, top + 0.034, 0.03);
     // What glimmers on the candle to go to next.
     const hint = glowing(0.32);
     hint.position.set(0, -0.01, -0.02);
-    at.add(cylinder(0.056, 0.044, 0.018, brass, 0, FOOT - 0.009, 0, 18), cylinder(0.027, 0.029, tall, wax, 0, FOOT + tall / 2, 0, 14), cylinder(0.0035, 0.0035, 0.014, wick, 0, top + 0.007, 0, 5), flame, shine, hint);
+    at.add(mesh(dish, brass, 0, FOOT - 0.009, 0), mesh(waxShape(tall, piece), wax, 0, FOOT, 0), cylinder(0.0035, 0.0035, 0.014, wick, 0, top + 0.007, 0, 5), flame, shine, hint);
     candles.add(at);
     const trail = mesh(new THREE.BoxGeometry(1, 1, 0.006), fuse);
     candles.add(trail);
@@ -212,13 +253,14 @@ export function makeLocks(palette: Palette, halo: THREE.Texture): LocksModel {
       // Long leaves a tall slot of light, short a square of it.
       const gap = lerp(0.085, SHUTTER.height - 0.07, tower.pieces[piece]!);
       const tall = (SHUTTER.height - gap) / 2;
-      for (const { side, leaf } of leaves) {
+      for (const { side, leaf, lip } of leaves) {
         leaf.scale.y = tall;
         leaf.position.y = side * (gap / 2 + tall / 2);
+        lip.position.y = side * (gap / 2 + 0.0055);
       }
       chosen.opacity = Math.min(1, 1.6 * tower.glow[piece]!) * tower.shown;
     });
-    blinker.emissiveIntensity = 0.1 + 2.6 * tower.lamp;
+    blinker.emissiveIntensity = 0.1 + 3.6 * tower.lamp;
     beacon.scale.setScalar(0.25 + 0.45 * tower.lamp);
     beacon.material.opacity = tower.lamp * tower.shown;
   };

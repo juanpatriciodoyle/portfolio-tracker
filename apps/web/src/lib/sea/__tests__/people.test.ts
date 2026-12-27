@@ -1,6 +1,7 @@
 /** How the family carry themselves: nobody walks backwards, and the shutters open only for salteñas. */
 import { describe, expect, it } from 'vitest';
 import type { View } from '../camera';
+import type { Dancer } from '../dance';
 import { newLook, settle, stepLook, type Look, type Person } from '../look';
 import { KITCHEN_METRES } from '../mother';
 import { stepWorld } from '../step';
@@ -26,11 +27,13 @@ function watcher() {
 /** One step of the rules and the looks, and then what the family are doing. */
 function follow(look: Look, world: World, watch: ReturnType<typeof watcher>, random: () => number, playing: boolean): void {
   stepLook(look, world, { view: VIEW, playing, invited: false }, STEP, random);
-  for (const [name, who] of [['father', look.father], ['twinA', look.twinA], ['twinB', look.twinB]] as [string, Person][]) {
+  // A dancer in their place steps to every side; on the way there they run, and are watched like anyone.
+  const dancing = (who: Dancer) => look.dance[who].weight.x > 0.01 && look.dance[who].gap < 0.3;
+  for (const [name, who] of [['father', look.father], ['twinA', look.twinA], ['twinB', look.twinB]] as ['father' | 'twinA' | 'twinB', Person][]) {
     // Ashore and out of the tower, on their own feet (not towed on skis).
-    watch(name, who.at.x, who.figure.yaw.x, who.ashore.x > 0.995 && world.tower.climb <= -1 && look.gear.skis.x < 0.05, STEP);
+    watch(name, who.at.x, who.figure.yaw.x, who.ashore.x > 0.995 && world.tower.climb <= -1 && look.gear.skis.x < 0.05 && !dancing(name), STEP);
   }
-  watch('mother', look.mum.x, look.mother.yaw.x, look.mum.indoor === 0 && look.wade.x < 0.01, STEP);
+  watch('mother', look.mum.x, look.mother.yaw.x, look.mum.indoor === 0 && look.wade.x < 0.01 && !dancing('mother'), STEP);
 }
 
 describe('the family', () => {

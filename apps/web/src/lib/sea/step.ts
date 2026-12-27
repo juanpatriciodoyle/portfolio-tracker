@@ -32,7 +32,7 @@ export const DISEMBARK_SECONDS = 1.6;
 export const CLIMB = { door: 1.2, floor: 3.6, look: 0.9, close: 1.6, down: 0.25, word: 8, glimmer: 20 } as const;
 /** He comes out of the door, then all three walk to the boat and climb in. */
 export const BOARD_SECONDS = 5.4;
-const DAWN_SECONDS = 9;
+export const DAWN_SECONDS = 9;
 /** The sweep: how long it takes, how fast it crosses the water and how wide it falls; and the fewest and most seconds between two. */
 export const BEAM = { seconds: 2.3, speed: 45, width: 2.2, often: 5, seldom: 9 } as const;
 const BORE = { height: 1.5, speed: 12 } as const;

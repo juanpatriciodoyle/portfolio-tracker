@@ -2,7 +2,9 @@
  * Where the camera looks, and how a place in the world falls on the screen. The camera never tilts: it looks straight
  * ahead from `eye` metres above the water, and its lens is shifted so that the waterline sits `line` pixels down.
  */
+import { FLOOR } from './dance';
 import { clamp, smooth } from './math';
+import { DANCE_ON } from './sound';
 import { CLIMB } from './step';
 import { floorY, PANEL } from './tower';
 import { PLACES, type World } from './world';
@@ -95,6 +97,8 @@ export function cameraGoal(world: World, view: View, playing: boolean): Goal {
       return world.since < CLIMB.look ? onStairs(world, view) : atPier(view);
     case 'dawn':
     case 'morning':
+      // In close on the sand while they dance.
+      if (phase === 'dawn' || world.since < DANCE_ON) return { x: FLOOR - 0.6, ppm: Math.min(view.width / 17, view.height / 10), line: view.height * 0.66, eye: 2.2, focus: 0 };
       return { x: PLACES.mooring - 4.5, ppm: Math.min(view.width / 30, view.height / 17), line: view.height * 0.68, eye: 3, focus: 0 };
     case 'ashore':
       return { x: -0.6, ppm: Math.min(view.width / 26, view.height / 15), line: view.height * 0.68, eye: 2.6, focus: 0 };

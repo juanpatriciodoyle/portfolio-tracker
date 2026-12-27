@@ -3,21 +3,24 @@
  */
 import * as THREE from 'three';
 import { distanceOf, FOV, type View } from '../../../lib/sea/camera';
-import { lerp, smooth } from '../../../lib/sea/math';
+import { clamp, lerp, smooth } from '../../../lib/sea/math';
 import type { Pose } from '../../../lib/sea/pose';
+import { PANEL, panelY } from '../../../lib/sea/tower';
 import { waveHeight } from '../../../lib/sea/water';
 import { PLACES, type SeaEvent } from '../../../lib/sea/world';
 import { makeBoat } from './models/boat';
 import { makeCrab } from './models/crab';
 import { makeCue } from './models/cue';
+import { makeDance } from './models/dance';
 import { makeFriends } from './models/friends';
+import { makeGifts } from './models/gifts';
 import { makeSights } from './models/sights';
 import { makeDrift } from './models/drift';
 import { makeFx } from './models/fx';
 import { makeHome } from './models/home';
 import { makeIce } from './models/ice';
 import { makeIsland } from './models/island';
-import { halo as haloTexture, palette as readPalette } from './models/materials';
+import { halo as haloTexture, palette as readPalette, solid } from './models/materials';
 import { makeMate } from './models/mate';
 import { makeOrca } from './models/orca';
 import { makePaper } from './models/paper';
@@ -30,7 +33,9 @@ import { makeShark } from './models/shark';
 import { makeSpout } from './models/spout';
 import { makeSquid } from './models/squid';
 import { makeStar } from './models/star';
+import { surfacesReady } from './models/surfaces';
 import { makeFall } from './models/weather';
+import { makeLens } from './lens';
 import { makePorthole } from './porthole';
 import { makeSky } from './sky';
 import { LAMPS, makeWater, type Lamp } from './water';
@@ -46,13 +51,16 @@ export interface Stage {
   /** False while the scene is still being built. */
   draw(pose: Pose, view: View, seconds: number, marks: Marks): boolean;
   burst(events: readonly SeaEvent[]): void;
-  /** 0 draws everything; each step up gives up a little sharpness, then the reflections. */
+  /** 0 draws everything; each step up gives up some sharpness, then the shadows and the lens, then the reflections. */
   quality(level: number): void;
   dispose(): void;
 }
 
 /** Never more than one and a half device pixels for a CSS pixel: past that the eye gains nothing and the frame rate drops. */
-const SHARPEST = [1.5, 1.2, 1] as const;
+const SHARPEST = [1.5, 1.2, 1.2, 1] as const;
+/** From this step of quality on, there are no shadows or lens; and from the next, no reflections. */
+const PLAIN = 2;
+const BARE = 3;
 
 /** A small sky for wet things to reflect. */
 function surroundings(renderer: THREE.WebGLRenderer): THREE.Texture {
@@ -84,6 +92,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // Drawn once a frame, for the screen alone: not again for the mirrored picture or her window.
+  renderer.shadowMap.autoUpdate = false;
   const colors = readPalette();
   const halo = haloTexture();
 
@@ -119,6 +131,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const sights = makeSights(halo);
   const crab = makeCrab();
   const cue = makeCue();
+  const dancing = makeDance(home.mother);
+  const gifts = makeGifts(colors, halo);
+  // Before the shores are clipped, or what stands at home would show through the far sea.
+  home.root.add(gifts.ashore);
+  boat.root.add(gifts.aboard);
   // The water is murky: of a shore that stands far off, nothing under the surface can be seen.
   renderer.localClippingEnabled = true;
   const sunk: THREE.Plane[] = [];
@@ -158,6 +175,28 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const rim = new THREE.DirectionalLight('#7fa0e0', 0.8);
   rim.position.set(-10, 8, -12);
 
+  moon.castShadow = true;
+  moon.shadow.mapSize.set(2048, 2048);
+  Object.assign(moon.shadow.camera, { left: -16, right: 16, top: 12, bottom: -10, near: 2, far: 60 });
+  Object.assign(moon.shadow, { bias: -0.0005, normalBias: 0.03, radius: 2.5 });
+  /** A flame's shadows, only as far as they can be told from the dark. */
+  const flame = (light: THREE.PointLight, far: number) => {
+    light.castShadow = true;
+    light.shadow.mapSize.set(512, 512);
+    Object.assign(light.shadow.camera, { near: 0.14, far });
+    Object.assign(light.shadow, { bias: -0.006, normalBias: 0.025, radius: 3, autoUpdate: false, needsUpdate: true });
+  };
+  flame(boat.lamp, 5);
+  flame(home.blaze, 6);
+  const shadowed = [moon, boat.lamp, home.blaze];
+  for (const part of [boat.root, father.root, twinA.root, twinB.root, home.root, island.root, friends.root, drift.root, paper.root]) solid(part);
+  const shade = (strength: number) => {
+    for (const light of shadowed) light.shadow.intensity = strength;
+  };
+  let fresh = true;
+
+  const lens = makeLens();
+
   const chargeRing = makeRing();
   const warm = new THREE.Color('#ffc374');
   const cold = new THREE.Color('#7f9cc4');
@@ -179,13 +218,16 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   veil.frustumCulled = false;
   veil.renderOrder = 100;
 
-  scene.add(chargeRing.mesh, veil, sky.mesh, water.root, seabed.root, boat.root, boat.beam, father.root, twinA.root, twinB.root, ...sharks.map((shark) => shark.root), home.root, island.root, star.root, mate.root, fx.root, air, moon, moon.target, rim);
-  scene.add(lowTide.root, drift.root, orca.root, spout.root, squid.root, fall.root, paper.root, ice.root, porthole.mesh);
+  scene.add(sky.mesh, water.root, seabed.root, boat.root, boat.beam, father.root, twinA.root, twinB.root, ...sharks.map((shark) => shark.root), home.root, island.root, star.root, mate.root, fx.root, air, moon, moon.target, rim);
+  scene.add(lowTide.root, drift.root, orca.root, spout.root, squid.root, fall.root, paper.root, ice.root);
+  /** Laid over the finished picture, so that the lens leaves them as they are. */
+  const over = new THREE.Scene();
+  over.add(chargeRing.mesh, porthole.mesh, veil);
   scene.add(friends.root, sights.root, crab.root, cue.root);
   /** Under the sea or far out on it: nothing her window on the shore can see. None holds a light, whose going would rebuild shaders. */
   const offshore = [seabed.root, lowTide.root, drift.root, orca.root, spout.root, squid.root, friends.root, sights.root, crab.root, cue.root];
   /** What the water does not mirror. */
-  const unmirrored = [sky.mesh, water.root, seabed.root, fx.root, veil, chargeRing.mesh, boat.beam, lowTide.root, drift.root, orca.root, fall.root, porthole.mesh, crab.root, cue.root, ...sharks.map((shark) => shark.root)];
+  const unmirrored = [sky.mesh, water.root, seabed.root, fx.root, boat.beam, lowTide.root, drift.root, orca.root, fall.root, crab.root, cue.root, ...sharks.map((shark) => shark.root)];
 
   // Every shader is built now, for the screen and for the mirrored picture, without holding up the page: compiling one
   // the first time a shark appears would stall the night. Nothing is drawn until they are ready.
@@ -194,7 +236,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   renderer.setRenderTarget(mirror);
   const mirrorBuilt = renderer.compileAsync(scene, camera);
   renderer.setRenderTarget(null);
-  void Promise.all([mirrorBuilt, renderer.compileAsync(scene, camera)])
+  void Promise.all([mirrorBuilt, renderer.compileAsync(scene, camera), renderer.compileAsync(over, camera), surfacesReady()])
     // Should building them ahead fail, they are built as they are first drawn.
     .catch(() => undefined)
     .then(() => {
@@ -236,6 +278,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     renderer.setSize(width, height, false);
     pixels.set(Math.floor(width * ratio), Math.floor(height * ratio));
     mirror.setSize(Math.max(2, Math.floor(pixels.x / 2)), Math.max(2, Math.floor(pixels.y / 2)));
+    lens.resize(pixels.x, pixels.y);
     fx.resize(height * ratio);
   };
 
@@ -333,12 +376,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     const half = Math.tan((FOV * Math.PI) / 360);
     const distance = 2.15 / half;
     // As near as she is when they are home, not sunk into the distance.
-    const [deep, visible] = [home.root.position.z, porthole.mesh.visible];
+    const deep = home.root.position.z;
     const were = offshore.map((part) => part.visible);
     for (const part of offshore) part.visible = false;
     home.root.position.z = 0;
     sinkHome(0);
-    porthole.mesh.visible = false;
     peek.position.set(x, y + 0.3, distance);
     peek.updateProjectionMatrix();
     const fog = scene.fog as THREE.Fog;
@@ -356,7 +398,6 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     renderer.setViewport(0, 0, width, height);
     porthole.keep(renderer, corner.set(0, 0), side);
     home.root.position.z = deep;
-    porthole.mesh.visible = visible;
     offshore.forEach((part, index) => (part.visible = were[index]!));
   };
 
@@ -432,6 +473,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       sights.set(pose);
       crab.set(pose);
       cue.set(pose);
+      gifts.set(pose);
+      dancing.set(pose);
       sinkHome(pose.home.z);
       sinkIsland(pose.island.z);
       fx.update(pose, seconds, home);
@@ -454,7 +497,9 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       light(2, home.fire.x, home.fire.y + 0.2, pose.home.z + 0.6, colors.warm, 1.1 * pose.home.fire);
       light(4, -5.5, 2.1, pose.home.z - 0.6, colors.warm, 1.2);
       light(5, pose.star.held > 0.01 ? pose.boat.x : pose.star.x, pose.star.held > 0.01 ? 2.4 : pose.star.y + 0.2, 0.4, starlight, Math.max(1.5 * pose.star.glow, 2.4 * pose.star.held));
-      // Her window is drawn first, into its corner, and the night over it.
+      // Her window is drawn first, into its corner, and the night over it. Neither it nor the mirrored picture has
+      // shadows: both draw the scene where the maps were not made for.
+      shade(0);
       lookIn(pose, view);
 
       boltAt.set(pose.weather.bolt, 0, -60).project(camera);
@@ -463,7 +508,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       fog.near = distance + 30 - 20 * rain;
       fog.far = distance + 340 - 220 * rain;
 
-      const reflecting = level < 2;
+      const reflecting = level < BARE;
       if (reflecting) reflect(pose.sea.tide);
       water.set(seaValues(pose, frame.x, reflecting ? mirror.texture : null, moonDirection));
 
@@ -473,21 +518,54 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
 
       veil.visible = pose.veil > 0.001;
       veil.material.uniforms.uDark!.value = pose.veil;
-      renderer.render(scene, camera);
+
+      const full = level < PLAIN;
+      shade(full ? 1 : 0);
+      renderer.shadowMap.needsUpdate = full || fresh;
+      // A flame's six faces are drawn only while it burns where it can be seen.
+      boat.lamp.shadow.needsUpdate = fresh || (full && pose.boat.glow > 0.05);
+      home.blaze.shadow.needsUpdate = fresh || (full && pose.home.fire > 0.05 && pose.home.z > -3);
+      fresh = false;
+      if (full) {
+        renderer.setRenderTarget(lens.target);
+        renderer.render(scene, camera);
+        renderer.setRenderTarget(null);
+        const { kind, floor, shown } = pose.tower;
+        // All but what is to be solved, and him beside it, goes soft: the panel of a lock, or, with the day's word
+        // written over the page, only him.
+        const lock = kind !== 0 && shown > 0.001;
+        if (lock) spot.set(PLACES.lighthouse, panelY(floor), PANEL.z + pose.island.z);
+        else spot.set(pose.father.x, pose.father.y + 1.05, pose.father.z);
+        const depth = spot.z;
+        spot.project(camera);
+        const focus = {
+          x: ((spot.x + 1) / 2) * pixels.x,
+          y: ((spot.y + 1) / 2) * pixels.y,
+          radius: (lock ? PANEL.size * 1.3 : 1.15) * frame.ppm * ratio * clamp(distance / (distance - depth), 0.2, 2),
+        };
+        lens.show(renderer, { near: camera.near, far: camera.far, from: distance + 14, to: distance + 70, soft: pose.soft, focus });
+      } else renderer.render(scene, camera);
+      renderer.autoClear = false;
+      renderer.render(over, camera);
+      renderer.autoClear = true;
       return true;
     },
     dispose() {
       gone = true;
       ready = false;
-      scene.traverse((part) => {
-        const drawn = part as THREE.Mesh;
-        drawn.geometry?.dispose();
-        for (const material of [drawn.material].flat()) {
-          if (!material) continue;
-          for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
-          material.dispose();
-        }
-      });
+      for (const root of [scene, over]) {
+        root.traverse((part) => {
+          const drawn = part as THREE.Mesh;
+          drawn.geometry?.dispose();
+          for (const material of [drawn.material].flat()) {
+            if (!material) continue;
+            for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
+            material.dispose();
+          }
+        });
+      }
+      for (const light of shadowed) light.shadow.dispose();
+      lens.dispose();
       scene.environment?.dispose();
       mirror.dispose();
       porthole.dispose();

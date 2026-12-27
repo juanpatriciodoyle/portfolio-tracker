@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 // Only to read the TypeScript the game shares with this script: nothing is served, watched or bundled ahead.
 const vite = await createServer({ root, configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true }, appType: 'custom' });
 const { BUILDS, hipHeight } = await vite.ssrLoadModule('/src/lib/sea/rig.ts');
-const { BIND, BONES, CLAY, FACE_AT, FRONT, HEAD_SCALE, SCULPTED, UNIT } = await vite.ssrLoadModule('/src/components/login/sea/models/clayShape.ts');
+const { BIND, BONES, CLAY, FACE_AT, FRONT, HEAD_SCALE, KIND_OF, SCULPTED, UNIT } = await vite.ssrLoadModule('/src/components/login/sea/models/clayShape.ts');
 await vite.close();
 
 // ---------- Vectors and dice ----------
@@ -428,8 +428,8 @@ function hand({ tag, dir, elbow, hand: at, side }, size) {
   ];
 }
 
-/** Him: a T-shirt with a small mark on the chest, and shorts. */
-function manBody() {
+/** A man: him in a T-shirt with a small mark on the chest and shorts, or the fisherman in oilskin, trousers and boots. */
+function manBody({ long = false } = {}) {
   const { build, hipY, spineY, neckY, t, arms, legs } = frame('father');
   const trunk = (grow) => [
     on('spine', ellipsoid([0, spineY + t * 0.68, 0], [0.118 + grow, 0.21 + grow, 0.174 + grow])),
@@ -441,9 +441,10 @@ function manBody() {
     'skin',
     [on('neck', cone([0, neckY - 0.09, 0], [0, neckY + 0.06, 0], 0.072, 0.064))],
     [
+      // Under a long sleeve there is only the wrist: more of the arm would come through the cloth where it bends.
       ...arms.map((arm) => [
-        on(`arm${arm.tag}`, cone(add(arm.shoulder, mul(arm.dir, build.upper * 0.42)), arm.elbow, 0.058, 0.052)),
-        on(`elbow${arm.tag}`, cone(arm.elbow, add(arm.elbow, mul(arm.dir, build.fore * 0.96)), 0.054, 0.04)),
+        ...(long ? [] : [on(`arm${arm.tag}`, cone(add(arm.shoulder, mul(arm.dir, build.upper * 0.42)), arm.elbow, 0.058, 0.052))]),
+        on(`elbow${arm.tag}`, cone(long ? add(arm.elbow, mul(arm.dir, build.fore * 0.74)) : arm.elbow, add(arm.elbow, mul(arm.dir, build.fore * 0.96)), long ? 0.044 : 0.054, 0.04)),
         ...hand(arm, 1),
       ]),
       ...legs.map(({ tag, dir, hip, knee, ankle }) => [
@@ -460,6 +461,10 @@ function manBody() {
     'shirt',
     [...trunk(0.008), on('hips', ellipsoid([0.006, hipY + 0.09, 0], [0.122, 0.11, 0.162]))].map((shape) => ({ ...cut(shape, [0, hem, 0], [0, -1, 0]), bone: shape.bone })),
     arms.map(({ tag, dir, shoulder }) => {
+      if (long) {
+        const elbow = add(shoulder, mul(dir, build.upper));
+        return [on(`arm${tag}`, cone(shoulder, elbow, 0.082, 0.068)), on(`elbow${tag}`, cut(cone(elbow, add(elbow, mul(dir, build.fore)), 0.07, 0.058), add(elbow, mul(dir, build.fore * 0.86)), dir))];
+      }
       const end = add(shoulder, mul(dir, build.upper * 0.58));
       return [on(`arm${tag}`, cut(cone(shoulder, add(end, mul(dir, 0.05)), 0.078, 0.065), end, dir))];
     }),
@@ -472,7 +477,8 @@ function manBody() {
   const shorts = layer(
     'shorts',
     [on('hips', ellipsoid([0, hipY - 0.005, 0], [0.12, 0.118, 0.156]))].map((shape) => ({ ...cut(shape, [0, hipY + 0.07, 0], [0, 1, 0]), bone: shape.bone })),
-    legs.map(({ tag, dir, hip }) => {
+    legs.map(({ tag, dir, hip, knee }) => {
+      if (long) return [on(`leg${tag}`, cone(add(hip, mul(dir, 0.02)), knee, 0.102, 0.08)), on(`knee${tag}`, cone(knee, add(knee, mul(dir, build.shin * 0.72)), 0.082, 0.07))];
       const end = add(hip, mul(dir, build.thigh * 0.74));
       return [on(`leg${tag}`, cut(cone(add(hip, mul(dir, 0.02)), add(end, mul(dir, 0.08)), 0.102, 0.084), end, dir))];
     }),
@@ -483,7 +489,7 @@ function manBody() {
     'shoe',
     [],
     legs.map(({ tag, dir, knee, ankle }) => [
-      on(`knee${tag}`, cone(add(knee, mul(dir, build.shin * 0.9)), add(ankle, mul(dir, 0.01)), 0.056, 0.06)),
+      on(`knee${tag}`, cone(add(knee, mul(dir, build.shin * (long ? 0.66 : 0.9))), add(ankle, mul(dir, 0.01)), long ? 0.076 : 0.056, long ? 0.066 : 0.06)),
       on(`knee${tag}`, cut(cone(add(ankle, [-0.022, -0.006, 0]), add(ankle, [0.115, -0.016, 0]), 0.067, 0.059), [0, 0.004, 0], [0, -1, 0])),
     ]),
     { k: 0.03 },
@@ -494,7 +500,7 @@ function manBody() {
     { layer: shirt, cell: 0.012, triangles: 5200, marks: 26, seed: 5 },
     { layer: shorts, cell: 0.012, triangles: 2400, marks: 10, seed: 7 },
     { layer: shoe, cell: 0.008, triangles: 900, seed: 9 },
-    { layer: mark, cell: 0.005, triangles: 80, lumps: 0, seed: 17 },
+    ...(long ? [] : [{ layer: mark, cell: 0.005, triangles: 80, lumps: 0, seed: 17 }]),
   ];
 }
 
@@ -566,11 +572,10 @@ function womanBody() {
   ];
 }
 
-/** The long skirt of the tipoy, pleated, with two ribbons above its hem, in the metres of the joint it swings from. */
-function skirt() {
-  const top = 0.035;
-  const bottom = -0.72;
-  const profile = [[top, 0.116], [-0.12, 0.152], [-0.3, 0.2], [-0.5, 0.254], [bottom, 0.3]];
+/** A skirt: its outline from the waist down as [height, radius], and the ribbons above its hem, in the metres of the joint it swings from. */
+function skirt(profile, ribbons, { pleats = 13, seed = 33, triangles = 4600 } = {}) {
+  const top = profile[0][0];
+  const bottom = profile.at(-1)[0];
   const radius = (y) => {
     const i = Math.max(1, profile.findIndex(([at]) => y >= at));
     const [[y0, r0], [y1, r1]] = [profile[i - 1], profile[i === -1 ? profile.length - 1 : i]];
@@ -578,17 +583,76 @@ function skirt() {
   };
   const cloth = (thick) => (p) => {
     const [x, y, z] = [p[0] / 0.86, p[1], p[2] / 1.05];
-    const pleat = 1 + 0.06 * Math.sin(Math.atan2(z, x) * 13) * Math.min(1, -y * 3);
+    const pleat = 1 + 0.06 * Math.sin(Math.atan2(z, x) * pleats) * Math.min(1, Math.max(0, -y) * 3);
     const shell = Math.abs(Math.hypot(x, z) - radius(y) * Math.max(0.5, pleat)) * 0.86 - thick;
     return smax(shell, Math.max(y - top, bottom - y), 0.008);
   };
-  const box = { min: [-0.3, bottom - 0.02, -0.36], max: [0.3, top + 0.02, 0.36] };
+  const wide = Math.max(...profile.map(([, r]) => r)) * 1.2;
+  const box = { min: [-wide, bottom - 0.02, -wide], max: [wide, top + 0.02, wide] };
   const plain = { sdf: cloth(0.013), ...box };
   const ribbon = (clay, y, wide) => ({ clay, sdf: (p) => smax(cloth(0.019)(p), Math.abs(p[1] - y) - wide / 2, 0.006), ...box });
   return [
-    { layer: { clay: 'shirt', ...plain }, cell: 0.011, triangles: 4600, marks: 20, seed: 33 },
-    { layer: ribbon('ribbon', bottom + 0.075, 0.05), cell: 0.008, triangles: 900, lumps: 0, seed: 35 },
-    { layer: ribbon('trim', bottom + 0.135, 0.022), cell: 0.007, triangles: 700, lumps: 0, seed: 37 },
+    { layer: { clay: 'shirt', ...plain }, cell: 0.011, triangles, marks: 20, seed },
+    ...ribbons.map(([clay, above, tall, count], i) => ({ layer: ribbon(clay, bottom + above, tall), cell: tall > 0.03 ? 0.008 : 0.007, triangles: count, lumps: 0, seed: seed + 2 + i * 2 })),
+  ];
+}
+
+const TIPOY = () => skirt([[0.035, 0.116], [-0.12, 0.152], [-0.3, 0.2], [-0.5, 0.254], [-0.72, 0.3]], [['ribbon', 0.075, 0.05, 900], ['trim', 0.135, 0.022, 700]]);
+const FROCK = () => skirt([[0.022, 0.08], [-0.05, 0.106], [-0.14, 0.14], [-0.235, 0.172]], [['trim', 0.03, 0.022, 500]], { pleats: 11, seed: 61, triangles: 2400 });
+
+/** A girl of five: a frock with short sleeves, bare arms and legs, and little shoes. */
+function girlBody() {
+  const { build, hipY, spineY, neckY, t, arms, legs } = frame('twin');
+
+  const skin = layer(
+    'skin',
+    [on('neck', cone([0, neckY - 0.07, 0], [0, neckY + 0.05, 0], 0.046, 0.043))],
+    [
+      ...arms.map((arm) => [
+        on(`arm${arm.tag}`, cone(add(arm.shoulder, mul(arm.dir, build.upper * 0.45)), arm.elbow, 0.036, 0.032)),
+        on(`elbow${arm.tag}`, cone(arm.elbow, add(arm.elbow, mul(arm.dir, build.fore * 0.96)), 0.033, 0.025)),
+        ...hand(arm, 0.64),
+      ]),
+      ...legs.map(({ tag, dir, hip, knee, ankle }) => [
+        on(`leg${tag}`, cone(add(hip, mul(dir, build.thigh * 0.45)), knee, 0.052, 0.04)),
+        on(`knee${tag}`, cone(knee, add(knee, mul(dir, build.shin * 0.3)), 0.04, 0.043)),
+        on(`knee${tag}`, cone(add(knee, mul(dir, build.shin * 0.3)), ankle, 0.043, 0.031)),
+      ]),
+    ],
+    { k: 0.022 },
+  );
+
+  const hem = hipY + 0.01;
+  const trunk = [
+    on('spine', ellipsoid([0, spineY + t * 0.66, 0], [0.076, 0.128, 0.11])),
+    on('spine', cone([0, spineY + t * 0.82, -0.07], [0, spineY + t * 0.82, 0.07], 0.048, 0.048)),
+    on('spine', ellipsoid([0.006, spineY + t * 0.26, 0], [0.076, 0.12, 0.098])),
+    on('hips', ellipsoid([0.004, hipY + 0.035, 0], [0.08, 0.075, 0.108])),
+  ];
+  const bodice = layer(
+    'shirt',
+    trunk.map((shape) => ({ ...cut(shape, [0, hem, 0], [0, -1, 0]), bone: shape.bone })),
+    arms.map(({ tag, dir, shoulder }) => {
+      const end = add(shoulder, mul(dir, build.upper * 0.55));
+      return [on(`arm${tag}`, cut(cone(shoulder, add(end, mul(dir, 0.03)), 0.047, 0.04), end, dir))];
+    }),
+    { k: 0.035, holes: [cone([0.01, neckY - 0.05, 0], [0.01, neckY + 0.15, 0], 0.044, 0.046)] },
+  );
+
+  const shoe = layer(
+    'shoe',
+    [],
+    legs.map(({ tag, dir, knee, ankle }) => [
+      on(`knee${tag}`, cone(add(knee, mul(dir, build.shin * 0.92)), add(ankle, mul(dir, 0.006)), 0.035, 0.038)),
+      on(`knee${tag}`, cut(cone(add(ankle, [-0.014, -0.004, 0]), add(ankle, [0.07, -0.01, 0]), 0.043, 0.039), [0, 0.004, 0], [0, -1, 0])),
+    ]),
+    { k: 0.022 },
+  );
+
+  return [
+    { layer: skin, cell: 0.008, triangles: 3200, marks: 8, seed: 51 },
+    { layer: bodice, cell: 0.008, triangles: 2800, marks: 12, seed: 53 },
+    { layer: shoe, cell: 0.006, triangles: 600, seed: 55 },
   ];
 }
 
@@ -624,7 +688,7 @@ function headKit(radius) {
       return ellipsoid([x, C[1] + FACE_AT.eye.y * H, side * FACE_AT.eye.z * H], [r, r * 1.05, r * 1.05]);
     });
     const sdf = (p) => Math.max(face(p), ...sockets.map((socket) => -socket.sdf(p)));
-    return { front, layer: { clay: 'skin', sdf, min: at(-1.15, -1.2, -1.1), max: at(1.35, 1.15, 1.1) } };
+    return { front, forward, layer: { clay: 'skin', sdf, min: at(-1.15, -1.2, -1.1), max: at(1.35, 1.15, 1.1) } };
   };
   // Carried by the tail joint, which stands at the back of the crown.
   const pivot = [-0.62 * H, 1.25 * H, 0];
@@ -729,9 +793,87 @@ function womanHead(radius) {
   };
 }
 
+/** A girl's: round, with big cheeks and a button of a nose, a fringe, and her hair up in two buns. */
+function girlHead(radius) {
+  const { H, C, at, round, features, fromPivot } = headKit(radius);
+  const skull = [ellipsoid(C, round(0.95, 1.0, 0.97)), ellipsoid(at(0.14, -0.38, 0), round(0.7, 0.52, 0.76))];
+  const cheeks = [-1, 1].map((side) => ellipsoid(at(0.46, -0.32, side * 0.46), round(0.38, 0.3, 0.34)));
+  const chin = ellipsoid(at(0.5, -0.74, 0), round(0.18, 0.14, 0.22));
+  const ears = [-1, 1].map((side) => ellipsoid(at(-0.08, -0.12, side * 0.94), round(0.12, 0.2, 0.09)));
+  const nose = ellipsoid(at(0.94, -0.19, 0), round(0.14, 0.12, 0.14));
+  const plain = (p) => smin(smin(smin(melt(skull, p, H * 0.4), Math.min(...cheeks.map((cheek) => cheek.sdf(p))), H * 0.3), chin.sdf(p), H * 0.2), Math.min(...ears.map((ear) => ear.sdf(p))), H * 0.08);
+  const { front, layer: skin } = features(plain, (p) => smin(plain(p), nose.sdf(p), H * 0.1));
+
+  const cap = cut(ellipsoid(C, round(1.02, 1.09, 1.04)), at(0, 0.1, 0), [0.62, -1, 0]);
+  // Cut straight across above the brows.
+  const fringe = cut(cut(ellipsoid(C, round(1.03, 1.07, 1.01)), at(0, 0.6, 0), [0, -1, 0]), at(0.3, 0, 0), [-1, 0, 0]);
+  const buns = [-1, 1].map((side) => ellipsoid(at(-0.34, 1.0, side * 0.72), round(0.44, 0.42, 0.44)));
+  const hair = { clay: 'hair', sdf: (p) => smin(smin(cap.sdf(p), fringe.sdf(p), H * 0.1), Math.min(...buns.map((bun) => bun.sdf(p))), H * 0.06), min: at(-1.25, -0.5, -1.3), max: at(1.2, 1.55, 1.3) };
+  // A tie round the foot of each bun, in her colour.
+  const ties = [-1, 1].map((side) => {
+    const centre = at(-0.3, 0.77, side * 0.6);
+    const up = unit([-0.1, 0.62, side * 0.42]);
+    return (p) => {
+      const q = sub(p, centre);
+      const along = dot(q, up);
+      const across = length(sub(q, mul(up, along)));
+      return Math.hypot(across - 0.3 * H, along) - 0.09 * H;
+    };
+  });
+  const tie = { clay: 'trim', sdf: (p) => Math.min(...ties.map((each) => each(p))), min: at(-0.8, 0.4, -1.1), max: at(0.2, 1.15, 1.1) };
+
+  const nape = ellipsoid(fromPivot(-0.5, -0.28, 0), round(0.45, 0.6, 0.82));
+
+  return {
+    front,
+    parts: [
+      { name: 'head', layers: [{ layer: skin, cell: 0.0075, triangles: 3600, marks: 6, lumps: 0.0014, seed: 63, keep: (p) => p[0] < C[0] + H * 0.45 && p[1] > C[1] - H * 0.4 }] },
+      { name: 'hair', layers: [{ layer: hair, cell: 0.0075, triangles: 2600, marks: 4, lumps: 0.0014, seed: 65 }, { layer: tie, cell: 0.005, triangles: 320, lumps: 0, seed: 67 }] },
+      { name: 'tail', layers: [{ layer: { clay: 'hair', sdf: nape.sdf, min: nape.min, max: nape.max }, cell: 0.008, triangles: 500, lumps: 0.0014, seed: 69 }] },
+    ],
+  };
+}
+
+/** The fisherman's: a big nose, grey round the back under his hat, and a full white beard. */
+function oldHead(radius) {
+  const { H, C, at, round, features, fromPivot } = headKit(radius);
+  const skull = [ellipsoid(C, round(0.91, 1.05, 0.88)), ellipsoid(at(0.16, -0.5, 0), round(0.72, 0.56, 0.68))];
+  const chin = ellipsoid(at(0.56, -0.84, 0), round(0.26, 0.2, 0.3));
+  const ears = [-1, 1].map((side) => ellipsoid(at(-0.08, -0.06, side * 0.89), round(0.15, 0.28, 0.12)));
+  const nose = cone(at(0.84, 0.1, 0), at(1.04, -0.2, 0), 0.09 * H, 0.17 * H);
+  const plain = (p) => smin(smin(melt(skull, p, H * 0.4), chin.sdf(p), H * 0.18), Math.min(...ears.map((ear) => ear.sdf(p))), H * 0.08);
+  const { front, forward, layer: skin } = features(plain, (p) => smin(plain(p), nose.sdf(p), H * 0.07));
+
+  // Full over the jaw, chin and lip, up in front of the ears, and open where the mouth moves.
+  const lips = ellipsoid([forward(FACE_AT.mouth.y, 0), C[1] + FACE_AT.mouth.y * H, 0], round(0.45, 0.14, 0.38));
+  const line = (z) => (z < 0.3 ? -0.31 : z < 0.56 ? -0.31 - ((z - 0.3) / 0.26) * 0.24 : -0.55 + ((z - 0.56) / 0.3) * 0.6);
+  const beard = {
+    clay: 'beard',
+    sdf: (p) => {
+      const [x, y, z] = [(p[0] - C[0]) / H, (p[1] - C[1]) / H, Math.abs(p[2]) / H];
+      return Math.max(plain(p) - (0.07 + 0.09 * Math.max(0, -y - 0.6)) * H, (y - line(z)) * H, (-0.02 - x) * H, -lips.sdf(p));
+    },
+    min: at(-0.2, -1.5, -1.1),
+    max: at(1.3, 0.2, 1.1),
+  };
+  const sides = cut(cut(ellipsoid(C, round(0.95, 1.08, 0.93)), at(0, 0.5, 0), [0, 1, 0]), at(-0.05, 0.1, 0), [0.7, -1, 0]);
+  const nape = ellipsoid(fromPivot(-0.48, -0.1, 0), round(0.42, 0.44, 0.74));
+
+  return {
+    front,
+    parts: [
+      { name: 'head', layers: [{ layer: skin, cell: 0.009, triangles: 3200, marks: 8, lumps: 0.0018, seed: 71, keep: (p) => p[0] < C[0] + H * 0.45 }, { layer: beard, cell: 0.007, triangles: 1800, lumps: 0.0045, grain: 110, seed: 73 }] },
+      { name: 'hair', layers: [{ layer: { clay: 'roots', sdf: sides.sdf, min: at(-1.1, -0.5, -1.05), max: at(0.6, 0.6, 1.05) }, cell: 0.008, triangles: 900, lumps: 0.004, grain: 80, seed: 75 }] },
+      { name: 'tail', layers: [{ layer: { clay: 'roots', sdf: nape.sdf, min: nape.min, max: nape.max }, cell: 0.01, triangles: 400, lumps: 0.004, grain: 80, seed: 77 }] },
+    ],
+  };
+}
+
 const FIGURES = {
   father: { body: manBody, head: manHead },
-  mother: { body: womanBody, head: womanHead, extra: () => [{ name: 'skirt', layers: skirt() }] },
+  mother: { body: womanBody, head: womanHead, extra: () => [{ name: 'skirt', layers: TIPOY() }] },
+  twin: { body: girlBody, head: girlHead, extra: () => [{ name: 'skirt', layers: FROCK() }] },
+  fisher: { body: () => manBody({ long: true }), head: oldHead },
 };
 
 // ---------- The file ----------
@@ -777,7 +919,7 @@ const moulded = ({ layer: l, ...how }) => ({ ...sculpt(l, how), clay: l.clay, sh
 
 for (const kind of SCULPTED) {
   console.log(kind);
-  const build = BUILDS[kind];
+  const build = BUILDS[KIND_OF[kind]];
   const figure = FIGURES[kind];
   const { front, parts } = figure.head(build.head * HEAD_SCALE[kind]);
   people[kind] = {

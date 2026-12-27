@@ -1,6 +1,6 @@
 /**
  * Keeping the picture smooth on a slower computer: when frames keep arriving late, the drawing gives up some sharpness,
- * then the reflections. It never climbs back, so it cannot flutter between the two. Pure: given the time each frame took.
+ * then the shadows and the lens, then the reflections. It never climbs back, so it cannot flutter between the two. Pure: given the time each frame took.
  */
 export interface Quality {
   /** 0 is everything; higher gives up more. */
@@ -11,7 +11,7 @@ export interface Quality {
 }
 
 export const QUALITY = {
-  levels: 2,
+  levels: 3,
   /** Frames watched before judging. */
   stretch: 120,
   /** A stretch whose frames average longer than this is too slow: under 50 a second. */

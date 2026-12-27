@@ -27,14 +27,10 @@ export function palette() {
     warm: new THREE.Color('#ffb462'),
     lamp: new THREE.Color('#ffe2ad'),
     moon: new THREE.Color('#b9ccff'),
-    skin: new THREE.Color('#b9805e'),
-    hair: new THREE.Color('#3a2417'),
-    blond: new THREE.Color('#b08a4a'),
     hairGirl: new THREE.Color('#4a2c18'),
-    shorts: new THREE.Color('#8a7a5c'),
     shoe: new THREE.Color('#26211f'),
-    // The parents, in clay: his skin, hair, T-shirt, shorts and the mark on his chest; her skin, hair and
-    // the ribbons of her tipoy.
+    // The people, in clay. His skin, hair, T-shirt, shorts and the mark on his chest; her skin, hair and the
+    // ribbons of her tipoy; the girls' hair.
     fair: new THREE.Color('#c58a72'),
     flax: new THREE.Color('#b29a72'),
     ash: new THREE.Color('#725436'),
@@ -45,6 +41,11 @@ export function palette() {
     ebony: new THREE.Color('#24150e'),
     ribbon: new THREE.Color('#a8352f'),
     gold: new THREE.Color('#cd9b36'),
+    // The fisherman: weathered skin, white beard, grey hair and dark trousers.
+    tanned: new THREE.Color('#a96b4a'),
+    white: new THREE.Color('#c4bfb4'),
+    grey: new THREE.Color('#8d8880'),
+    navy: new THREE.Color('#2c3442'),
   };
 }
 
@@ -222,6 +223,20 @@ export function canvasCloth(seed: number): THREE.CanvasTexture {
     }
     speckle(context, 512, 512, 9000, 'rgba(255,255,255,0.12)', 'rgba(80,66,46,0.16)', 1.8, random);
   });
+}
+
+/**
+ * Lets everything solid under `root` cast shadows and take them: not what is see-through or drawn by a shader of its
+ * own, nor anything, with all it holds, marked `userData.noShadow`.
+ */
+export function solid(root: THREE.Object3D): void {
+  if (root.userData.noShadow) return;
+  const part = root as THREE.Mesh;
+  if (part.isMesh && [part.material].flat().every((material) => (material as THREE.MeshStandardMaterial).isMeshStandardMaterial && !material.transparent)) {
+    part.castShadow = true;
+    part.receiveShadow = true;
+  }
+  for (const child of root.children) solid(child);
 }
 
 /** A weathered boulder: broad lumps, sharper ledges and grit, darker under water. `at` is where it will lie. */

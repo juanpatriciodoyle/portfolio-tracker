@@ -1,6 +1,6 @@
 /**
- * The island: rock, a little pier, the lighthouse (see `tower.ts`) and the crank the twins turn. Lit, its beam falls on
- * the water and sweeps towards home.
+ * The island: bare rock, a little pier of weathered boards, the lighthouse (see `tower.ts`) and the crank the twins turn.
+ * Lit, its beam falls on the water and sweeps towards home.
  */
 import * as THREE from 'three';
 import { ISLAND_ROCKS, islandHeight, restingAt } from '../../../../lib/sea/ground';
@@ -8,12 +8,21 @@ import { lerp, smooth } from '../../../../lib/sea/math';
 import type { Pose } from '../../../../lib/sea/pose';
 import { LAMP_HEIGHT, TOWER } from '../../../../lib/sea/tower';
 import { DECK, PLACES, ROCK } from '../../../../lib/sea/world';
-import { boulder, box, caustics, cylinder, dice, glowSprite, grain, mesh, noise, planks, rope, standard, type Palette } from './materials';
+import { batch, dimmed, stretched } from './masonry';
+import { caustics, dice, glowSprite, mesh, noise, rope, standard, type Palette } from './materials';
+import { crag } from './rocks';
+import { surface, tiled } from './surfaces';
 import { makeTower } from './tower';
 
-/** The island's own ground: turf where it is flat and dry, bare rock where it falls away to the sea bed. */
+/** The colour of its bare stone. */
+const STONE = new THREE.Color('#646a71');
+
+/**
+ * The island's own ground: bare rock in beds, a little lichen where it is flat and dry, black where the sea wets it and
+ * darker as it falls away to the sea bed.
+ */
 function ground(material: THREE.Material): THREE.Mesh {
-  const geometry = new THREE.PlaneGeometry(34, 12.5, 250, 90);
+  const geometry = new THREE.PlaneGeometry(34, 12.5, 200, 72);
   geometry.rotateX(-Math.PI / 2);
   const position = geometry.attributes.position!;
   for (let i = 0; i < position.count; i += 1) {
@@ -31,17 +40,60 @@ function ground(material: THREE.Material): THREE.Mesh {
   geometry.computeVertexNormals();
   const normal = geometry.attributes.normal!;
   const shade = new Float32Array(position.count * 3);
-  const turf = new THREE.Color('#5f6a52');
-  const stone = new THREE.Color('#5b626c');
+  const lichen = new THREE.Color('#646b4e');
   for (let i = 0; i < position.count; i += 1) {
     const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
-    const grassy = smooth(0.7, 0.93, normal.getY(i)) * smooth(0.5, 0.9, y);
-    const speckle = (0.55 + noise(x * 1.4, y * 3.2, z * 1.4) * 0.9) * (0.82 + noise(x * 4, y * 4, z * 4) * 0.36);
+    const grown = smooth(0.8, 0.96, normal.getY(i)) * smooth(0.6, 1.1, y) * smooth(0.42, 0.62, noise(x * 1.1, z * 1.6, 21));
+    // Beds of darker and paler stone, lying a little off the level.
+    const bed = 0.82 + noise(x * 0.35, (y + x * 0.12) * 6, z * 0.4) * 0.36;
+    const speckle = 0.84 + noise(x * 4, y * 4, z * 4) * 0.32;
+    const wet = 1 - 0.3 * (1 - smooth(0.05, 0.3, Math.abs(y)));
     const deep = 1 - smooth(0.05, 2.2, -y) * 0.9;
-    stone.clone().lerp(turf, grassy).multiplyScalar(speckle * deep).toArray(shade, i * 3);
+    STONE.clone().lerp(lichen, grown).multiplyScalar(bed * speckle * wet * deep).toArray(shade, i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(shade, 3));
-  return mesh(geometry, material);
+  return mesh(tiled(geometry, 1.8), material);
+}
+
+/** The boulders of the shore and the shingle among them, all in one shape. */
+function boulders(material: THREE.Material): THREE.Mesh {
+  const random = dice(61);
+  const lumps = batch();
+  for (const each of ISLAND_ROCKS) {
+    const height = restingAt(each, islandHeight);
+    const lump = crag(each.radius, Math.floor(random() * 900), each.radius > 0.8 ? 9 : 6, height, STONE).rotateY(random() * 6);
+    lumps.add(material, tiled(lump.translate(each.x, height, each.z), 1.4));
+  }
+  for (let i = 0; i < 60; i += 1) {
+    const [x, z, radius] = [PLACES.pier + 0.4 + random() * 15, 0.6 + random() * 0.7, 0.05 + random() ** 2 * 0.11];
+    const height = islandHeight(x, z) + radius * 0.25;
+    lumps.add(material, tiled(crag(radius, i * 7, 1, height, STONE).rotateY(random() * 6).translate(x, height, z), 0.7));
+  }
+  const whole = new THREE.Group();
+  return lumps.into(whole)[0]!;
+}
+
+/** The pier where the boat lies: each board its own, on posts that go down into the water. */
+function pier(boards: THREE.Material, timber: THREE.Material): THREE.Group {
+  const group = new THREE.Group();
+  const random = dice(27);
+  const parts = batch();
+  for (let x = PLACES.pier - 0.15; x < PLACES.pier + 1.5; x += 0.3) {
+    // Laid along its own length, so that the grain runs the way the board does.
+    const board = stretched(tiled(new THREE.BoxGeometry(1.2 + (random() - 0.5) * 0.08, 0.065, 0.27), 0.9), 1, 1, random());
+    parts.add(boards, board, x, DECK - 0.033 + (random() - 0.5) * 0.01, 0.05, [0, Math.PI / 2 + (random() - 0.5) * 0.02, 0]);
+  }
+  /** A post or beam whose grain runs along it. */
+  const spar = (radius: number, foot: number, long: number) => {
+    const shape = new THREE.CylinderGeometry(radius, foot, long, 10);
+    const uv = shape.attributes.uv!;
+    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getY(i) * long, uv.getX(i) * 0.6);
+    return shape;
+  };
+  for (const x of [PLACES.pier - 0.05, PLACES.pier + 0.85]) for (const z of [-0.5, 0.6]) parts.add(timber, spar(0.075, 0.09, 2.6), x, DECK - 1.25, z);
+  for (const z of [-0.5, 0.6]) parts.add(timber, spar(0.045, 0.045, 1.75), PLACES.pier + 0.6, DECK - 0.11, z, [0, 0, Math.PI / 2]);
+  parts.into(group);
+  return group;
 }
 
 export interface IslandModel {
@@ -52,40 +104,32 @@ export interface IslandModel {
 export function makeIsland(palette: Palette, halo: THREE.Texture): IslandModel {
   const root = new THREE.Group();
   const sea = { value: 0 };
-  const rock = caustics(standard('#69717b', { map: grain('#c4c2bc', 22, 2200, [3, 2]), roughness: 1, vertexColors: true }), sea);
-  // Flat faces, so it breaks like stone rather than drifting like snow.
-  const earth = caustics(standard('#e6e6e6', { roughness: 1, vertexColors: true, flatShading: true }), sea);
-  const wood = standard('#6d5338', { map: planks('#c2a380', 3, 27), roughness: 0.9 });
+  // Its colours are painted on its corners, so the photograph is left to average white.
+  const rock = dimmed(caustics(surface('rock', '#ffffff', { vertexColors: true, shine: 0.05, bump: 1.3, roughness: 0.93 }), sea));
+  const boards = surface('wood', '#7d654a', { shine: 0.07, roughness: 0.9 });
+  const timber = surface('wood', '#5b4430', { shine: 0.07, roughness: 0.92 });
   const iron = standard('#2b3138', { metalness: 0.6, roughness: 0.5 });
 
-  root.add(ground(earth));
-  const random = dice(61);
-  for (const each of ISLAND_ROCKS) {
-    const lump = boulder(each.radius, Math.floor(random() * 900), rock, new THREE.Vector3(each.x, restingAt(each, islandHeight), each.z));
-    lump.rotation.y = random() * 6;
-    root.add(lump);
-  }
-
-  // The pier where the boat lies.
-  for (let x = PLACES.pier - 0.15; x < PLACES.pier + 1.5; x += 0.3) root.add(box(0.27, 0.07, 1.2, wood, x, DECK - 0.03, 0.05));
-  for (const x of [PLACES.pier - 0.05, PLACES.pier + 0.85]) for (const z of [-0.5, 0.6]) root.add(cylinder(0.075, 0.09, 2.6, wood, x, DECK - 1.25, z, 8));
+  root.add(ground(rock), boulders(rock), pier(boards, timber));
 
   // The tower, which opens up to be climbed.
   const tower = makeTower(palette, halo);
   root.add(tower.root);
 
-  // The crank that turns the works.
-  const post = box(0.16, 0.72, 0.22, iron, PLACES.crank, ROCK + 0.36, -0.05);
+  // The crank that turns the works: a wheel of timber on its post.
+  const stand = batch().add(timber, tiled(new THREE.BoxGeometry(0.16, 0.72, 0.18), 0.6), PLACES.crank, ROCK + 0.36, -0.07);
+  stand.add(timber, tiled(new THREE.BoxGeometry(0.42, 0.09, 0.3), 0.6), PLACES.crank, ROCK + 0.04, -0.07);
+  stand.add(iron, new THREE.BoxGeometry(0.19, 0.13, 0.21), PLACES.crank, ROCK + 0.7, -0.07);
+  stand.into(root);
   const wheel = new THREE.Group();
+  wheel.name = 'crank';
   wheel.position.set(PLACES.crank, ROCK + 0.72, 0.12);
-  wheel.add(mesh(new THREE.TorusGeometry(0.33, 0.035, 8, 26), wood));
-  for (let i = 0; i < 4; i += 1) {
-    const spoke = box(0.62, 0.035, 0.035, wood);
-    spoke.rotation.z = (i * Math.PI) / 4;
-    wheel.add(spoke);
-  }
-  wheel.add(cylinder(0.035, 0.035, 0.2, wood, 0.31, 0, 0.1, 8).rotateX(Math.PI / 2));
-  root.add(post, wheel);
+  const turning = batch().add(timber, tiled(new THREE.TorusGeometry(0.33, 0.036, 8, 28), 0.6));
+  for (let i = 0; i < 4; i += 1) turning.add(timber, tiled(new THREE.BoxGeometry(0.63, 0.036, 0.034), 0.6), 0, 0, 0, [0, 0, (i * Math.PI) / 4]);
+  turning.add(timber, new THREE.CylinderGeometry(0.033, 0.033, 0.2, 10).rotateX(Math.PI / 2), 0.31, 0, 0.1);
+  turning.add(iron, new THREE.CylinderGeometry(0.07, 0.07, 0.07, 14).rotateX(Math.PI / 2)).add(iron, new THREE.CylinderGeometry(0.025, 0.025, 0.24, 10).rotateX(Math.PI / 2), 0, 0, -0.08);
+  turning.into(wheel);
+  root.add(wheel);
   root.add(rope([[PLACES.crank, ROCK + 0.72, -0.1], [PLACES.crank + 0.6, ROCK + 0.45, -0.6], [PLACES.lighthouse - 0.9, TOWER.base + 0.5, -0.9]], 0.02, iron));
 
   // Its light. Before the lamp is lit it is the lantern's in the tower, so there is never one light more to reckon with.

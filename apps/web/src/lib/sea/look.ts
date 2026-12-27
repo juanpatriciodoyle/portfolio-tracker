@@ -9,12 +9,15 @@ import { boatToWorld, type BoatFrame } from './hull';
 import { LIGHT } from './light';
 import { focusOf, layoutOf, LAYOUT, PIECES, piecesOf, settingOf, workingOf, type Lock } from './locks/lock';
 import { blinking } from './locks/shutters';
+import { BEAT, dance, DANCERS, type Dancer } from './dance';
+import { GIFTS } from './gifts';
 import { clamp, feel, lerp, pull, smooth, spring, TAU, towards, wrapAngle, type Spring } from './math';
 import type { Moon } from './moon';
 import { FISHING, KITCHEN_METRES, newMother, onTheWay, PEG_SECONDS, CHOP_SECONDS, SHIRTS, stepMother, taskOf, TASK_SECONDS, type Chore, type Errand, type Mother, type Task } from './mother';
 import * as pose from './rig';
 import { STAR } from './star';
-import { BEAM, BOARD_SECONDS, CLIMB, DISEMBARK_SECONDS, veilOf } from './step';
+import { DANCE_ON, musicOf } from './sound';
+import { BEAM, BOARD_SECONDS, CLIMB, DAWN_SECONDS, DISEMBARK_SECONDS, veilOf } from './step';
 import { heelOf, newStrike, releaseAt, strikeAt, type SharkPlace, type Strike } from './strike';
 import { SKI } from './threats/crack';
 import { hunting, SHARK, SHARKS, type Shark } from './threats/shark';
@@ -56,7 +59,7 @@ export interface SharkLook {
   release: { at: SharkPlace; seconds: number } | null;
 }
 
-export const PROPS = ['rod', 'axe', 'basket', 'shirt', 'taper', 'blanket', 'brush', 'dough', 'fish', 'cast', 'lamp', 'shovel', 'lantern', 'boots', 'shawl', 'spoon'] as const;
+export const PROPS = ['rod', 'axe', 'basket', 'shirt', 'taper', 'blanket', 'brush', 'dough', 'fish', 'cast', 'lamp', 'shovel', 'lantern', 'boots', 'shawl', 'spoon', 'kerchief', 'blooms'] as const;
 export type Prop = (typeof PROPS)[number];
 
 /** The mate, passed round on the way: its seconds, who holds it and where it is. */
@@ -91,6 +94,8 @@ export interface TowerLook {
   rail: Spring;
   /** The lock's panel: how much of it shows, which lock it is (1 shutters, 2 gears, 3 candles) and on which floor. */
   shown: Spring;
+  /** How soft the lens makes all but what is to be solved. */
+  soft: Spring;
   kind: number;
   floor: number;
   /** The lock last before him, still drawn as its panel fades, and the seconds it stays up once solved. */
@@ -165,6 +170,10 @@ export interface Look {
   gear: { skis: Spring; hats: Spring; around: Spring };
   /** How far down onto the bare sand she has stepped. */
   wade: Spring;
+  /** How far each of the things home grows by has come in, in the order of `GIFTS`. */
+  gifts: Spring[];
+  /** The dance home: when its tune began, or NaN while there is none, and how far each dancer is in it. */
+  dance: Record<Dancer, Dancing> & { since: number };
   /** The round window on her: how long it is still open for, what it was last opened for, and where it looks. */
   window: { shown: Spring; left: number; about: Task | Errand; x: number; y: number };
   weather: WeatherLook;
@@ -178,6 +187,24 @@ export interface Scene {
   /** Someone is over the family, the house or the lighthouse. */
   invited: boolean;
 }
+
+/** A dancer's share of the dance: how far into it they are, and where it has them. */
+export interface Dancing {
+  weight: Spring;
+  x: number;
+  z: number;
+  hop: number;
+  stride: number;
+  /** 1 while they are still running to their place, 0 once they are dancing in it, and the metres still to go. */
+  away: number;
+  gap: number;
+  /** What their joints do in the dance: the picture crosses from where they stand to this by `weight`. */
+  angles: Record<pose.Joint, number>;
+}
+const dancing = (): Dancing => ({ weight: spring(), x: 0, z: 0, hop: 0, stride: 0, away: 0, gap: 0, angles: Object.fromEntries(pose.JOINTS.map((joint) => [joint, 0])) as Record<pose.Joint, number> });
+/** Metres a second a dancer can cover to reach their place, and radians a second they can turn. */
+const DANCE_PACE = 3;
+const DANCE_TURN = 9;
 
 const person = (ashore = 0): Person => ({ figure: pose.newFigure(), ashore: spring(ashore), x: 0, y: 0, stride: 0, seat: { x: spring(), y: spring(), z: spring() }, at: { x: 0, y: 0, z: 0, roll: 0 } });
 
@@ -219,6 +246,8 @@ export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 })
     lighthouse: { lit: spring(), crank: 0, glow: spring(), beam: PLACES.lighthouse },
     gear: { skis: spring(), hats: spring(), around: spring() },
     wade: spring(),
+    gifts: GIFTS.map(() => spring()),
+    dance: { since: Number.NaN, mother: dancing(), father: dancing(), twinA: dancing(), twinB: dancing() },
     window: { shown: spring(), left: 0, about: null, x: 0, y: 0 },
     weather: newWeatherLook(),
     tower: {
@@ -226,6 +255,7 @@ export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 })
       gait: spring(),
       rail: spring(1),
       shown: spring(),
+      soft: spring(),
       kind: 0,
       floor: 0,
       lock: null,
@@ -450,7 +480,7 @@ function errandOf(world: World, scene: Scene): Errand {
   const { phase, since, paper, wound, star } = world;
   if (phase === 'washing' || phase === 'ashore') return 'comfort';
   // Home, they eat together by the fire once she has held them.
-  if (phase === 'morning' && since > 2.5) return 'feast';
+  if (phase === 'morning' && since > DANCE_ON) return 'feast';
   if (phase === 'dawn' || phase === 'morning') return 'meet';
   if (playable(phase) && (paper.mode === 'waiting' || (paper.mode === 'flying' && paper.time < 1.6))) return 'send';
   if (playable(phase) && wound.hits > 0 && world.time - wound.since < 3.5) return 'alarm';
@@ -477,11 +507,13 @@ export function roastOf(world: World): number {
 }
 
 /** Where she stands: on the ground, down on the bare sand, or on her way in and out of the kitchen. */
-export const motherAt = (look: Pick<Look, 'mum' | 'wade'>, ground: number): { x: number; y: number; z: number } => {
+export const motherAt = (look: Pick<Look, 'mum' | 'wade' | 'dance'>, ground: number): { x: number; y: number; z: number } => {
   const { mum } = look;
   if (mum.indoor > 0.001) return onTheWay(mum.indoor);
   const wade = clamp(look.wade.x, 0, 1);
-  return { x: mum.x, y: lerp(ground, homeHeight(mum.x, 1), wade), z: lerp(-0.1, 1, wade) };
+  const { weight, z, hop } = look.dance.mother;
+  const danced = clamp(weight.x, 0, 1);
+  return { x: mum.x, y: lerp(ground, homeHeight(mum.x, 1), wade) + hop * danced, z: lerp(lerp(-0.1, 1, wade), z, danced) };
 };
 
 /** How she feels about what has her busy. */
@@ -757,6 +789,9 @@ function stepTowerLook(look: Look, world: World, scene: Scene, seconds: number):
   pull(view.beam, open ? (world.lighthouse.lit ? FLOORS : tower.open) : 0, feel(0.9, 1), seconds);
 
   const lock = open && phase === 'lamp' ? tower.lock : null;
+  // While something is to be solved, a lock or the day's word, the lens leaves only that sharp.
+  const word = open && phase === 'lamp' && tower.bar === 'word' && tower.open === 0 && tower.climb >= 0;
+  pull(view.soft, lock || word ? 1 : 0, feel(0.6, 1), seconds);
   if (lock && lock !== view.lock) {
     // A new one comes up behind a panel that cannot be seen yet: it starts as it is.
     view.lock = lock;
@@ -855,7 +890,7 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   }
 
   // By the fire after, sitting round it to eat.
-  if (phase === 'morning' && since > 2.5) {
+  if (phase === 'morning' && since > DANCE_ON) {
     fatherLand = off(PLACES.fire + 1.05);
     twinALand = off(PLACES.fire - 1.7);
     twinBLand = off(PLACES.fire + 1.8);
@@ -917,7 +952,7 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   } else if (skiing) {
     angles = boat.hop === 'air' ? pose.jumped : pose.skiing(time, clamp(Math.abs(boat.vx) / 3, 0, 1));
     yaw = facing;
-  } else if (phase === 'morning' && since > 2.5) {
+  } else if (phase === 'morning' && since > DANCE_ON) {
     angles = dad.moving ? pose.walking(father.stride * 3.4) : pose.eating(time, 0.45);
     yaw = dad.moving ? facingYaw(dad.dir) : Math.PI;
   } else if (fatherLand) {
@@ -991,7 +1026,7 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
     } else if (phase === 'ashore') {
       form = walk.moving ? pose.walking(who.stride * 4.4) : pose.onSand(0.42);
       turned = Math.PI;
-    } else if (phase === 'morning' && since > 2.5) {
+    } else if (phase === 'morning' && since > DANCE_ON) {
       form = walk.moving ? pose.walking(who.stride * 4.4) : pose.eating(time + lag * 2, 0.3);
       turned = walk.moving ? facingYaw(walk.dir) : who.at.x < PLACES.fire ? 0 : Math.PI;
     } else if (land) {
@@ -1014,6 +1049,24 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
     } else form = pose.seated(0.14);
     pose.move(who.figure, form, seconds);
     pose.turn(who.figure, turned, seconds);
+
+    // Their faces: frightened of what is on them, anxious for their father, delighted by a leap, a ride or home.
+    const hurt = bitten || tending;
+    const feeling: pose.Mood = squid || coming
+      ? 'scared'
+      : hurt || hunted || storm || phase === 'ashore'
+        ? 'worried'
+        : skiing || hopStage === 'air' || phase === 'dawn' || phase === 'morning' || scene.invited || (lag === 1 && sharing)
+          ? 'happy'
+          : (phase === 'lamp' || inside) && !walk.moving
+            ? 'straining'
+            : 'calm';
+    const eyes = prey
+      ? gazeAt(who, prey.x - who.at.x, -0.6)
+      : hurt || (lag === 1 && sharing)
+        ? gazeAt(who, father.at.x - who.at.x, 0.3)
+        : { x: 0.45 * Math.sin(time * 0.43 + lag * 2), y: 0.2 * Math.sin(time * 0.29 + lag) };
+    pose.express(who.figure, feeling, eyes, seconds);
   };
   girl(twinA, green, twinALand, 0, false);
   girl(twinB, amber, twinBLand, 1, tended);
@@ -1033,6 +1086,58 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   pull(look.wrap, phase === 'ashore' && look.mum.errand === 'comfort' && !look.mum.walking ? 1 : 0, feel(0.8, 1), seconds);
 }
 
+/**
+ * The taquirari as they get home: once everyone has been put where they would otherwise be, each dancer is drawn into
+ * their part of it, by as much as they are into it.
+ */
+function stepDance(look: Look, world: World, seconds: number): void {
+  const { phase, since } = world;
+  const passed = phase === 'dawn' ? since : phase === 'morning' ? DAWN_SECONDS + since : -1;
+  // The tune begins a moment after it is called for, and the dancing keeps to it.
+  if (musicOf(world) !== 'home') {
+    if (passed < 0) look.dance.since = Number.NaN;
+  } else if (Number.isNaN(look.dance.since)) look.dance.since = world.time + 0.1;
+  const beat = Number.isNaN(look.dance.since) ? 0 : (world.time - look.dance.since) / BEAT;
+
+  for (const dancer of DANCERS) {
+    const mine = look.dance[dancer];
+    const figure = dancer === 'mother' ? look.mother : look[dancer].figure;
+    const walker = dancer === 'mother' ? look.mum : look[dancer];
+    // Indoors she cannot be moved: she comes out first.
+    const step = dancer === 'mother' && look.mum.indoor > 0.001 ? null : dance(dancer, passed, beat);
+    pull(mine.weight, step ? 1 : 0, feel(0.5, 1), seconds);
+    pull(figure.flare, step?.flare ?? 0, feel(0.4, 0.9), seconds);
+    const weight = clamp(mine.weight.x, 0, 1);
+    let way = 0;
+    if (step) {
+      way = Math.sign(step.x - mine.x);
+      // Far from their place they turn to it before setting off; close by, a step to any side will do.
+      const ready = Math.abs(step.x - mine.x) < 0.3 || Math.cos(figure.yaw.x) * way > 0.3;
+      const x = ready ? towards(mine.x, step.x, DANCE_PACE * seconds) : mine.x;
+      mine.stride += Math.abs(x - mine.x);
+      // Still on their way there, they run; arrived, they dance.
+      // Slowly enough that the arms have time to go from running to dancing.
+      const gap = Math.abs(step.x - x);
+      Object.assign(mine, { x, z: step.z, hop: step.hop, gap, away: towards(mine.away, smooth(0.15, 0.7, gap), 2.5 * seconds) });
+    } else mine.x = walker.x;
+    if (weight < 0.001) continue;
+    walker.x = mine.x;
+    if (dancer !== 'mother') {
+      const { at } = look[dancer];
+      Object.assign(at, { x: mine.x, y: at.y + mine.hop * weight, z: lerp(at.z, mine.z, weight) });
+    }
+    if (!step) continue;
+    const aim = mine.away > 0.3 ? facingYaw(way) : step.yaw;
+    const turned = figure.yaw.x + wrapAngle(aim - figure.yaw.x) * weight;
+    Object.assign(figure.yaw, { x: towards(figure.yaw.x, turned, DANCE_TURN * seconds), v: figure.yaw.v * (1 - weight) });
+    const running = pose.walking(mine.stride * 3.6, true);
+    for (const joint of pose.JOINTS) mine.angles[joint] = lerp(step.angles[joint] ?? 0, running[joint] ?? 0, mine.away);
+  }
+  const her = look.dance.mother.weight.x > 0.5;
+  pull(look.props.kerchief, her ? 1 : 0, feel(0.35, 1), seconds);
+  pull(look.props.blooms, her ? 1 : 0, feel(0.35, 1), seconds);
+}
+
 /** One step of everything that is drawn, after the rules have taken theirs. */
 export function stepLook(look: Look, world: World, scene: Scene, seconds: number, random: () => number): void {
   // Between two nights, while nothing can be seen, everything goes back to the start.
@@ -1048,8 +1153,11 @@ export function stepLook(look: Look, world: World, scene: Scene, seconds: number
     Object.assign(look.camera, { toward: goal.x, zoomTo: goal.ppm, liftTo: goal.focus * goal.ppm, lineTo: goal.line });
     look.boat.buoy.x = waveHeight(world.boat.x, 0, world.time, look.weather.sea);
     look.boat.y = look.boat.buoy.x;
+    // What was won on other nights is already there.
+    look.gifts.forEach((gift, index) => (gift.x = index < world.memory.trips ? 1 : 0));
     look.ready = true;
   }
+  look.gifts.forEach((gift, index) => pull(gift, index < world.memory.trips ? 1 : 0, feel(1.6, 1), seconds));
   const follow = scene.playing && (playable(world.phase) || world.phase === 'washing');
   // Crossing the whole sea, it travels and never whips round; nor does it snap in on the tower.
   look.camera.toward = towards(look.camera.toward, goal.x, PAN * seconds);
@@ -1077,6 +1185,7 @@ export function stepLook(look: Look, world: World, scene: Scene, seconds: number
 
   stepMum(look, world, scene, seconds, random);
   stepFamily(look, world, scene, seconds);
+  stepDance(look, world, seconds);
   stepCreatureLook(look.creatures, world, scene.playing, { y: look.boat.y, tilt: look.boat.tilt.x, yaw: look.boat.yaw.x, roll: look.boat.roll.x }, look.weather.sea, seconds);
   stepTowerLook(look, world, scene, seconds);
   // After the family: the jaws and the mate go to where their hands are.
@@ -1112,12 +1221,14 @@ function resetBehindVeil(look: Look, world: World): void {
   put(look.lighthouse.lit, 0);
   put(look.lighthouse.glow, 0);
   const { tower } = look;
-  for (const value of [tower.cut, tower.shown, tower.gait, tower.flame, tower.beam, tower.lantern.shown]) put(value, 0);
+  for (const value of [tower.cut, tower.shown, tower.soft, tower.gait, tower.flame, tower.beam, tower.lantern.shown]) put(value, 0);
   put(tower.rail, 1);
   put(look.dawn, 0);
   Object.assign(look, { weather: newWeatherLook(), creatures: newCreatureLook() });
   for (const value of Object.values(look.gear)) put(value, 0);
   put(look.wade, 0);
+  look.dance.since = Number.NaN;
+  for (const dancer of DANCERS) put(look.dance[dancer].weight, 0);
   put(look.window.shown, 0);
   Object.assign(look.window, { left: 0, about: null });
   const { home } = look;
