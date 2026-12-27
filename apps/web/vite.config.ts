@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
+  // The sea game's people in clay, sculpted by scripts/sculpt-people.mjs.
+  assetsInclude: ['**/clay.bin'],
   server: {
     proxy: {
       '/api': {

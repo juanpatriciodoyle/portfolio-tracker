@@ -5,11 +5,11 @@
  * middle.
  */
 import * as THREE from 'three';
-import type { FigurePose, Pose } from '../../../../lib/sea/pose';
+import { figurePose, type FigurePose, type Pose } from '../../../../lib/sea/pose';
 import { RESCUE } from '../../../../lib/sea/rescue';
 import * as rig from '../../../../lib/sea/rig';
 import { box, cylinder, glowSprite, limb, mesh, planks, rope, standard, type Palette } from './materials';
-import { makePerson } from './person';
+import { makeShapedPerson } from './person';
 
 export interface FriendsModel {
   root: THREE.Group;
@@ -357,11 +357,10 @@ function makeFisher(colors: Palette, halo: THREE.Texture) {
   hull.add(transom, box(0.24, 0.05, 0.82, timber, -0.5, 0.17, 0));
 
   // Him: in an oilskin and a sou'wester, grey bearded, on the thwart with a line out.
-  const man = makePerson('father', { ...colors, blond: new THREE.Color('#a29d93'), shorts: new THREE.Color('#2c3442') }, new THREE.Color('#c28a24'));
+  const man = makeShapedPerson('father', { ...colors, blond: new THREE.Color('#a29d93'), shorts: new THREE.Color('#2c3442') }, new THREE.Color('#c28a24'));
   man.wound?.stain.removeFromParent();
   man.wound?.cloth.removeFromParent();
-  const still = Object.fromEntries(rig.JOINTS.map((joint) => [joint, 0])) as Record<rig.Joint, number>;
-  const sat: FigurePose = { ...still, ...rig.seated(0.1), lean: 0.12, armL: 0.55, elbowL: 0.8, armR: 0.7, elbowR: 0.75, x: -0.5, y: -0.56, z: 0, yaw: 0, roll: 0, hair: 0, skirt: 0 };
+  const sat: FigurePose = { ...figurePose(), ...rig.seated(0.1), lean: 0.12, armL: 0.55, elbowL: 0.8, armR: 0.7, elbowR: 0.75, x: -0.5, y: -0.56 };
   man.set(sat);
   const h = man.headSize;
   const oilskin = lifted('#dca833', 0.5, 0.22);

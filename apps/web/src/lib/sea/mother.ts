@@ -100,6 +100,8 @@ export interface Mother {
   stride: number;
   /** A fish on the line. */
   caught: boolean;
+  /** The asado is ready to be turned: she leaves what she is at for it. */
+  turnDue: boolean;
   shirts: number;
   /** Porch lamps alight. */
   lamps: number;
@@ -126,6 +128,7 @@ export const newMother = (): Mother => ({
   pivot: 0,
   stride: 0,
   caught: false,
+  turnDue: false,
   shirts: 1,
   lamps: 0,
   errand: null,
@@ -220,6 +223,7 @@ export function stepMother(mother: Mother, errand: Errand, seconds: number, rand
     mother.errandTime = 0;
     if (errand === null && was !== null && !mother.routine) begin(mother, chooseChore(mother, random), random);
   }
+  if (mother.turnDue && mother.chore !== 'asado' && mother.errand === null && !mother.routine) begin(mother, 'asado', random);
 
   const spot = spotFor(mother);
   const task = taskOf(mother);

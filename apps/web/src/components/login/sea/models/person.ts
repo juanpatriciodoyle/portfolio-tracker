@@ -1,10 +1,13 @@
 /**
- * People with real proportions, clothes and hair, and no faces. Each joint of the model follows the joint of the same
- * name in the rig; nothing here moves by itself.
+ * The people. Those in `SCULPTED` are one piece of clay each, with a face; the rest are still turned shapes. Each joint
+ * of a model follows the joint of the same name in the rig; nothing here moves by itself.
  */
 import * as THREE from 'three';
 import type { FigurePose } from '../../../../lib/sea/pose';
-import { BUILDS, hipHeight, type Kind } from '../../../../lib/sea/rig';
+import { BUILDS, headTurn, hipHeight, type Kind } from '../../../../lib/sea/rig';
+import { clayGeometry, paintedClay, sculpted } from './clay';
+import { BONES, HEAD_SCALE, SCULPTED, type Bone, type Clay, type ClayPart, type Sculpted } from './clayShape';
+import { makeFace } from './face';
 import { limb, mesh, standard, type Palette } from './materials';
 
 export type { Kind };
@@ -13,12 +16,12 @@ export { hipHeight };
 export interface PersonModel {
   root: THREE.Group;
   hands: { left: THREE.Group; right: THREE.Group };
-  chest: THREE.Group;
+  chest: THREE.Object3D;
   /** Where a hat goes: its own metres, the crown `headSize` above. */
-  head: THREE.Group;
+  head: THREE.Object3D;
   headSize: number;
   /** The shins, their ankles `shin` down: for boots, fins and skis. */
-  shins: { left: THREE.Group; right: THREE.Group };
+  shins: { left: THREE.Object3D; right: THREE.Object3D };
   shin: number;
   /** The father's alone: the red on his shirt and the cloth round his arm. */
   wound?: { stain: THREE.Mesh; cloth: THREE.Mesh };
@@ -35,7 +38,152 @@ function trunk(profile: [number, number][], material: THREE.Material, deep = 0.7
   return mesh(geometry, material);
 }
 
+/** The joints that a pose turns. */
+interface Skeleton {
+  root: THREE.Object3D;
+  hips: THREE.Object3D;
+  spine: THREE.Object3D;
+  neck: THREE.Object3D;
+  left: { joint: THREE.Object3D; knee: THREE.Object3D };
+  right: { joint: THREE.Object3D; knee: THREE.Object3D };
+  armL: { joint: THREE.Object3D; elbow: THREE.Object3D };
+  armR: { joint: THREE.Object3D; elbow: THREE.Object3D };
+}
+
+/**
+ * Turns every joint as the pose says. The head stays level: it takes back the body's lean (only part of a deep bend) and
+ * the boat's tilt, and then turns `cheat` radians towards us.
+ */
+function posture(kind: Kind) {
+  const upright = new THREE.Vector3(0, 0, 1);
+  const spin = new THREE.Vector3(0, 1, 0);
+  const axis = new THREE.Vector3();
+  const turned = new THREE.Quaternion();
+  const hipY = hipHeight(kind);
+  return ({ root, hips, spine, neck, left, right, armL, armR }: Skeleton, pose: FigurePose, cheat: number) => {
+    root.position.set(pose.x, pose.y, pose.z);
+    root.rotation.set(0, pose.yaw, pose.roll, 'ZYX');
+    hips.position.y = hipY - pose.drop;
+    // Leaning forward takes the top towards +x, which is a negative turn about z.
+    spine.rotation.z = -pose.lean;
+    neck.quaternion.setFromAxisAngle(upright, THREE.MathUtils.clamp(pose.lean, -0.45, 0.45));
+    neck.quaternion.multiply(turned.setFromAxisAngle(axis.set(-Math.sin(pose.yaw), 0, Math.cos(pose.yaw)), -pose.roll));
+    neck.quaternion.multiply(turned.setFromAxisAngle(upright, -pose.nod));
+    neck.quaternion.multiply(turned.setFromAxisAngle(spin, cheat));
+    left.joint.rotation.z = pose.legL;
+    left.knee.rotation.z = pose.kneeL;
+    right.joint.rotation.z = pose.legR;
+    right.knee.rotation.z = pose.kneeR;
+    armL.joint.rotation.z = pose.armL + pose.lean;
+    armL.elbow.rotation.z = pose.elbowL;
+    armR.joint.rotation.z = pose.armR + pose.lean;
+    armR.elbow.rotation.z = pose.elbowR;
+  };
+}
+
+/** Where the jaws closed: his right forearm, and a stain on his shirt where he held it. */
+function wounds(palette: Palette, elbow: THREE.Object3D, spine: THREE.Object3D, side: number): NonNullable<PersonModel['wound']> {
+  const b = BUILDS.father;
+  const red = standard(palette.blood, { roughness: 0.5, emissive: palette.blood, emissiveIntensity: 0.35, transparent: true, opacity: 0 });
+  const stain = mesh(new THREE.CylinderGeometry(0.047, 0.04, 0.17, 14), red, 0, -b.fore * 0.55, 0);
+  elbow.add(stain);
+  const smear = mesh(new THREE.SphereGeometry(0.09, 14, 12), red, 0.012, b.torso * 0.6, side * b.girth);
+  smear.scale.set(0.7, 1, 0.1);
+  spine.add(smear);
+  const bandage = mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.11, 14), standard('#e6ddc9', { emissive: '#e6ddc9', emissiveIntensity: 0.12 }), 0, -b.fore * 0.58, 0);
+  bandage.scale.setScalar(0);
+  elbow.add(bandage);
+  return { stain, cloth: bandage };
+}
+
+const isSculpted = (kind: Kind): kind is Sculpted => (SCULPTED as readonly Kind[]).includes(kind);
+
 export function makePerson(kind: Kind, palette: Palette, clothes: THREE.Color): PersonModel {
+  return isSculpted(kind) ? makeClayPerson(kind, palette, clothes) : makeShapedPerson(kind, palette, clothes);
+}
+
+/** One skin of clay over the joints, a sculpted head with its hair, and a face. */
+function makeClayPerson(kind: Sculpted, palette: Palette, clothes: THREE.Color): PersonModel {
+  const b = BUILDS[kind];
+  const g = b.girth;
+  const head = b.head * HEAD_SCALE[kind];
+  // He is the fair one of the family.
+  const skin = kind === 'father' ? palette.fair : palette.skin;
+  const hair = kind === 'father' ? palette.flax : palette.hair;
+  const colors: Record<Clay, THREE.Color> = { skin, shirt: clothes, shorts: palette.shorts, shoe: palette.shoe, hair };
+  const data = sculpted(kind);
+  const material = paintedClay();
+
+  const bones = Object.fromEntries(BONES.map((name) => [name, new THREE.Bone()])) as Record<Bone, THREE.Bone>;
+  const join = (child: Bone, parent: THREE.Object3D, y: number, z = 0) => {
+    bones[child].position.set(0, y, z);
+    parent.add(bones[child]);
+  };
+  const root = new THREE.Group();
+  join('hips', root, hipHeight(kind));
+  join('spine', bones.hips, 0.05 * g);
+  join('neck', bones.spine, b.torso + 0.05 * g);
+  for (const [leg, knee, side] of [['legL', 'kneeL', -1], ['legR', 'kneeR', 1]] as const) {
+    join(leg, bones.hips, 0, side * b.hip);
+    join(knee, bones[leg], -b.thigh);
+  }
+  for (const [arm, elbow, side] of [['armL', 'elbowL', -1], ['armR', 'elbowR', 1]] as const) {
+    join(arm, bones.spine, b.torso * 0.85, side * b.shoulder);
+    join(elbow, bones[arm], -b.upper);
+  }
+  const hands = { left: new THREE.Group(), right: new THREE.Group() };
+  hands.left.position.y = hands.right.position.y = -b.fore - 0.035 * g;
+  bones.elbowL.add(hands.left);
+  bones.elbowR.add(hands.right);
+
+  const part = (name: ClayPart['name']) => data.parts.find((each) => each.name === name)!;
+  const tail = new THREE.Group();
+  tail.position.set(-head * 0.62, head * 1.25, 0);
+  const face = makeFace(head, data.front, skin, hair);
+  bones.neck.add(new THREE.Mesh(clayGeometry(part('head'), colors), material), new THREE.Mesh(clayGeometry(part('hair'), colors), material), tail, face.root);
+  tail.add(new THREE.Mesh(clayGeometry(part('tail'), colors), material));
+
+  // Bound with the limbs held out, as they were sculpted, and then let fall.
+  const spread: [Bone, number][] = [['armL', data.bind.arm], ['armR', -data.bind.arm], ['legL', data.bind.leg], ['legR', -data.bind.leg]];
+  for (const [name, angle] of spread) bones[name].rotation.x = angle;
+  root.updateMatrixWorld(true);
+  const body = new THREE.SkinnedMesh(clayGeometry(part('body'), colors), material);
+  // Its bounds are those of the pose it was bound in, which it rarely keeps.
+  body.frustumCulled = false;
+  root.add(body);
+  body.bind(new THREE.Skeleton(BONES.map((name) => bones[name])), new THREE.Matrix4());
+  for (const [name] of spread) bones[name].rotation.x = 0;
+
+  const skeleton: Skeleton = {
+    root,
+    hips: bones.hips,
+    spine: bones.spine,
+    neck: bones.neck,
+    left: { joint: bones.legL, knee: bones.kneeL },
+    right: { joint: bones.legR, knee: bones.kneeR },
+    armL: { joint: bones.armL, elbow: bones.elbowL },
+    armR: { joint: bones.armR, elbow: bones.elbowR },
+  };
+  const move = posture(kind);
+
+  return {
+    root,
+    hands,
+    chest: bones.spine,
+    head: bones.neck,
+    headSize: head,
+    shins: { left: bones.kneeL, right: bones.kneeR },
+    shin: b.shin,
+    wound: kind === 'father' ? wounds(palette, bones.elbowR, bones.spine, 0.18) : undefined,
+    set(pose) {
+      move(skeleton, pose, headTurn(pose.yaw));
+      tail.rotation.z = pose.hair + pose.nod * 0.3;
+      face.set(pose);
+    },
+  };
+}
+
+export function makeShapedPerson(kind: Kind, palette: Palette, clothes: THREE.Color): PersonModel {
   const b = BUILDS[kind];
   const g = b.girth;
   const lift = { emissiveIntensity: 0.11 };
@@ -49,7 +197,6 @@ export function makePerson(kind: Kind, palette: Palette, clothes: THREE.Color): 
   const root = new THREE.Group();
   const hips = new THREE.Group();
   root.add(hips);
-  const hipY = hipHeight(kind);
 
   // Pelvis.
   hips.add(trunk([[0.001, -0.09 * g], [0.11 * g, -0.06 * g], [0.135 * g, 0.02], [0.125 * g, 0.1 * g], [0.001, 0.12 * g]], lower, 0.8, 1.08));
@@ -184,26 +331,10 @@ export function makePerson(kind: Kind, palette: Palette, clothes: THREE.Color): 
   const armL = arm(-1);
   const armR = arm(1);
 
-  let wound: PersonModel['wound'];
-  if (kind === 'father') {
-    const red = standard(palette.blood, { roughness: 0.5, emissive: palette.blood, emissiveIntensity: 0.35, transparent: true, opacity: 0 });
-    // Where the jaws closed: his right forearm, and a stain on his shirt where he held it.
-    const stain = mesh(new THREE.CylinderGeometry(0.047, 0.04, 0.17, 14), red, 0, -b.fore * 0.55, 0);
-    armR.elbow.add(stain);
-    const smear = mesh(new THREE.SphereGeometry(0.09, 14, 12), red, 0.012, t * 0.6, 0.168 * g);
-    smear.scale.set(0.7, 1, 0.1);
-    spine.add(smear);
-    const bandage = mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.11, 14), standard('#e6ddc9', { emissive: '#e6ddc9', emissiveIntensity: 0.12 }), 0, -b.fore * 0.58, 0);
-    bandage.scale.setScalar(0);
-    armR.elbow.add(bandage);
-    wound = { stain, cloth: bandage };
-  }
+  const wound = kind === 'father' ? wounds(palette, armR.elbow, spine, 0.168) : undefined;
 
-  // The head stays level: it takes back the body's lean (only part of a deep bend) and the boat's tilt.
-  const upright = new THREE.Vector3(0, 0, 1);
-  const axis = new THREE.Vector3();
-  const tilt = new THREE.Quaternion();
-  const nod = new THREE.Quaternion();
+  const skeleton: Skeleton = { root, hips, spine, neck, left, right, armL, armR };
+  const move = posture(kind);
 
   return {
     root,
@@ -215,22 +346,7 @@ export function makePerson(kind: Kind, palette: Palette, clothes: THREE.Color): 
     shin: b.shin,
     wound,
     set(pose) {
-      root.position.set(pose.x, pose.y, pose.z);
-      root.rotation.set(0, pose.yaw, pose.roll, 'ZYX');
-      hips.position.y = hipY - pose.drop;
-      // Leaning forward takes the top towards +x, which is a negative turn about z.
-      spine.rotation.z = -pose.lean;
-      neck.quaternion.setFromAxisAngle(upright, THREE.MathUtils.clamp(pose.lean, -0.45, 0.45));
-      neck.quaternion.multiply(tilt.setFromAxisAngle(axis.set(-Math.sin(pose.yaw), 0, Math.cos(pose.yaw)), -pose.roll));
-      neck.quaternion.multiply(nod.setFromAxisAngle(upright, -pose.nod));
-      left.joint.rotation.z = pose.legL;
-      left.knee.rotation.z = pose.kneeL;
-      right.joint.rotation.z = pose.legR;
-      right.knee.rotation.z = pose.kneeR;
-      armL.joint.rotation.z = pose.armL + pose.lean;
-      armL.elbow.rotation.z = pose.elbowL;
-      armR.joint.rotation.z = pose.armR + pose.lean;
-      armR.elbow.rotation.z = pose.elbowR;
+      move(skeleton, pose, 0);
       tail.rotation.z = pose.hair + pose.nod * 0.3;
       if (skirt) {
         // Sitting, the cloth lies along the thighs.

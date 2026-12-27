@@ -126,7 +126,8 @@ export function makeBoat(palette: Palette, halo: THREE.Texture): BoatModel {
   const head: [number, number, number] = [MAST, MAST_TOP, 0];
   root.add(rope([head, [2.55, sheer(1) + 0.14, 0]], 0.012, line, 2));
   root.add(rope([head, [-2.22, sheer(-1) + 0.02, 0]], 0.012, line, 2));
-  for (const side of [-1, 1]) root.add(rope([head, [-0.12, sheer(0) + 0.02, side * halfBeam(0)]], 0.011, line, 2));
+  // Their feet forward of the mast, clear of the father's face where he stands beside it.
+  for (const side of [-1, 1]) root.add(rope([head, [0.66, sheer(0.3) + 0.02, side * halfBeam(0.3)]], 0.011, line, 2));
   root.add(rope([[MAST - 2, BOOM_Y, 0], [MAST - 2.12, 0.86, 0.02], [-2.18, sheer(-1), 0.05]], 0.011, line, 10));
   // A coil of rope and a crate on the floor.
   const coil = mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 20), line, 1.55, -0.09, 0.1);

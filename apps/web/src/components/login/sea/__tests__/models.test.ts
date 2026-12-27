@@ -2,10 +2,12 @@
 import { Box3, Quaternion, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { bedHeight } from '../../../../lib/sea/ground';
-import { newPose } from '../../../../lib/sea/pose';
+import { figurePose, newPose } from '../../../../lib/sea/pose';
 import * as rig from '../../../../lib/sea/rig';
 import { REEF } from '../../../../lib/sea/threats/reef';
 import { BORE_WIDTH, LEAN, WAVES, waveHeight } from '../../../../lib/sea/water';
+import { clayGeometry, sculpted } from '../models/clay';
+import { BONES, SCULPTED } from '../models/clayShape';
 import { makePerson } from '../models/person';
 import { palette } from '../models/materials';
 import { makeLowTide } from '../models/reef';
@@ -65,6 +67,29 @@ describe('a low tide drawn', () => {
   });
 });
 
+describe('the people in clay', () => {
+  it('were sculpted to the builds they are posed with: run scripts/sculpt-people.mjs after changing one', () => {
+    for (const kind of SCULPTED) expect(sculpted(kind).build).toEqual(rig.BUILDS[kind]);
+  });
+
+  it('are whole, and every vertex of a body follows its joints entirely', () => {
+    const colors = palette();
+    const paints = { skin: colors.skin, shirt: colors.shirt, shorts: colors.shorts, shoe: colors.shoe, hair: colors.hair };
+    for (const kind of SCULPTED) {
+      for (const part of sculpted(kind).parts) {
+        const geometry = clayGeometry(part, paints);
+        expect(Math.max(...geometry.index!.array)).toBe(part.vertices - 1);
+        if (part.name !== 'body') continue;
+        const [joints, weights] = [geometry.attributes.skinIndex!, geometry.attributes.skinWeight!];
+        for (let i = 0; i < part.vertices; i += 1) {
+          expect(weights.getX(i) + weights.getY(i)).toBeCloseTo(1, 5);
+          expect(Math.max(joints.getX(i), joints.getY(i))).toBeLessThan(BONES.length);
+        }
+      }
+    }
+  });
+});
+
 describe('the family', () => {
   const colors = palette();
 
@@ -77,7 +102,7 @@ describe('the family', () => {
   it('has the girls at about six tenths of their father’s height', () => {
     const tall = (kind: 'father' | 'twin') => {
       const person = makePerson(kind, colors, colors.shirt);
-      person.set({ x: 0, y: 0, z: 0, yaw: 0, roll: 0, hair: 0, skirt: 0, lean: 0, nod: 0, armL: 0, elbowL: 0, armR: 0, elbowR: 0, legL: 0, kneeL: 0, legR: 0, kneeR: 0, drop: 0 });
+      person.set(figurePose());
       person.root.updateMatrixWorld(true);
       return new Box3().setFromObject(person.root).getSize(new Vector3()).y;
     };
@@ -88,7 +113,7 @@ describe('the family', () => {
 
   it('keeps the girls’ heads level with the horizon whatever the boat does, but in a hurricane', () => {
     const girl = makePerson('twin', colors, colors.green);
-    const standing = { x: 0, y: 0, z: 0, roll: 0, hair: 0, skirt: 0 };
+    const standing = figurePose();
     const up = (angles: rig.Angles, yaw: number, roll: number) => {
       const joints = Object.fromEntries(rig.JOINTS.map((joint) => [joint, angles[joint] ?? 0])) as Record<rig.Joint, number>;
       girl.set({ ...standing, ...joints, yaw, roll });

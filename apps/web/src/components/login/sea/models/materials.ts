@@ -29,6 +29,8 @@ export function palette() {
     lamp: new THREE.Color('#ffe2ad'),
     moon: new THREE.Color('#b9ccff'),
     skin: new THREE.Color('#b9805e'),
+    fair: new THREE.Color('#c58a72'),
+    flax: new THREE.Color('#c2a565'),
     hair: new THREE.Color('#3a2417'),
     blond: new THREE.Color('#b08a4a'),
     hairGirl: new THREE.Color('#4a2c18'),

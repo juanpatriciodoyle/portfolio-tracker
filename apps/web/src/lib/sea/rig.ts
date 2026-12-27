@@ -23,6 +23,8 @@ const FEELS: Record<Joint, Feel> = {
   drop: feel(0.4, 0.75),
 };
 const TURN = feel(0.55, 0.9);
+const LOOKS = feel(0.45, 1);
+const FEELING = feel(0.35, 0.85);
 const HAIR = feel(0.7, 0.3);
 const SKIRT = feel(0.8, 0.35);
 
@@ -32,13 +34,15 @@ export interface Figure {
   /** How far hair and skirt trail behind. */
   hair: Spring;
   skirt: Spring;
+  face: Record<Trait, Spring>;
   lastX: number;
   lastY: number;
 }
 
 export function newFigure(yaw = 0): Figure {
   const joints = Object.fromEntries(JOINTS.map((joint) => [joint, spring(0)])) as Record<Joint, Spring>;
-  return { joints, yaw: spring(yaw), hair: spring(), skirt: spring(), lastX: Number.NaN, lastY: 0 };
+  const face = Object.fromEntries(TRAITS.map((trait) => [trait, spring(0)])) as Record<Trait, Spring>;
+  return { joints, yaw: spring(yaw), hair: spring(), skirt: spring(), face, lastX: Number.NaN, lastY: 0 };
 }
 
 /** Which way to be turned: 0 faces the island, π faces home, π/2 has its back to us. */
@@ -49,6 +53,50 @@ export function turn(figure: Figure, yaw: number, seconds: number): void {
 
 export function move(figure: Figure, angles: Angles, seconds: number): void {
   for (const joint of JOINTS) pull(figure.joints[joint], angles[joint] ?? 0, FEELS[joint], seconds);
+}
+
+// ---------- Faces ----------
+
+/**
+ * `brow` raises both, `knit` lifts their inner ends (below 0, draws them down), `smile` turns the mouth up or down,
+ * `open` parts it, `lids` closes the eyes, and `gazeX` and `gazeY` move the pupils across and up.
+ */
+export const TRAITS = ['brow', 'knit', 'smile', 'open', 'lids', 'gazeX', 'gazeY'] as const;
+export type Trait = (typeof TRAITS)[number];
+export type Mood = 'calm' | 'happy' | 'worried' | 'scared' | 'straining';
+
+export const MOODS: Record<Mood, Record<Exclude<Trait, 'gazeX' | 'gazeY'>, number>> = {
+  calm: { brow: 0, knit: 0, smile: 0.4, open: 0, lids: 0.04 },
+  happy: { brow: 0.55, knit: 0, smile: 1, open: 0.55, lids: 0.1 },
+  worried: { brow: 0.25, knit: 0.85, smile: -0.6, open: 0.12, lids: 0 },
+  scared: { brow: 1, knit: 0.55, smile: -0.35, open: 1, lids: 0 },
+  straining: { brow: -0.5, knit: -0.8, smile: -0.45, open: 0.35, lids: 0.45 },
+};
+
+/** Where the eyes go: -1 to 1 across and up. */
+export interface Gaze {
+  x: number;
+  y: number;
+}
+
+export function express(figure: Figure, mood: Mood, gaze: Gaze, seconds: number): void {
+  const { face } = figure;
+  for (const [trait, value] of Object.entries(MOODS[mood]) as [Trait, number][]) pull(face[trait], value, FEELING, seconds);
+  pull(face.gazeX, clamp(gaze.x, -1, 1), LOOKS, seconds);
+  pull(face.gazeY, clamp(gaze.y, -1, 1), LOOKS, seconds);
+}
+
+/** How far a head is turned from its body towards us, so that its face shows: not at all with its back to us. */
+export const headTurn = (yaw: number): number => -0.75 * Math.cos(yaw);
+
+/** Seconds the eyes take to shut and open again. */
+const BLINK = 0.24;
+
+/** How far shut the eyes are at `time` from blinking alone: now and then, each person (`whose`) in their own time. */
+export function blinkAt(time: number, whose: number): number {
+  const every = 3.3 + whose * 0.7;
+  const since = (time + whose * 1.9) % every;
+  return since < BLINK ? Math.sin((Math.PI * since) / BLINK) ** 2 : 0;
 }
 
 /** Hair and skirt swing against the body's own movement. */

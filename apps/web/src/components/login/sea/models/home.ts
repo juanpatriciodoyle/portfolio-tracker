@@ -11,6 +11,8 @@ import { smooth } from '../../../../lib/sea/math';
 import { BEACH, PLACES } from '../../../../lib/sea/world';
 import { waveHeight } from '../../../../lib/sea/water';
 import { boulder, box, canvasCloth, caustics, cylinder, dice, glowSprite, grain, mesh, noise, paint, planks, rope, shingles, standard, type Palette } from './materials';
+import { makeAsado } from './asado';
+import { makeFire } from './fire';
 import { makePerson, type PersonModel } from './person';
 
 const FLOOR = HOUSE_FLOOR - 0.05;
@@ -18,6 +20,8 @@ const Z = -1.9;
 /** The kitchen window, in the house's own metres. */
 const WINDOW = { from: 0.47, to: 1.77, sill: FLOOR + 0.62, lintel: FLOOR + 1.82 } as const;
 const DOOR = { from: -0.51, to: 0.21, top: FLOOR + 1.58 } as const;
+/** Where the stake goes in, from the middle of the fire. */
+const ASADO = { x: 0.08, z: -0.44 } as const;
 
 function land(palette: Palette, time: { value: number }): THREE.Mesh {
   const geometry = new THREE.PlaneGeometry(56, 16.5, 300, 90);
@@ -372,7 +376,7 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
   });
   root.add(log);
 
-  // The fire: stones, logs and embers, and beside them the ribs on an iron cross leaning over the heat.
+  // The fire: stones, logs and embers, and behind them the ribs on an iron cross leaning over the heat.
   const hearth = new THREE.Group();
   hearth.position.set(PLACES.fire, BEACH, 0.05);
   for (let i = 0; i < 11; i += 1) {
@@ -391,35 +395,17 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
   const bed = mesh(new THREE.CircleGeometry(0.34, 20), embers, 0, 0.035, 0);
   bed.rotation.x = -Math.PI / 2;
   hearth.add(bed);
-  const flames = [0, 1, 2, 3].map((i) => {
-    const flame = glowSprite(halo, i < 2 ? '#ff8a2a' : '#ffd27a', 0.42);
-    hearth.add(flame);
-    return flame;
-  });
+  const flames = makeFire();
+  hearth.add(flames.root);
   const iron = standard('#2a2d31', { metalness: 0.75, roughness: 0.45 });
-  // Driven into the sand beside the fire and leaning in over it; she turns it about its own stake.
-  const stake = new THREE.Group();
-  stake.position.set(0.5, -0.05, -0.04);
-  stake.rotation.z = 0.34;
-  const cross = new THREE.Group();
-  stake.add(cross);
-  cross.add(cylinder(0.022, 0.028, 1.35, iron, 0, 0.66, 0, 8));
-  cross.add(box(0.035, 0.035, 0.6, iron, 0, 1.12, 0), box(0.035, 0.035, 0.6, iron, 0, 0.55, 0));
-  const meat = standard('#8c3b25', { map: grain('#c98a6a', 45, 1300), emissive: '#5a1c0c', emissiveIntensity: 0.35, roughness: 0.55 });
-  const fat = standard('#e2b98a', { emissive: '#8a5a30', emissiveIntensity: 0.3, roughness: 0.5 });
-  const bone = standard('#efe3c8', { emissive: '#8f8468', emissiveIntensity: 0.3 });
-  cross.add(box(0.06, 0.52, 0.56, meat, -0.035, 0.84, 0), box(0.064, 0.05, 0.57, fat, -0.035, 1.09, 0));
-  for (let i = 0; i < 6; i += 1) {
-    const z = -0.23 + i * 0.092;
-    cross.add(box(0.016, 0.56, 0.026, bone, -0.072, 0.84, z));
-    cross.add(mesh(new THREE.SphereGeometry(0.022, 8, 6), bone, -0.072, 1.125, z));
-  }
-  hearth.add(stake);
+  const asado = makeAsado(halo);
+  asado.root.position.set(ASADO.x, -0.04, ASADO.z);
+  hearth.add(asado.root);
   // Brine in a bottle, for basting.
   const brine = standard('#9fc7b4', { transparent: true, opacity: 0.75, roughness: 0.15, emissive: '#2f5548', emissiveIntensity: 0.5 });
   hearth.add(cylinder(0.055, 0.06, 0.2, brine, -0.62, 0.1, 0.22, 10), cylinder(0.022, 0.035, 0.07, brine, -0.62, 0.23, 0.22, 8), cylinder(0.022, 0.022, 0.035, oldWood, -0.62, 0.285, 0.22, 8));
   const fireLight = new THREE.PointLight('#ff8c3a', 8, 9, 1.5);
-  fireLight.position.set(0, 0.55, 0.45);
+  fireLight.position.set(0, 0.42, 0.72);
   const fireGlow = glowSprite(halo, '#ff7a22', 2.6);
   fireGlow.position.set(0, 0.3, 0.1);
   hearth.add(fireLight, fireGlow);
@@ -682,10 +668,8 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
         light.scale.setScalar(Math.max(0.001, lit));
         shine(sprite, 0.6 * lit * (0.93 + 0.07 * Math.sin(time * 7 + index * 2)));
       });
-      cross.rotation.y = pose.home.turn;
       // Taken in, the asado is gone from the fire.
-      stake.visible = pose.home.asado > 0.02;
-      stake.scale.setScalar(Math.max(0.001, pose.home.asado));
+      asado.set(pose.home.asado, pose.home.turn, pose.home.roast, time);
       attic.emissiveIntensity = 1.25 + pose.home.attic * 2.4;
       shine(atticShine, pose.home.attic * 0.5 * (0.94 + 0.06 * Math.sin(time * 3)));
       for (const { hinge, side, kitchen } of shutters) hinge.rotation.y = side * (kitchen ? pose.home.hatch : 0) * 2.85;
@@ -708,12 +692,7 @@ export function makeHome(palette: Palette, halo: THREE.Texture): HomeModel {
       (loose.material as THREE.MeshStandardMaterial).opacity = flyer.alpha;
       embers.emissiveIntensity = 0.7 + pose.home.fire * 0.9 + Math.sin(time * 6.3) * 0.08;
       const burn = pose.home.fire;
-      flames.forEach((flame, index) => {
-        const beat = time * (7 + index * 1.7) + index * 2;
-        const tall = burn * (0.34 + 0.12 * Math.sin(beat) + 0.07 * Math.sin(beat * 2.3));
-        flame.position.set(Math.sin(beat * 0.6) * 0.07 + (index - 1.5) * 0.06, 0.16 + tall * 0.45, 0.03 * index);
-        flame.scale.set(tall * 0.75, tall * 1.5, 1);
-      });
+      flames.set(burn, time);
       fireLight.intensity = burn * 12 * (0.86 + 0.14 * Math.sin(time * 11) * Math.sin(time * 4.3));
       shine(fireGlow, 0.32 * burn);
 

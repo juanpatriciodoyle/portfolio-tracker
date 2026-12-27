@@ -7,14 +7,14 @@ import type { CreatureLook } from './creatureLook';
 import { LAYOUT, PIECES } from './locks/lock';
 import { motherAt, PROPS, type Look, type Person, type Prop } from './look';
 import { clamp } from './math';
-import { JOINTS, type Figure, type Joint } from './rig';
+import { blinkAt, JOINTS, TRAITS, type Figure, type Joint, type Trait } from './rig';
 import { NIGHTS_BUILT } from './nights';
 import { veilOf } from './step';
 import { SHARKS } from './threats/shark';
 import { captureWeather, newSeaPose, newWeatherPose, type SeaPose, type WeatherPose } from './weatherLook';
 import { BLOOD_SECONDS, type World } from './world';
 
-export type FigurePose = Record<Joint, number> & { x: number; y: number; z: number; yaw: number; roll: number; hair: number; skirt: number };
+export type FigurePose = Record<Joint | Trait, number> & { x: number; y: number; z: number; yaw: number; roll: number; hair: number; skirt: number };
 
 /** A dog on a crate, a turtle in a net and a fisherman without a light: whichever this trip brings. */
 export interface FriendsPose {
@@ -75,6 +75,8 @@ export interface Pose {
     saltenas: number;
     turn: number;
     won: number;
+    /** How done the asado is, from raw at 0. */
+    roast: number;
     /** The asado on its cross (1) or taken in (0), the attic lamp, the kitchen's shutters open (1), the snow, the board round the fire and the pot on it. */
     asado: number;
     attic: number;
@@ -130,7 +132,8 @@ export interface Pose {
   veil: number;
 }
 
-const figurePose = (): FigurePose => ({ ...(Object.fromEntries(JOINTS.map((joint) => [joint, 0])) as Record<Joint, number>), x: 0, y: 0, z: 0, yaw: 0, roll: 0, hair: 0, skirt: 0 });
+/** A figure at the origin with every joint straight and no expression. */
+export const figurePose = (): FigurePose => ({ ...(Object.fromEntries([...JOINTS, ...TRAITS].map((key) => [key, 0])) as Record<Joint | Trait, number>), x: 0, y: 0, z: 0, yaw: 0, roll: 0, hair: 0, skirt: 0 });
 
 export const newPose = (): Pose => ({
   time: 0,
@@ -145,7 +148,7 @@ export const newPose = (): Pose => ({
   props: Object.fromEntries(PROPS.map((prop) => [prop, 0])) as Record<Prop, number>,
   cycle: 0,
   wrap: 0,
-  home: { z: 0, shirts: [0, 0, 0], porch: [0, 0, 0], fire: 0, chimney: 0, door: 0, oven: 0, saltenas: 0, turn: 0, won: 0, asado: 1, attic: 0, hatch: 0, snow: 0, board: 0, pot: 0, flyer: { x: 0, y: 0, turn: 0, alpha: 0 } },
+  home: { z: 0, shirts: [0, 0, 0], porch: [0, 0, 0], fire: 0, chimney: 0, door: 0, oven: 0, saltenas: 0, turn: 0, won: 0, roast: 0, asado: 1, attic: 0, hatch: 0, snow: 0, board: 0, pot: 0, flyer: { x: 0, y: 0, turn: 0, alpha: 0 } },
   gear: { skis: 0, hats: 0 },
   window: { shown: 0, x: 0, y: 0 },
   sea: newSeaPose(),
@@ -187,8 +190,11 @@ export const newPose = (): Pose => ({
   veil: 0,
 });
 
-function writeFigure(out: FigurePose, figure: Figure, x: number, y: number, z: number, roll: number): void {
+/** `whose` sets each person's blinking apart from the others'. */
+function writeFigure(out: FigurePose, figure: Figure, x: number, y: number, z: number, roll: number, time: number, whose: number): void {
   for (const joint of JOINTS) out[joint] = figure.joints[joint].x;
+  for (const trait of TRAITS) out[trait] = figure.face[trait].x;
+  out.lids = Math.max(clamp(out.lids, 0, 1), blinkAt(time, whose));
   out.x = x;
   out.y = y;
   out.z = z;
@@ -198,7 +204,7 @@ function writeFigure(out: FigurePose, figure: Figure, x: number, y: number, z: n
   out.skirt = figure.skirt.x;
 }
 
-const writePerson = (out: FigurePose, who: Person) => writeFigure(out, who.figure, who.at.x, who.at.y, who.at.z, who.at.roll);
+const writePerson = (out: FigurePose, who: Person, time: number, whose: number) => writeFigure(out, who.figure, who.at.x, who.at.y, who.at.z, who.at.roll, time, whose);
 
 export function capture(world: World, look: Look, view: View, motherGround: number, out: Pose): Pose {
   const camera = out.camera;
@@ -236,11 +242,11 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
     into.seen = clamp(shark.seen.x, 0, 1);
     into.eyes = clamp(shark.eyes.x, 0, 1);
   });
-  writePerson(out.father, look.father);
-  writePerson(out.twinA, look.twinA);
-  writePerson(out.twinB, look.twinB);
+  writePerson(out.father, look.father, world.time, 0);
+  writePerson(out.twinA, look.twinA, world.time, 1);
+  writePerson(out.twinB, look.twinB, world.time, 2);
   const mum = motherAt(look, motherGround);
-  writeFigure(out.mother, look.mother, mum.x, mum.y, mum.z, 0);
+  writeFigure(out.mother, look.mother, mum.x, mum.y, mum.z, 0, world.time, 3);
   out.wound.shirt = clamp(look.wound.shirt.x, 0, 1);
   out.wound.cloth = clamp(look.wound.cloth.x, 0, 1);
   for (const prop of PROPS) out.props[prop] = clamp(look.props[prop].x, 0, 1);
@@ -255,6 +261,7 @@ export function capture(world: World, look: Look, view: View, motherGround: numb
   out.home.oven = clamp(look.home.oven.x, 0, 1);
   out.home.saltenas = look.home.saltenas;
   out.home.turn = look.home.turn.x;
+  out.home.roast = clamp(look.home.roast.x, 0, 1);
   out.home.won = clamp(look.home.won.x, 0, NIGHTS_BUILT - 1);
   out.home.asado = clamp(look.home.asado.x, 0, 1);
   out.home.attic = clamp(look.home.attic.x, 0, 1);

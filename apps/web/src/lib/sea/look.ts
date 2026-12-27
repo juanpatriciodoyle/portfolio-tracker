@@ -146,7 +146,10 @@ export interface Look {
     oven: Spring;
     saltenas: number;
     turn: Spring;
+    /** Whether she has turned the asado this trip, and the seconds left of doing it. */
     turned: number;
+    turning: number;
+    roast: Spring;
     won: Spring;
     asado: Spring;
     attic: Spring;
@@ -249,6 +252,8 @@ export function newLook(moon: Look['moon'] = { lit: 1, waxing: false, side: 1 })
       saltenas: 0,
       turn: spring(),
       turned: 0,
+      turning: 0,
+      roast: spring(RAW),
       won: spring(),
       asado: spring(1),
       attic: spring(),
@@ -456,8 +461,20 @@ function errandOf(world: World, scene: Scene): Errand {
   return null;
 }
 
-/** Seconds between one turn of the asado and the next, and how long a turn takes. */
-const TURNING = { every: 4.2, taking: 1 };
+/** How done the asado is as it is put on, how done when she turns it, and the seconds the turn takes. */
+const RAW = 0.15;
+const TURNING = { at: 0.72, after: 1.5, taking: 1.1 };
+
+/** It cooks as the night goes: put on as they leave, ready as they get home. */
+export function roastOf(world: World): number {
+  const { phase, boat } = world;
+  const gone = clamp((boat.x - PLACES.mooring) / (PLACES.dock - PLACES.mooring), 0, 1);
+  if (phase === 'moored') return RAW;
+  if (phase === 'out') return lerp(RAW, 0.5, gone);
+  if (phase === 'lamp' || phase === 'boarding') return 0.55;
+  if (phase === 'back') return lerp(0.95, 0.58, gone);
+  return 1;
+}
 
 /** Where she stands: on the ground, down on the bare sand, or on her way in and out of the kitchen. */
 export const motherAt = (look: Pick<Look, 'mum' | 'wade'>, ground: number): { x: number; y: number; z: number } => {
@@ -482,9 +499,9 @@ function taskPose(task: Task, time: number, into: number): pose.Angles {
 
 function stepMum(look: Look, world: World, scene: Scene, seconds: number, random: () => number): void {
   const mum = look.mum;
-  const earlier = mum.time;
   const { weather, phase } = world;
   const routine = scene.playing && playable(phase) && stirring(weather) ? weather.kind : null;
+  mum.turnDue = !look.home.turned && look.home.roast.x > TURNING.at;
   stepMother(mum, errandOf(world, scene), seconds, random, routine);
   const task = taskOf(mum);
   const figure = look.mother;
@@ -501,8 +518,10 @@ function stepMum(look: Look, world: World, scene: Scene, seconds: number, random
     const ahead = (due - look.cycle + 1) % 1;
     look.cycle = ahead < 0.02 ? due : (look.cycle + Math.min(ahead, 0.04)) % 1;
   }
-  const turning = busy && mum.chore === 'asado' && t % TURNING.every > TURNING.every - TURNING.taking;
-  if (turning && earlier % TURNING.every <= TURNING.every - TURNING.taking) look.home.turned += 1;
+  // Once in the night, when the bone side is done.
+  if (busy && mum.chore === 'asado' && mum.turnDue && mum.time > TURNING.after) Object.assign(look.home, { turned: 1, turning: TURNING.taking });
+  look.home.turning = Math.max(0, look.home.turning - seconds);
+  const turning = busy && mum.chore === 'asado' && look.home.turning > 0;
 
   if (mum.errand === 'greet' || mum.errand === 'wave') {
     const waving = mum.errand === 'greet' || mum.errandTime % 3.4 < 1.9;
@@ -531,7 +550,11 @@ function stepMum(look: Look, world: World, scene: Scene, seconds: number, random
     angles = pose.walking(stride);
   } else if (mum.chore === 'washing') angles = pose.pegging(look.cycle);
   else if (mum.chore === 'chopping') angles = pose.chopping(look.cycle);
-  else if (mum.chore === 'asado') angles = turning ? pose.turningStake : pose.basting(t);
+  else if (mum.chore === 'asado') {
+    angles = turning ? pose.turningStake : pose.basting(t);
+    // The cross stands behind the fire: she turns in towards it.
+    yaw += 0.4 * mum.facing;
+  }
   else if (mum.chore === 'baking') {
     angles = pose.kneading(t);
     // At the table under the window, turned our way.
@@ -586,6 +609,7 @@ function stepHomeLook(look: Look, world: World, seconds: number): void {
   const out = mum.asadoIn && (mum.routine === 'high' || mum.routine === 'hurricane');
   const fire = out ? (mum.routine === 'high' ? 0 : 0.12) : task === 'feed' || (mum.routine === 'ice' && mum.step > 0) ? 1 : mum.chore === 'asado' && busy ? 1 : 0.65;
   pull(home.fire, fire, feel(1.6, 1), seconds);
+  pull(home.roast, roastOf(world), feel(4, 1), seconds);
   pull(home.chimney, baking || mum.routine === 'ice' ? 1 : 0.3, feel(2.5, 1), seconds);
   pull(home.turn, home.turned * Math.PI, feel(TURNING.taking, 0.9), seconds);
   pull(home.door, mum.indoor > 0.3 && mum.indoor < KITCHEN_METRES - 1 ? 1 : 0, feel(0.5, 1), seconds);
@@ -614,6 +638,12 @@ function stepHomeLook(look: Look, world: World, seconds: number): void {
     flyer.turn += 4.5 * seconds;
   }
   pull(flyer.alpha, flyer.time < 3.4 ? 1 : 0, feel(0.5, 1), seconds);
+}
+
+/** Where the pupils go to see something `along` metres up or down the sea from them, and `up` from level (-1 to 1). */
+function gazeAt(who: Person, along: number, up: number): pose.Gaze {
+  const head = who.figure.yaw.x + pose.headTurn(who.figure.yaw.x);
+  return { x: Math.sign(along) * Math.sin(head) * 1.8, y: up };
 }
 
 /** While they are far off, the round window opens on her when she does something new. */
@@ -901,6 +931,26 @@ function stepFamily(look: Look, world: World, scene: Scene, seconds: number): vo
   } else angles = scene.invited ? pose.waving(time + 1) : pose.atMast;
   pose.move(father.figure, angles, seconds);
   pose.turn(father.figure, scene.invited && !scene.playing ? Math.PI : yaw, seconds);
+  const mood: pose.Mood = bitten
+    ? 'straining'
+    : coming
+      ? 'scared'
+      : hunted || storm || phase === 'ashore'
+        ? 'worried'
+        : hopStage !== 'none' || skiing || climbing
+          ? 'straining'
+          : phase === 'dawn' || phase === 'morning' || scene.invited || (inside && world.lighthouse.lit)
+            ? 'happy'
+            : 'calm';
+  // His eyes are on the lock before him or the shark that is coming, or wander over the sea.
+  const prey = boats.find((shark) => shark.mode === 'stalk' || shark.mode === 'lunge' || shark.mode === 'bite' || shark.mode === 'dive');
+  const gaze =
+    inside && !climbing && tower.lock
+      ? gazeAt(father, PLACES.lighthouse - father.at.x, 0.1)
+      : prey
+        ? gazeAt(father, prey.x - father.at.x, -0.7)
+        : { x: 0.45 * Math.sin(time * 0.37), y: 0.2 * Math.sin(time * 0.23) };
+  pose.express(father.figure, mood, gaze, seconds);
   // On the stair his feet go from step to step, and no spring would keep up with them.
   const weight = clamp(look.tower.gait.x, 0, 1);
   if (weight > 0.001) {
@@ -1059,6 +1109,9 @@ function resetBehindVeil(look: Look, world: World): void {
   put(look.window.shown, 0);
   Object.assign(look.window, { left: 0, about: null });
   const { home } = look;
+  Object.assign(home, { turned: 0, turning: 0 });
+  put(home.turn, 0);
+  put(home.roast, RAW);
   put(home.asado, 1);
   for (const value of [home.attic, home.hatch, home.snow, home.board, home.pot, home.flyer.alpha]) put(value, 0);
   look.ready = false;
