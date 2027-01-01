@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { ENCRYPTION_NOT_CONFIGURED, type CreateLivingPhaseInput } from '../../contracts';
+import type { CreateLivingPhaseInput } from '../../contracts';
 import * as client from '../../lib/apiClient';
 import { ApiError, type RequestOptions } from '../../lib/apiClient';
 import { makeEntry, makePhase } from '../../test/fixtures';
@@ -72,20 +72,6 @@ describe('useLivingPhases loading', () => {
     const { result } = renderHook(() => useLivingPhases());
 
     await waitFor(() => expect(result.current.status).toBe('signed-out'));
-  });
-
-  it('reports a server without an encryption key', async () => {
-    serve({
-      [LIST_PATH]: new ApiError(503, 'Profile encryption is not configured', {
-        error: 'Profile encryption is not configured',
-        code: ENCRYPTION_NOT_CONFIGURED,
-      }),
-    });
-
-    const { result } = renderHook(() => useLivingPhases());
-
-    await waitFor(() => expect(result.current.status).toBe('encryption-unavailable'));
-    expect(result.current.message).toContain('encryption');
   });
 
   it('shows an error, and recovers when loading is retried', async () => {

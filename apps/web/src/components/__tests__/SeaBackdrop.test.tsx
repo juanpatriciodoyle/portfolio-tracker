@@ -65,7 +65,8 @@ async function open() {
       <SeaBackdrop onScreen={(next) => screens.push(next)} />
     </>,
   );
-  await waitFor(() => expect(view.container.querySelector('canvas')).not.toBeNull());
+  // The scene is loaded on demand, and the first load can be slow on a busy machine.
+  await waitFor(() => expect(view.container.querySelector('canvas')).not.toBeNull(), { timeout: 5000 });
   play(5);
   return { ...view, screens, screen: () => screens[screens.length - 1] };
 }

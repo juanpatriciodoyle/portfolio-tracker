@@ -42,7 +42,7 @@ function build(overrides: Partial<AuthServiceDeps> = {}, passkeyResult: () => Pr
     googleIdentities: {
       verify: async (accessToken) => {
         verified.push(accessToken);
-        return { email: 'verified@example.com', name: 'Verified Person', googleId: 'g-verified', avatarUrl: 'https://img/v.png' };
+        return { email: 'verified@example.com', name: 'Verified Person', googleId: 'g-verified' };
       },
     },
     passkeys: authenticator,
@@ -69,7 +69,6 @@ describe('AuthService.signInWithGoogle', () => {
         id: 'user-1',
         email: 'verified@example.com',
         name: 'Verified Person',
-        avatarUrl: 'https://img/v.png',
         country: 'Spain',
         isAdmin: false,
         hasPasskey: false,
@@ -149,7 +148,7 @@ describe('AuthService: signing in with a passkey', () => {
   });
 
   it('signs in whoever owns the passkey, with no email, and says the account has one', async () => {
-    const { service, users, passkeyCalls } = build();
+    const { users, passkeyCalls } = build();
     const account = await users.createWithPasskey('hash:ana@example.com', NEW_USER_DEFAULTS);
     const credential = { id: 'cred-1', type: 'public-key' };
     const withAccount = build({ users }, async () => account);

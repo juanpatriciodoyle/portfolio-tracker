@@ -19,9 +19,6 @@ export const phaseOverlapErrorResponse = apiErrorResponse.extend({
 });
 export type PhaseOverlapErrorResponse = z.infer<typeof phaseOverlapErrorResponse>;
 
-/** 503 with this code: the server has no field-encryption key, so profile data cannot be stored. */
-export const ENCRYPTION_NOT_CONFIGURED = 'ENCRYPTION_NOT_CONFIGURED';
-
 /** 500: what the person sees when the server failed in a way it cannot explain. Says what happened and what to do. */
 export const INTERNAL_ERROR_MESSAGE =
   'Something went wrong on our side, and your change was not saved. Try again in a moment. If it keeps happening, reload the page.';

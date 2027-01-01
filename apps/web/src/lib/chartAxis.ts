@@ -1,4 +1,4 @@
-import type { ChartDataPoint } from '../data/sampleChartData';
+import type { ChartDataPoint } from './period';
 
 export interface AxisLabel {
   /** Position of the point in the series. */

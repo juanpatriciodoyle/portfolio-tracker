@@ -5,12 +5,11 @@ export interface RememberedUser {
   id: string;
   name: string;
   email?: string;
-  avatarUrl?: string | null;
 }
 
 export function rememberUser(user: RememberedUser): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl }));
+    localStorage.setItem(KEY, JSON.stringify({ id: user.id, name: user.name, email: user.email }));
   } catch {
     // Storage can be unavailable: a passkey sign-in then greets by the plain name.
   }

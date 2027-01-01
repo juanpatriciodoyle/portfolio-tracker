@@ -26,7 +26,7 @@ export interface AppConfig {
   /** Shown on the privacy page as where to write about one's data. */
   readonly contactEmail: string | null;
   readonly benchmarkRefresh: boolean;
-  /** The human check (hCaptcha) before Google sign-in and the demo. Absent: no check, no widget. */
+  /** The human check (hCaptcha) before Google sign-in. Absent: no check, no widget. */
   readonly hcaptcha: { readonly secret: string; readonly siteKey: string } | undefined;
 }
 

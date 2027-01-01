@@ -101,7 +101,6 @@ export const shell: Translated<typeof english> = {
   'error.contract': 'El servidor envió algo que esta versión de la app no entiende.',
   'error.network': 'No se pudo conectar con el servidor. Revisá tu conexión y probá de nuevo.',
   'error.unexpected': 'Pasó algo inesperado. Probá de nuevo y, si sigue pasando, recargá la página.',
-  'error.encryptionUnavailable': 'Los datos del perfil no se pueden guardar hasta que el servidor tenga una PROFILE_ENCRYPTION_KEY (ver apps/api/.env.example).',
   'error.registrationClosed': 'Por ahora no se aceptan cuentas nuevas. Pedile acceso a quien administra esta app.',
   'error.googleUnverified': 'Google no pudo confirmar tu inicio de sesión. Probá iniciar sesión de nuevo.',
   'error.googleNotConfigured': 'El inicio de sesión con Google no está configurado en este servidor.',

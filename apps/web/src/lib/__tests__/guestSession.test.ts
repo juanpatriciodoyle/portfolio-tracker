@@ -78,11 +78,11 @@ describe('when a guest’s hour is over', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('does the same for an account taken off the guest list, without talking about a demo, and forgets half-filled forms', () => {
+  it.each(['SESSION_REVOKED', 'SESSION_EXPIRED'])('does the same for %s, without talking about a demo, and forgets half-filled forms', (code) => {
     localStorage.setItem('auth_token', 'token');
     sessionStorage.setItem('draft:expense', '{"amount":"96.50"}');
 
-    expect(leaveEndedSession(401, { code: 'SESSION_REVOKED' })).toBe(true);
+    expect(leaveEndedSession(401, { code })).toBe(true);
 
     expect(localStorage.getItem('auth_token')).toBeNull();
     expect(sessionStorage.getItem('draft:expense')).toBeNull();

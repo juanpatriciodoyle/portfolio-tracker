@@ -1,4 +1,4 @@
-import type { ReportingPeriod } from '../data/sampleChartData';
+import type { ReportingPeriod } from './period';
 import type { MessageKey } from '../i18n/catalogs';
 import { translateEnglish, type Translate } from '../i18n/translate';
 import { periodPhrase } from './returnForPeriod';

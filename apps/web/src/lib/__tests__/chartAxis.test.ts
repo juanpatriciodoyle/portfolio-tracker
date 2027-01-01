@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChartDataPoint } from '../../data/sampleChartData';
+import type { ChartDataPoint } from '../period';
 import { axisLabels, datesThatFit, SCALE_GAP, scaleGutter } from '../chartAxis';
 
 const point = (date: string): ChartDataPoint => ({

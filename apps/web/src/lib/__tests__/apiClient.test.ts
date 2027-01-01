@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DUPLICATE_BILLING_RECORD, ENCRYPTION_NOT_CONFIGURED, extractionResponse, idResponse } from '../../contracts';
+import { DUPLICATE_BILLING_RECORD, extractionResponse, idResponse } from '../../contracts';
 import { ApiContractError, ApiError, apiCommand, apiRequest, apiUpload } from '../apiClient';
 import { createMemoryStorage } from '../../test/memoryStorage';
 import { attempt, classifyApiError, combineStatuses, statusFromFailure } from '../apiErrors';
@@ -125,15 +125,7 @@ describe('classifyApiError', () => {
     expect(classifyApiError(new ApiError(status, 'nope', null)).kind).toBe('signed-out');
   });
 
-  it('recognises the missing encryption key', () => {
-    const failure = classifyApiError(
-      new ApiError(503, 'Profile encryption is not configured', { error: 'x', code: ENCRYPTION_NOT_CONFIGURED })
-    );
-
-    expect(failure.kind).toBe('encryption-unavailable');
-  });
-
-  it('keeps other 503s as ordinary errors', () => {
+  it('keeps a 503 as ordinary errors', () => {
     expect(classifyApiError(new ApiError(503, 'Down', { error: 'Down' })).kind).toBe('unknown');
   });
 
@@ -177,7 +169,6 @@ describe('attempt and statuses', () => {
 
   it('maps failures onto load statuses', () => {
     expect(statusFromFailure({ kind: 'signed-out', message: '' })).toBe('signed-out');
-    expect(statusFromFailure({ kind: 'encryption-unavailable', message: '' })).toBe('encryption-unavailable');
     expect(statusFromFailure({ kind: 'network', message: '' })).toBe('error');
   });
 
@@ -185,8 +176,8 @@ describe('attempt and statuses', () => {
     expect(combineStatuses('ready', 'ready')).toBe('ready');
     expect(combineStatuses('loading', 'ready')).toBe('loading');
     expect(combineStatuses('error', 'loading')).toBe('error');
-    expect(combineStatuses('ready', 'encryption-unavailable', 'error')).toBe('encryption-unavailable');
-    expect(combineStatuses('signed-out', 'encryption-unavailable')).toBe('signed-out');
+    expect(combineStatuses('ready', 'error')).toBe('error');
+    expect(combineStatuses('error', 'signed-out')).toBe('signed-out');
   });
 });
 

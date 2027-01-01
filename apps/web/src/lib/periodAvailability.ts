@@ -1,4 +1,4 @@
-import { periodStartDate, type ReportingPeriod } from '../data/sampleChartData';
+import { periodStartDate, type ReportingPeriod } from './period';
 
 /** The windows in the order they are offered. `All` needs no history: it is the whole of it. */
 const OFFERED: readonly ReportingPeriod[] = ['All', '1Y', 'YTD', '3M', '1M', 'Custom'];

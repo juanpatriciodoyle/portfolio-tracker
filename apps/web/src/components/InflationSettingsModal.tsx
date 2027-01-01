@@ -57,8 +57,8 @@ export default function InflationSettingsModal({
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const { countries } = publishedInflationResponse.parse(await res.json());
         if (!cancelled) setReadings((known) => new Map([...known, ...countries.map(({ country, ...reading }) => [country, reading] as const)]));
-      } catch (err) {
-        console.error('Failed to read published inflation:', err);
+      } catch {
+        // No published figure to show: the person can still type their own.
       } finally {
         if (!cancelled) setListed(true);
       }
@@ -85,8 +85,8 @@ export default function InflationSettingsModal({
         if (!res.ok) return;
         const { publishedInflation } = syncInflationResponse.parse(await res.json());
         if (publishedInflation) setReadings((known) => new Map(known).set(country, publishedInflation));
-      } catch (err) {
-        console.error('Failed to read the latest inflation:', err);
+      } catch {
+        // The figure already on screen stays.
       }
     });
 
@@ -104,8 +104,8 @@ export default function InflationSettingsModal({
 
         onUpdate(country, isOwn ? typed : reading?.percent);
         onClose();
-      } catch (err) {
-        console.error('Failed to update inflation config:', err);
+      } catch {
+        // Not saved: the dialog stays open with what was typed.
       }
     });
   };

@@ -33,6 +33,7 @@ const SIGN_IN_MESSAGES = {
   NOT_A_GUEST: 'error.notAGuest',
   GUEST_SESSION_ENDED: 'error.guestEnded',
   SESSION_REVOKED: 'error.sessionRevoked',
+  SESSION_EXPIRED: 'error.signedOut',
   CAPTCHA_FAILED: 'error.captchaFailed',
   CAPTCHA_UNAVAILABLE: 'error.captchaUnavailable',
 } as const satisfies Record<SignInErrorCode, MessageKey>;
@@ -41,7 +42,6 @@ const SIGN_IN_MESSAGES = {
 const BY_CODE: Readonly<Record<string, MessageKey>> = {
   ...SIGN_IN_MESSAGES,
   DUPLICATE_BILLING_RECORD: 'error.duplicateBill',
-  ENCRYPTION_NOT_CONFIGURED: 'error.encryptionUnavailable',
   NOT_A_PDF: 'error.notPdf',
   DOCUMENT_TOO_LARGE: 'error.pdfTooLarge',
   TOO_MANY_PAGES: 'error.pdfTooManyPages',

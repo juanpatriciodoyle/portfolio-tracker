@@ -9,15 +9,9 @@ import { scaleX, scaleY, valueDomain } from '../lib/chartScale';
 import ChartTooltip from './ChartTooltip';
 import HelpTip from './HelpTip';
 import Switch from './Switch';
-import { displayLocale } from '../lib/money';
+import { formatCurrency, displayLocale } from '../lib/money';
 import { prefersReducedMotion } from '../lib/prefersReducedMotion';
-import {
-  type ChartDataPoint,
-  type ReportingPeriod,
-  type DateRange,
-  filterDataByPeriod,
-  formatCurrency,
-} from '../data/sampleChartData';
+import { type ChartDataPoint, type ReportingPeriod, type DateRange, filterDataByPeriod } from '../lib/period';
 
 export type ChartMode = 'value' | 'profit';
 

@@ -42,10 +42,6 @@ export const VARIABLE_COST_CATEGORIES = ['ELECTRICITY', 'GAS', 'WATER', 'HEATING
 export const COST_BASES = ['DECLARED', 'BILLS', 'MIXED'] as const;
 export type CostBasis = (typeof COST_BASES)[number];
 
-/** Rolling-average windows, in complete months. */
-export const ROLLING_WINDOW_MONTHS = [3, 6, 12] as const;
-export type RollingWindowMonths = (typeof ROLLING_WINDOW_MONTHS)[number];
-
 /** Where an exchange rate came from. REFERENCE is a built-in approximate table, used when no live source answers. */
 export const FX_RATE_SOURCES = ['ECB', 'BCRA_OFFICIAL', 'REFERENCE'] as const;
 export type FxRateSource = (typeof FX_RATE_SOURCES)[number];

@@ -1,12 +1,11 @@
 import { intlLocale } from '../i18n/locale';
 import React from 'react';
-import { formatCurrency } from '../data/sampleChartData';
 import { useGlide } from '../hooks/useGlide';
 import { useTranslation } from '../i18n/useTranslation';
 import { dataLabel } from '../i18n/dataLabels';
 import { currencyName } from '../lib/currencies';
 import { idleCashNote } from '../lib/idleCash';
-import { currencyExponent, displayLocale, formatMoneyFixed, formatUpTo } from '../lib/money';
+import { formatCurrency, currencyExponent, displayLocale, formatMoneyFixed, formatUpTo } from '../lib/money';
 import Unfold from './Unfold';
 
 export interface CashBalanceItem {

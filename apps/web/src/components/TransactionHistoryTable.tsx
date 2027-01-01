@@ -4,12 +4,11 @@ import { ArrowUpRight, ArrowDownLeft, PlusCircle, MinusCircle, Search, Filter } 
 import * as m from 'motion/react-m';
 import { MOVE } from '../lib/motionTokens';
 import { authorizedFetch } from '../lib/authorizedFetch';
-import { formatCurrency } from '../data/sampleChartData';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { HISTORY_CARDS_QUERY, NARROW_SCREEN_QUERY } from '../lib/breakpoints';
-import { displayLocale } from '../lib/money';
+import { formatCurrency, displayLocale } from '../lib/money';
 import { cashHeldIn, type EditableTransaction } from '../lib/transactionRows';
 import Modal from './Modal';
 import TransactionForm from './TransactionForm';
@@ -89,8 +88,8 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
           const data = await res.json();
           if (!cancelled) setTransactions(data);
         }
-      } catch (err) {
-        console.error('Failed to fetch transactions:', err);
+      } catch {
+        // The table stays as it was.
       } finally {
         if (!cancelled) setLoading(false);
       }

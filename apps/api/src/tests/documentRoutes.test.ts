@@ -73,7 +73,7 @@ describe('POST /api/documents/extract', () => {
     const { app, extract } = build();
 
     expect((await upload(app, PDF, 'application/pdf', {})).status).toBe(401);
-    expect((await upload(app, PDF, 'application/pdf', { Authorization: 'Bearer nope' })).status).toBe(403);
+    expect((await upload(app, PDF, 'application/pdf', { Authorization: 'Bearer nope' })).status).toBe(401);
     expect((await request(app).post(`/api/documents/extract?token=${generateToken('alice')}&userId=alice`).set('Content-Type', 'application/pdf').send(PDF)).status).toBe(401);
     expect(extract).not.toHaveBeenCalled();
   });

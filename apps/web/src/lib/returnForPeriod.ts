@@ -1,4 +1,4 @@
-import { filterDataByPeriod, type ChartDataPoint, type DateRange, type ReportingPeriod } from '../data/sampleChartData';
+import { filterDataByPeriod, type ChartDataPoint, type DateRange, type ReportingPeriod } from './period';
 import type { MessageKey } from '../i18n/catalogs';
 import { translateEnglish, type Translate } from '../i18n/translate';
 import { periodReturn, type PeriodReturn } from './periodReturn';

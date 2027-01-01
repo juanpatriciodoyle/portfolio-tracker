@@ -1,6 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { ENCRYPTION_NOT_CONFIGURED } from '../../contracts';
 import * as client from '../../lib/apiClient';
 import { ApiError, type RequestOptions } from '../../lib/apiClient';
 import { makeProfile } from '../../test/fixtures';
@@ -113,14 +112,10 @@ describe('useProfile', () => {
     await waitFor(() => expect(result.current.answers).toBe(2));
   });
 
-  it('reports a signed-out session and a missing encryption key', async () => {
+  it('reports a signed-out session', async () => {
     apiRequest.mockRejectedValueOnce(new ApiError(401, 'Access denied', null));
     const signedOut = renderHook(() => useProfile());
     await waitFor(() => expect(signedOut.result.current.status).toBe('signed-out'));
-
-    apiRequest.mockRejectedValueOnce(new ApiError(503, 'No key', { error: 'No key', code: ENCRYPTION_NOT_CONFIGURED }));
-    const unavailable = renderHook(() => useProfile());
-    await waitFor(() => expect(unavailable.result.current.status).toBe('encryption-unavailable'));
   });
 
   it('retries after an error', async () => {

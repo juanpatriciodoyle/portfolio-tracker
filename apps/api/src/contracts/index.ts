@@ -20,7 +20,6 @@ export * from './profile';
 export * from './secondSalary';
 export * from './timeline';
 export * from './transaction';
-export * from './trends';
 export * from './vendorDictionary';
 export * from './vendorMatching';
 export * from './vocabulary';

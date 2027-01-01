@@ -119,7 +119,7 @@ app.use('/api', accountGate((userId) => auth.mayKeepSession(userId)));
 
 // Profile, living phases and fixed costs (field-level encrypted; see routes/profileFeature.ts).
 const { benchmarkRefresher, profileServices } = mountProfileFeature(app, {
-  env: { NODE_ENV: config.nodeEnv, PROFILE_ENCRYPTION_KEY: config.profileEncryptionKey },
+  encryptionKey: config.profileEncryptionKey,
   prisma: db,
 });
 
@@ -185,7 +185,7 @@ async function prepare(): Promise<void> {
   } catch (error) {
     log.error('startup_tasks_failed', { error: errorName(error) });
   }
-  if (benchmarkRefresher && config.benchmarkRefresh) stoppers.push(scheduleBenchmarkRefresh(benchmarkRefresher));
+  if (config.benchmarkRefresh) stoppers.push(scheduleBenchmarkRefresh(benchmarkRefresher));
   // The daily reading of every portfolio (readings are also filed when the figures are read, so a new account does not wait for it).
   stoppers.push(
     scheduleSnapshots(

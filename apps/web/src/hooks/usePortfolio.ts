@@ -94,8 +94,7 @@ async function loadPortfolio(): Promise<PortfolioAnswer> {
       stats: statsResponse.ok ? ((await statsResponse.json()) as StatsData) : null,
       history: history?.success ? history.data : null,
     };
-  } catch (err) {
-    console.error('Failed to fetch portfolio data:', err);
+  } catch {
     return { stats: null, history: null };
   }
 }

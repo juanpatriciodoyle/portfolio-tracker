@@ -32,7 +32,6 @@ export interface SignedInUser {
   /** What Google confirmed in this sign-in. A passkey sign-in has none: no email is stored anywhere. */
   readonly email?: string;
   readonly name: string;
-  readonly avatarUrl?: string;
   readonly country: string;
   /** Only ever true after Google confirmed the administrator's email; the web app uses it to show the Analytics tab. */
   readonly isAdmin: boolean;
@@ -83,7 +82,7 @@ export class AuthService {
     const account = await this.accountFor(identity.email);
     const isAdmin = this.admins.isAdmin(this.hashIdentity(identity.email));
 
-    return this.signedIn(account, { email: identity.email, name: identity.name || NO_NAME_PLACEHOLDER, avatarUrl: identity.avatarUrl }, isAdmin);
+    return this.signedIn(account, { email: identity.email, name: identity.name || NO_NAME_PLACEHOLDER }, isAdmin);
   }
 
   passkeySignInChallenge(): Promise<PasskeySignInChallenge> {
@@ -169,7 +168,7 @@ export class AuthService {
     }
   }
 
-  private async signedIn(account: AuthUser, shown: Pick<SignedInUser, 'email' | 'name' | 'avatarUrl'>, isAdmin = false): Promise<SignIn> {
+  private async signedIn(account: AuthUser, shown: Pick<SignedInUser, 'email' | 'name'>, isAdmin = false): Promise<SignIn> {
     await this.users.recordLogin(account.id, this.now());
     return {
       token: this.issueToken(account.id, { admin: isAdmin }),

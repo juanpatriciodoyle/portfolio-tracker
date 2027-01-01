@@ -162,8 +162,8 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
           setShowDropdown(data.length > 0);
           setHighlightedIndex(data.length > 0 ? 0 : -1);
         }
-      } catch (err) {
-        console.error('Failed to search market tickers:', err);
+      } catch {
+        // No suggestions: the symbol can still be typed by hand.
       } finally {
         setIsSearching(false);
       }

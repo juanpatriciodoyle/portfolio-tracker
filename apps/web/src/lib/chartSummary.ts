@@ -1,4 +1,4 @@
-import type { ChartDataPoint } from '../data/sampleChartData';
+import type { ChartDataPoint } from './period';
 import type { Translate } from '../i18n/translate';
 
 export type ChartSummaryMode = 'value' | 'profit';

@@ -241,7 +241,6 @@ export interface VerifiedGoogleIdentity {
   readonly email: string;
   readonly googleId: string;
   readonly name?: string;
-  readonly avatarUrl?: string;
 }
 
 /**

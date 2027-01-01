@@ -1,6 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { z } from 'zod';
-import { DocumentRejectedError, ForbiddenError, ResourceNotFoundError } from '../application/errors';
+import { DocumentRejectedError, ForbiddenError, ResourceNotFoundError, SignInRejectedError } from '../application/errors';
 import { DUPLICATE_BILLING_RECORD, INSUFFICIENT_CASH, INTERNAL_ERROR_MESSAGE, INVALID_REQUEST_MESSAGE, TRANSACTION_REQUIRED_BY_LATER } from '../contracts';
 import type { ApiErrorResponse, DuplicateBillingRecordErrorResponse, InsufficientCashErrorResponse, PhaseOverlapErrorResponse, TransactionRequiredByLaterErrorResponse, ValidationErrorResponse } from '../contracts';
 import { DuplicateBillingRecordError, InsufficientCashError, InsufficientHoldingsError, InvalidBillingRecordError, InvalidLivingPhaseError, InvalidProfileError, PhaseOverlapError, TransactionRequiredByLaterError } from '../domain/errors';
@@ -40,7 +40,8 @@ export function requireUser(req: Request, res: Response, next: NextFunction): vo
 
   const decoded = verifyToken(token);
   if (!decoded) {
-    res.status(403).json({ error: 'Your session has expired. Sign in again to continue.' } satisfies ApiErrorResponse);
+    const expired = new SignInRejectedError('SESSION_EXPIRED');
+    res.status(401).json({ error: expired.message, code: expired.code } satisfies ApiErrorResponse);
     return;
   }
 

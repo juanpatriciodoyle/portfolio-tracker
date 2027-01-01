@@ -1,6 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { ENCRYPTION_NOT_CONFIGURED } from '../../contracts';
 import * as client from '../../lib/apiClient';
 import { ApiError, type RequestOptions } from '../../lib/apiClient';
 import { makeBenchmarks } from '../../test/benchmarkFixtures';
@@ -72,14 +71,10 @@ describe('useBenchmarks', () => {
     expect(result.current.message).toMatch(/Could not reach the server/);
   });
 
-  it('reports a signed-out session and a server without an encryption key', async () => {
+  it('reports a signed-out session', async () => {
     apiRequest.mockRejectedValueOnce(new ApiError(401, 'Access denied', { error: 'Access denied' }));
     const signedOut = renderHook(() => useBenchmarks(true, null));
     await waitFor(() => expect(signedOut.result.current.status).toBe('signed-out'));
-
-    apiRequest.mockRejectedValueOnce(new ApiError(503, 'No key', { error: 'No key', code: ENCRYPTION_NOT_CONFIGURED }));
-    const noKey = renderHook(() => useBenchmarks(true, null));
-    await waitFor(() => expect(noKey.result.current.status).toBe('encryption-unavailable'));
   });
 
   it('parses the answer with the shared contract', async () => {

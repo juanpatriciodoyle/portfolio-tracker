@@ -67,7 +67,7 @@ export function useLivingPhases() {
     const result = await attempt(action);
     if (result.ok) {
       setReloadKey((key) => key + 1);
-    } else if (result.failure.kind === 'signed-out' || result.failure.kind === 'encryption-unavailable') {
+    } else if (result.failure.kind === 'signed-out') {
       const failure = result.failure;
       setState((previous) => ({ ...previous, status: statusFromFailure(failure), message: failure.message }));
     }

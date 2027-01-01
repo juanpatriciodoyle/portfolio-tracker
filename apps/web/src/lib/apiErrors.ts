@@ -1,6 +1,5 @@
 import {
   DOCUMENT_ERROR_CODES,
-  ENCRYPTION_NOT_CONFIGURED,
   duplicateBillingRecordErrorResponse,
   phaseOverlapErrorResponse,
   validationErrorResponse,
@@ -12,7 +11,6 @@ import { currentWords, knownServerMessage, serverMessage, writtenByServer, type 
 /** What a failed call means for the screen, so components never inspect status codes. */
 export type ApiFailure =
   | { kind: 'signed-out'; message: string }
-  | { kind: 'encryption-unavailable'; message: string }
   | { kind: 'validation'; message: string; issues: { path: string; message: string }[] }
   | { kind: 'overlap'; message: string; conflictingPhaseIds: string[] }
   | { kind: 'duplicate'; message: string; existingRecordId: string }
@@ -21,7 +19,7 @@ export type ApiFailure =
   | { kind: 'network'; message: string }
   | { kind: 'unknown'; message: string };
 
-export type LoadStatus = 'loading' | 'ready' | 'error' | 'signed-out' | 'encryption-unavailable';
+export type LoadStatus = 'loading' | 'ready' | 'error' | 'signed-out';
 
 export type MutationResult<T = void> = { ok: true; value: T } | { ok: false; failure: ApiFailure };
 
@@ -52,9 +50,6 @@ export function classifyApiError(error: unknown, words: Words = currentWords()):
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) {
       return { kind: 'signed-out', message: t('error.signedOut') };
-    }
-    if (error.status === 503 && (error.body as { code?: unknown } | null)?.code === ENCRYPTION_NOT_CONFIGURED) {
-      return { kind: 'encryption-unavailable', message: readableMessage(error, words) };
     }
     if (error.status === 400) {
       const parsed = validationErrorResponse.safeParse(error.body);
@@ -93,11 +88,10 @@ export async function attempt<T>(action: () => Promise<T>): Promise<MutationResu
 }
 
 export function statusFromFailure(failure: ApiFailure): LoadStatus {
-  if (failure.kind === 'signed-out' || failure.kind === 'encryption-unavailable') return failure.kind;
-  return 'error';
+  return failure.kind === 'signed-out' ? 'signed-out' : 'error';
 }
 
-const STATUS_PRIORITY: LoadStatus[] = ['signed-out', 'encryption-unavailable', 'error', 'loading', 'ready'];
+const STATUS_PRIORITY: LoadStatus[] = ['signed-out', 'error', 'loading', 'ready'];
 
 /** The page shows one banner: the most important state across everything it loads. */
 export function combineStatuses(...statuses: LoadStatus[]): LoadStatus {

@@ -1,6 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { formatCurrency, formatPercent } from '../../data/sampleChartData';
-import { displayLocale, formatCount, formatMinor, formatCalendarDate, splitCents } from '../../lib/money';
+import { formatCurrency, displayLocale, formatCount, formatMinor, formatCalendarDate, splitCents } from '../../lib/money';
 import { setActiveLocale } from '../activeLocale';
 
 afterEach(() => setActiveLocale(null));
@@ -9,21 +8,18 @@ describe('formatting follows the chosen language', () => {
   it('formats amounts the English way by default', () => {
     setActiveLocale('en');
     expect(formatCurrency(1234.5, 'EUR')).toBe('€1,234.50');
-    expect(formatPercent(1.234)).toBe('+1.23%');
     expect(formatCount(1284)).toBe('1,284');
   });
 
   it('formats amounts the Argentine way: dot for thousands, comma for decimals', () => {
     setActiveLocale('es-AR');
     expect(formatCurrency(1234.5, 'EUR')).toBe('€\u00a01.234,50');
-    expect(formatPercent(1.234)).toBe('+1,23%');
     expect(formatCount(1284)).toBe('1.284');
   });
 
   it('keeps the minus sign of a loss', () => {
     setActiveLocale('es-AR');
     expect(formatCurrency(-1234.5, 'EUR')).toBe('-€\u00a01.234,50');
-    expect(formatPercent(-0.5)).toBe('-0,50%');
   });
 
   it('writes dates the Argentine way', () => {

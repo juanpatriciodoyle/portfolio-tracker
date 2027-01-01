@@ -23,7 +23,7 @@ interface Options {
   captcha?: FakeCaptcha;
 }
 
-const ana: VerifiedGoogleIdentity = { email: 'ana@example.com', name: 'Ana', googleId: 'g-1', avatarUrl: 'https://img/a.png' };
+const ana: VerifiedGoogleIdentity = { email: 'ana@example.com', name: 'Ana', googleId: 'g-1' };
 
 function buildAuth({ allowRegistration = true, users = new InMemoryUserRepository(), verifyGoogle, passkeys, attemptsAllowed = 1000, issued = [], captcha }: Options = {}) {
   const service = new AuthService({
@@ -66,7 +66,7 @@ describe('POST /api/auth/google', () => {
     expect(response.body).toEqual({
       success: true,
       token: 'token-for-user-1',
-      user: { id: 'user-1', email: 'ana@example.com', name: 'Ana', avatarUrl: 'https://img/a.png', country: 'Spain', isAdmin: false, hasPasskey: false, isGuest: false },
+      user: { id: 'user-1', email: 'ana@example.com', name: 'Ana', country: 'Spain', isAdmin: false, hasPasskey: false, isGuest: false },
     });
   });
 
@@ -99,7 +99,7 @@ describe('POST /api/auth/google', () => {
 
     for (const body of [
       { email: 'victim@example.com' },
-      { email: 'victim@example.com', name: 'Victim', googleId: 'g-victim', avatarUrl: 'https://img/v.png' },
+      { email: 'victim@example.com', name: 'Victim', googleId: 'g-victim' },
       { credential: 'old-style-id-token', email: 'victim@example.com' },
     ]) {
       const response = await request(app).post('/api/auth/google').send(body);

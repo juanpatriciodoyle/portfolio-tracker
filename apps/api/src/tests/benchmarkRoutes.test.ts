@@ -47,7 +47,7 @@ describe('GET /api/insights/benchmarks', () => {
     const app = build();
 
     expect((await request(app).get('/api/insights/benchmarks')).status).toBe(401);
-    expect((await request(app).get('/api/insights/benchmarks').set('Authorization', 'Bearer nope')).status).toBe(403);
+    expect((await request(app).get('/api/insights/benchmarks').set('Authorization', 'Bearer nope')).status).toBe(401);
     expect((await request(app).get(`/api/insights/benchmarks?token=${generateToken('alice')}&userId=alice`)).status).toBe(401);
     expect((await request(app).get('/api/insights/benchmarks').set(ALICE)).headers['cache-control']).toBe('no-store');
   });

@@ -27,7 +27,7 @@ import { useProfile } from './hooks/useProfile';
 import { useArrangement } from './hooks/useArrangement';
 import { useSectionOrder } from './hooks/useSectionOrder';
 import { clearPortfolioCache, usePortfolio } from './hooks/usePortfolio';
-import { filterDataByPeriod, type ReportingPeriod, type DateRange } from './data/sampleChartData';
+import { filterDataByPeriod, type ReportingPeriod, type DateRange } from './lib/period';
 import { readAuthToken } from './lib/authorizedFetch';
 import { endGuestSession } from './lib/guestSession';
 import { mayAddPasskey } from './lib/passkeys';

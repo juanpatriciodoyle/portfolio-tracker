@@ -2,28 +2,24 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { BillingRecordService } from '../application/billingRecordService';
 import {
-  calendarDateSchema,
   createBillingRecordRequest,
   updateBillingRecordRequest,
-  type CalendarDate,
 } from '../contracts';
 import { handle, noStore, parseRequest, requireUser, userIdOf } from './http';
 
 const idSchema = z.string().min(1).max(100);
 const listQuery = z.object({ phaseId: idSchema.optional() });
-const trendsQuery = z.object({ asOf: calendarDateSchema.optional() });
 const recordParams = z.object({ id: idSchema });
 
 export interface BillingRecordsRouterDeps {
   readonly service: BillingRecordService;
-  readonly today: () => CalendarDate;
 }
 
-/** HTTP for bills and the trends built from them. Mounted under /api; every route needs a bearer token. */
-export function createBillingRecordsRouter({ service, today }: BillingRecordsRouterDeps): Router {
+/** HTTP for bills. Mounted under /api; every route needs a bearer token. */
+export function createBillingRecordsRouter({ service }: BillingRecordsRouterDeps): Router {
   const router = Router();
   // Scoped to these paths so the other /api routes are left alone (see livingPhases.ts).
-  router.use(['/billing-records', '/insights'], noStore, requireUser);
+  router.use('/billing-records', noStore, requireUser);
 
   router.get(
     '/billing-records',
@@ -54,14 +50,6 @@ export function createBillingRecordsRouter({ service, today }: BillingRecordsRou
       const { id } = parseRequest(recordParams, req.params);
       await service.deleteRecord(userIdOf(req), id);
       res.status(204).end();
-    })
-  );
-
-  router.get(
-    '/insights/trends',
-    handle(async (req, res) => {
-      const { asOf } = parseRequest(trendsQuery, req.query);
-      res.json(await service.trends(userIdOf(req), asOf ?? today()));
     })
   );
 

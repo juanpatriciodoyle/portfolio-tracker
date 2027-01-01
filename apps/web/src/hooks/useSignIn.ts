@@ -13,7 +13,7 @@ import { useSubmitOnce } from './useSubmitOnce';
 /** After a passkey sign-in the server knows no email: this device puts back the name Google gave the last time. */
 function withRememberedDetails(user: SignedInUserDto): SignedInUserDto {
   const remembered = recallUser(user.id);
-  return remembered ? { ...user, name: remembered.name, email: remembered.email, avatarUrl: remembered.avatarUrl } : user;
+  return remembered ? { ...user, name: remembered.name, email: remembered.email } : user;
 }
 
 /**
@@ -34,7 +34,7 @@ export function useSignIn(onSuccess: (user: SignedInUserDto) => void) {
 
   const finish = (response: SignInResponse, { remember }: { remember: boolean }) => {
     storeAuthToken(response.token);
-    if (remember && response.user.email) rememberUser({ id: response.user.id, name: response.user.name, email: response.user.email, avatarUrl: response.user.avatarUrl });
+    if (remember && response.user.email) rememberUser({ id: response.user.id, name: response.user.name, email: response.user.email });
     onSuccess(response.user);
   };
 

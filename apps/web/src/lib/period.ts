@@ -1,5 +1,4 @@
 import type { HistoryPoint } from '../contracts';
-import { displayLocale, formatMoneyFixed } from '../lib/money';
 
 /** One real reading of the portfolio (see `GET /api/portfolio/history`): the chart and the period figures are made of these only. */
 export type ChartDataPoint = HistoryPoint;
@@ -38,9 +37,7 @@ export function periodStartDate(period: ReportingPeriod, reference: Date): Date 
   }
 }
 
-/**
- * Filter real time-series data points based on selected reporting period
- */
+/** The readings inside the chosen window, and the days it spans. A window with no reading shows them all. */
 export function filterDataByPeriod(
   data: ChartDataPoint[],
   period: ReportingPeriod,
@@ -75,18 +72,4 @@ export function filterDataByPeriod(
     startDate: minDate,
     endDate: maxDate,
   };
-}
-
-/** Money with its cents (or `decimals` of them), written as every other amount in the app is. */
-export function formatCurrency(value: number, currency = 'EUR', decimals = 2, locale: string = displayLocale()): string {
-  return formatMoneyFixed(value, currency, decimals, locale);
-}
-
-/**
- * Format percentage string
- */
-export function formatPercent(value: number, includeSign = true, locale: string = displayLocale()): string {
-  const sign = includeSign && value > 0 ? '+' : '';
-  const digits = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }).format(value);
-  return `${sign}${digits}%`;
 }

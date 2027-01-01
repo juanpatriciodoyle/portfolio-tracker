@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { ENCRYPTION_NOT_CONFIGURED, type BillingRecordDto, type LivingPhaseDto, type ProfileData, type TimelineEntryDto } from '../../../contracts';
+import type { BillingRecordDto, LivingPhaseDto, ProfileData, TimelineEntryDto } from '../../../contracts';
 import { GlideContext } from '../../../hooks/useGlide';
 import * as client from '../../../lib/apiClient';
 import { ApiError, type RequestOptions } from '../../../lib/apiClient';
@@ -174,18 +174,6 @@ describe('ProfilePage loading', () => {
 
     expect(onSignedOut).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('heading', { name: 'Living phases' })).not.toBeInTheDocument();
-  });
-
-  it('tells a developer which setting is missing when the server has no encryption key', async () => {
-    const unavailable = new ApiError(503, 'Profile encryption is not configured', {
-      error: 'Profile encryption is not configured',
-      code: ENCRYPTION_NOT_CONFIGURED,
-    });
-    serve({ failures: { '/api/profile': unavailable, '/api/living-phases': unavailable } });
-    renderPage();
-
-    expect(await screen.findByText('PROFILE_ENCRYPTION_KEY')).toBeInTheDocument();
-    expect(screen.getByText('apps/api/.env')).toBeInTheDocument();
   });
 
   it('shows an error with a way to try again', async () => {

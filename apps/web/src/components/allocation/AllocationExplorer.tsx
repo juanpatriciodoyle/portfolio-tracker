@@ -1,12 +1,11 @@
 import React, { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { staggerStyle } from '../../lib/stagger';
 import SlidingIndicator from '../SlidingIndicator';
-import { formatCurrency } from '../../data/sampleChartData';
 import { dataLabel, type DataKind } from '../../i18n/dataLabels';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMoreBelow } from '../../hooks/useMoreBelow';
 import { holdingValue } from '../../lib/holdingsRows';
-import { formatFixed } from '../../lib/money';
+import { formatCurrency, formatFixed } from '../../lib/money';
 import { barScale } from '../../lib/scale';
 import { DONUT_CENTRE, DONUT_HIT_RADIUS, DONUT_SIZE, sliceAngles, slicePath } from '../../lib/donut';
 import { type PositionItem } from '../HoldingsTable';

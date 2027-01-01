@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { handle, noStore, parseRequest, requireUser, userIdOf } from './http';
-import { ResourceNotFoundError } from '../application/errors';
 import type { AmendTransactionCommand, RecordTransactionCommand, RemoveTransactionCommand } from '../application/portfolioService';
 import { recordTransactionRequest, updateTransactionRequest, type InflationReading } from '../contracts';
 
@@ -32,7 +31,6 @@ export interface PortfolioRouterDeps {
   readonly recordTransaction: (command: RecordTransactionCommand) => Promise<unknown>;
   readonly updateTransaction: (command: AmendTransactionCommand) => Promise<void>;
   readonly deleteTransaction: (command: RemoveTransactionCommand) => Promise<void>;
-  readonly getSettings: (userId: string) => Promise<(UserSettings & { cashBalance: number }) | null>;
   readonly updateSettings: (userId: string, change: z.output<typeof updateSettingsRequest>) => Promise<UserSettings>;
   readonly syncInflation: (country: string) => Promise<InflationReading | null>;
   readonly publishedInflation: () => Promise<Array<InflationReading & { country: string }>>;
@@ -82,15 +80,6 @@ export function createPortfolioRouter(deps: PortfolioRouterDeps): Router {
     handle(async (req, res) => {
       await deps.deleteTransaction({ userId: userIdOf(req), id: String(req.params.id) });
       res.status(204).end();
-    })
-  );
-
-  router.get(
-    '/user/config',
-    handle(async (req, res) => {
-      const settings = await deps.getSettings(userIdOf(req));
-      if (!settings) throw new ResourceNotFoundError('User not found');
-      res.json(settings);
     })
   );
 

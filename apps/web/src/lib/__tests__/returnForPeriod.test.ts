@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { returnForPeriod, periodPhrase } from '../returnForPeriod';
-import type { ChartDataPoint } from '../../data/sampleChartData';
+import type { ChartDataPoint } from '../period';
 
 const point = (date: string, value: number, cashflow = 0): ChartDataPoint => ({
   date_time: `${date}T00:00:00.000Z`,

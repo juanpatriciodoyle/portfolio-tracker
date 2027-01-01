@@ -25,6 +25,7 @@ export const SIGN_IN_ERROR_CODES = [
   'NOT_A_GUEST',
   'GUEST_SESSION_ENDED',
   'SESSION_REVOKED',
+  'SESSION_EXPIRED',
   'CAPTCHA_FAILED',
   'CAPTCHA_UNAVAILABLE',
 ] as const;
@@ -43,7 +44,6 @@ export const signedInUserSchema = z.object({
   id: z.string(),
   email: z.string().optional(),
   name: z.string(),
-  avatarUrl: z.string().nullish(),
   country: z.string(),
   /** Only true after Google confirmed the administrator's email. It decides what is shown; the server decides what is allowed. */
   isAdmin: z.boolean(),

@@ -20,7 +20,6 @@ describe('the inflation a person sees', () => {
     const { deps } = build();
 
     await expect(deps.overview('u1')).resolves.toMatchObject({ netWorth: 1, country: 'Spain', annualInflationRate: 4, inflationRateTyped: false, publishedInflation: PUBLISHED });
-    await expect(deps.getSettings('u1')).resolves.toMatchObject({ annualInflationRate: 4, cashBalance: 0 });
   });
 
   it('is their own once typed', async () => {

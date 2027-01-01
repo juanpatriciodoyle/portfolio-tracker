@@ -3,7 +3,7 @@ import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import Modal from './Modal';
 import SlidingIndicator from './SlidingIndicator';
-import type { ReportingPeriod, DateRange } from '../data/sampleChartData';
+import type { ReportingPeriod, DateRange } from '../lib/period';
 import { Calendar } from 'lucide-react';
 import type { MessageKey } from '../i18n/catalogs';
 import { useTranslation } from '../i18n/useTranslation';

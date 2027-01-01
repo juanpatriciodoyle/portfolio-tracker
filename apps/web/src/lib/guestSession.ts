@@ -28,8 +28,8 @@ export async function endGuestSession(user: GuestCandidate | null, token: string
   }
 }
 
-/** The refusals that mean this session is over: a demo guest's hour, or an account taken off the guest list. */
-const ENDED_CODES: readonly unknown[] = ['GUEST_SESSION_ENDED', 'SESSION_REVOKED'];
+/** The refusals that mean this session is over: a demo guest's hour, an account taken off the guest list, or a token past its date. */
+const ENDED_CODES: readonly unknown[] = ['GUEST_SESSION_ENDED', 'SESSION_REVOKED', 'SESSION_EXPIRED'];
 
 /**
  * The server says the session is over. It is dropped, with any half-filled form, and the page starts again at the

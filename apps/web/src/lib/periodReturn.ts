@@ -1,4 +1,4 @@
-import type { ChartDataPoint } from '../data/sampleChartData';
+import type { ChartDataPoint } from './period';
 
 export interface PeriodReturn {
   /** What the portfolio gained or lost in the window, deposits and withdrawals taken out. */

@@ -2,11 +2,9 @@ import {
   BILLING_CADENCES,
   FIXED_COST_CATEGORIES,
   FX_RATE_SOURCES,
-  ROLLING_WINDOW_MONTHS,
   createBillingRecordRequest,
   listBillingRecordsResponse,
   phaseComparisonResponse,
-  trendsResponse,
   updateBillingRecordRequest,
 } from '../contracts';
 
@@ -21,9 +19,8 @@ const bill = {
 };
 
 describe('billing vocabulary', () => {
-  it('has the recurring cadences plus one-off, and the three rolling windows', () => {
+  it('has the recurring cadences plus one-off', () => {
     expect(BILLING_CADENCES).toEqual(['MONTHLY', 'BIMONTHLY', 'QUARTERLY', 'SEMI_ANNUALLY', 'ANNUAL', 'ONE_OFF']);
-    expect(ROLLING_WINDOW_MONTHS).toEqual([3, 6, 12]);
     expect(FX_RATE_SOURCES).toEqual(['ECB', 'BCRA_OFFICIAL', 'REFERENCE']);
   });
 });
@@ -88,37 +85,6 @@ describe('response shapes', () => {
         records: [{ ...bill, id: 'r1', currency: 'EUR', notes: null }],
       }).success
     ).toBe(true);
-  });
-
-  it('describes trends per currency, with the three windows and how many months they really cover', () => {
-    const windows = ROLLING_WINDOW_MONTHS.map((windowMonths) => ({
-      windowMonths,
-      totalMinor: 30000,
-      coveredMonths: 2,
-      averageMinor: 15000,
-    }));
-    const byCategory = Object.fromEntries(FIXED_COST_CATEGORIES.map((category) => [category, 0]));
-
-    const parsed = trendsResponse.safeParse({
-      asOf: '2026-10-31',
-      lastCompleteMonth: '2026-09',
-      fixedCosts: [{ currency: 'EUR', windows }],
-      subscriptions: [{ currency: 'EUR', windows: windows.map((w) => ({ ...w, averageMinor: null, coveredMonths: 0, totalMinor: 0 })) }],
-      phases: [
-        {
-          phaseId: 'p1',
-          name: 'Madrid',
-          currency: 'EUR',
-          coveredMonths: 5,
-          observedMonthlyMinor: 130000,
-          declaredMonthlyMinor: 129300,
-          driftMinor: 700,
-          byCategoryMinor: byCategory,
-        },
-      ],
-    });
-
-    expect(parsed.success).toBe(true);
   });
 
   it('says where a converted exchange rate came from', () => {

@@ -28,10 +28,6 @@ function build(overrides: Partial<PortfolioRouterDeps> = {}) {
     deleteTransaction: async (command) => {
       calls.push({ action: 'deleteTransaction', userId: command.userId, input: command });
     },
-    getSettings: async (userId) => {
-      calls.push({ action: 'getSettings', userId });
-      return { country: 'Spain', baseCurrency: 'EUR', annualInflationRate: 4.1, inflationRateTyped: false, publishedInflation: { percent: 4.1, month: '2026-11' }, cashBalance: 0 };
-    },
     updateSettings: async (userId, input) => {
       calls.push({ action: 'updateSettings', userId, input });
       return { country: 'Spain', baseCurrency: 'EUR', annualInflationRate: 3, inflationRateTyped: true, publishedInflation: null };
@@ -56,7 +52,6 @@ const GUARDED_READS = [
   '/api/portfolio/stats',
   '/api/portfolio/history',
   '/api/transactions',
-  '/api/user/config',
 ];
 
 describe('legacy portfolio routes: who is asking comes from the signed token only', () => {
@@ -74,7 +69,7 @@ describe('legacy portfolio routes: who is asking comes from the signed token onl
 
     const response = await request(app).get(path).set('Authorization', 'Bearer not-a-token');
 
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(401);
     expect(calls).toEqual([]);
   });
 
@@ -184,16 +179,6 @@ describe('user settings', () => {
     expect(response.body).toEqual({ countries: [{ country: 'Spain', percent: 4.1, month: '2026-11' }] });
   });
 
-  it('answers 404 when the account no longer exists', async () => {
-    const { deps } = build();
-    const app = express();
-    app.use('/api', createPortfolioRouter({ ...deps, getSettings: async () => null }));
-
-    const response = await request(app).get('/api/user/config').set('Authorization', bearer(ALICE));
-
-    expect(response.status).toBe(404);
-  });
-
   it('only a signed-in user can trigger an inflation sync', async () => {
     const { app, calls } = build();
 
@@ -279,7 +264,7 @@ describe('correcting and removing a transaction', () => {
 
     expect((await request(app).patch('/api/transactions/t1').send({ fee: 1 })).status).toBe(401);
     expect((await request(app).delete('/api/transactions/t1')).status).toBe(401);
-    expect((await request(app).delete('/api/transactions/t1').set('Authorization', 'Bearer not-a-token')).status).toBe(403);
+    expect((await request(app).delete('/api/transactions/t1').set('Authorization', 'Bearer not-a-token')).status).toBe(401);
     expect(calls).toEqual([]);
   });
 

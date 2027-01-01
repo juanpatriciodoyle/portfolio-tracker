@@ -2,7 +2,7 @@ import { salary } from './support/income';
 import { BillingRecordService } from '../application/billingRecordService';
 import { ResourceNotFoundError } from '../application/errors';
 import { LivingPhaseService } from '../application/livingPhaseService';
-import { createLivingPhaseRequest, trendsResponse, type CreateBillingRecordRequest } from '../contracts';
+import { createLivingPhaseRequest, type CreateBillingRecordRequest } from '../contracts';
 import { DuplicateBillingRecordError, InvalidBillingRecordError } from '../domain/errors';
 import { HmacBillFingerprinter } from '../infrastructure/hmacBillFingerprinter';
 import { AesGcmFieldCipher, FieldCipherError } from '../infrastructure/aesGcmFieldCipher';
@@ -233,28 +233,5 @@ describe('changing and removing bills', () => {
     await expect(service.updateRecord(OTHER_USER, id, { amountMinor: 1 })).rejects.toBeInstanceOf(ResourceNotFoundError);
     await expect(service.deleteRecord(USER, 'missing')).rejects.toBeInstanceOf(ResourceNotFoundError);
     await expect(service.deleteRecord(OTHER_USER, id)).rejects.toBeInstanceOf(ResourceNotFoundError);
-  });
-});
-
-describe('trends', () => {
-  it('is empty without bills', async () => {
-    const { service } = await withMadrid();
-
-    expect(await service.trends(USER, '2026-10-31')).toEqual({ asOf: '2026-10-31', lastCompleteMonth: '2026-09', fixedCosts: [], subscriptions: [], phases: [] });
-  });
-
-  it('averages the bills and compares them with what was declared, naming the phase', async () => {
-    const { service, phaseId } = await withMadrid();
-    for (const [start, end] of [['2026-07-01', '2026-07-31'], ['2026-08-01', '2026-08-31'], ['2026-09-01', '2026-09-30']]) {
-      await service.createRecord(USER, electricity(phaseId, { category: 'RENT', cadence: 'MONTHLY', periodStart: start, periodEnd: end, amountMinor: 120000 }));
-    }
-    await service.createRecord(USER, electricity(phaseId, { category: 'SUBSCRIPTIONS', cadence: 'MONTHLY', periodStart: '2026-09-01', periodEnd: '2026-09-30', amountMinor: 1299 }));
-
-    const trends = trendsResponse.parse(await service.trends(USER, '2026-10-31'));
-
-    expect(trends.fixedCosts[0]).toMatchObject({ currency: 'EUR', windows: [{ windowMonths: 3, totalMinor: 360000, coveredMonths: 3, averageMinor: 120000 }, expect.anything(), expect.anything()] });
-    expect(trends.subscriptions[0].windows[0]).toMatchObject({ coveredMonths: 1, averageMinor: 1299 });
-    expect(trends.phases).toHaveLength(1);
-    expect(trends.phases[0]).toMatchObject({ phaseId, name: 'Madrid', declaredMonthlyMinor: 124800, coveredMonths: 3 });
   });
 });

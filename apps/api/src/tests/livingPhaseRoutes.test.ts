@@ -5,7 +5,6 @@ import request from 'supertest';
 import {
   DUPLICATE_BILLING_RECORD,
   duplicateBillingRecordErrorResponse,
-  ENCRYPTION_NOT_CONFIGURED,
   INTERNAL_ERROR_MESSAGE,
   listBillingRecordsResponse,
   listLivingPhasesResponse,
@@ -13,7 +12,6 @@ import {
   phaseOverlapErrorResponse,
   profileResponse,
   timelineResponse,
-  trendsResponse,
   validationErrorResponse,
 } from '../contracts';
 import { generateToken } from '../lib/auth';
@@ -102,7 +100,6 @@ describe('who is asking', () => {
     ['post', '/api/billing-records'],
     ['patch', '/api/billing-records/x'],
     ['delete', '/api/billing-records/x'],
-    ['get', '/api/insights/trends'],
     ['get', '/api/profile'],
     ['put', '/api/profile'],
   ];
@@ -112,7 +109,9 @@ describe('who is asking', () => {
     const agent = request(app) as unknown as Record<string, (path: string) => request.Test>;
 
     expect((await agent[method](path)).status).toBe(401);
-    expect((await agent[method](path).set('Authorization', 'Bearer not-a-real-token')).status).toBe(403);
+    const expired = await agent[method](path).set('Authorization', 'Bearer not-a-real-token');
+    expect(expired.status).toBe(401);
+    expect(expired.body.code).toBe('SESSION_EXPIRED');
   });
 
   it('does not accept a token in the URL', async () => {
@@ -343,7 +342,7 @@ describe('living phases over HTTP', () => {
   });
 });
 
-describe('bills and trends over HTTP', () => {
+describe('bills over HTTP', () => {
   const bill = (phaseId: string, change: Record<string, unknown> = {}) => ({
     phaseId,
     category: 'RENT',
@@ -403,24 +402,13 @@ describe('bills and trends over HTTP', () => {
     expect((await request(app).post('/api/billing-records').set(BOB).send(bill(phaseId))).status).toBe(404);
   });
 
-  it('shows nobody else’s bills or trends', async () => {
+  it('shows nobody else’s bills', async () => {
     const { app, phaseId } = await setup();
     await request(app).post('/api/billing-records').set(ALICE).send(bill(phaseId)).expect(201);
 
     expect((await request(app).get('/api/billing-records').query({ userId: 'alice' }).set(BOB)).body).toEqual({ records: [] });
-    expect(trendsResponse.parse((await request(app).get('/api/insights/trends').set(BOB)).body).phases).toEqual([]);
   });
 
-  it('serves trends that match the contract, defaulting to today', async () => {
-    const { app, phaseId } = await setup();
-    await request(app).post('/api/billing-records').set(ALICE).send(bill(phaseId)).expect(201);
-
-    const trends = trendsResponse.parse((await request(app).get('/api/insights/trends').set(ALICE)).body);
-
-    expect(trends).toMatchObject({ asOf: TODAY, lastCompleteMonth: '2026-09' });
-    expect(trends.fixedCosts[0].windows[0]).toMatchObject({ windowMonths: 3, coveredMonths: 1, averageMinor: 120000 });
-    expect((await request(app).get('/api/insights/trends').query({ asOf: 'nope' }).set(ALICE)).status).toBe(400);
-  });
 });
 
 describe('comparing across currencies over HTTP', () => {
@@ -488,56 +476,23 @@ describe('the rest of the API', () => {
     expect((await request(app).get('/api/transactions')).status).toBe(200);
   });
 
-  it('is also left alone while encryption is unavailable', async () => {
-    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const app = express();
-    app.use(express.json());
-    mountProfileFeature(app, { env: {}, prisma: {} as PrismaClient });
-    addExistingRoutes(app);
-
-    expect((await request(app).get('/api/health')).status).toBe(200);
-    expect((await request(app).post('/api/auth/demo')).status).toBe(200);
-  });
 });
 
 describe('mounting the feature', () => {
   const key = Buffer.alloc(32, 1).toString('base64');
   const prisma = {} as PrismaClient;
 
-  it('keeps a development server running without a key, but answers 503 on these routes', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const app = express();
-    app.use(express.json());
-
-    mountProfileFeature(app, { env: {}, prisma });
-
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('PROFILE_ENCRYPTION_KEY'));
-    const response = await request(app).get('/api/living-phases').set(ALICE);
-    expect(response.status).toBe(503);
-    expect(response.body.code).toBe(ENCRYPTION_NOT_CONFIGURED);
-    expect((await request(app).put('/api/profile').set(ALICE).send({})).status).toBe(503);
-    expect((await request(app).get('/api/billing-records').set(ALICE)).status).toBe(503);
-    expect((await request(app).get('/api/insights/trends').set(ALICE)).status).toBe(503);
-    expect((await request(app).get('/api/living-phases')).status).toBe(401);
+  it('refuses to start with a missing or malformed key', () => {
+    for (const encryptionKey of ['', 'short']) {
+      expect(() => mountProfileFeature(express(), { encryptionKey, prisma })).toThrow(FieldCipherConfigError);
+    }
   });
 
-  it('refuses to start a production server without a key', () => {
-    expect(() => mountProfileFeature(express(), { env: { NODE_ENV: 'production' }, prisma })).toThrow(FieldCipherConfigError);
-  });
-
-  it('refuses to start with a malformed key, in any mode', () => {
-    expect(() => mountProfileFeature(express(), { env: { NODE_ENV: 'production', PROFILE_ENCRYPTION_KEY: 'short' }, prisma })).toThrow(
-      FieldCipherConfigError
-    );
-  });
-
-  it('mounts the real routes when a key is present', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  it('mounts the real routes with the key', async () => {
     const app = express();
 
-    mountProfileFeature(app, { env: { PROFILE_ENCRYPTION_KEY: key }, prisma });
+    mountProfileFeature(app, { encryptionKey: key, prisma });
 
-    expect(warn).not.toHaveBeenCalled();
     expect((await request(app).get('/api/profile')).status).toBe(401);
   });
 });

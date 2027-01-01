@@ -3,7 +3,8 @@ import { act, render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import ReportingPeriodBar from '../ReportingPeriodBar';
 import PortfolioChart from '../PortfolioChart';
-import { type ChartDataPoint, filterDataByPeriod, formatCurrency, formatPercent } from '../../data/sampleChartData';
+import { type ChartDataPoint, filterDataByPeriod } from '../../lib/period';
+import { formatCurrency } from '../../lib/money';
 
 const reading = (date: string, value: number, cost: number, benchmark: number | null, cashflow = 0): ChartDataPoint => ({
   date_time: `${date}T00:00:00.000Z`,
@@ -51,11 +52,6 @@ describe('Chart filter and format utilities', () => {
   it('never borrows the sign of another currency: one without a sign of its own is written with its code', () => {
     expect(formatCurrency(4500000, 'ARS')).toBe('ARS\u00a04,500,000.00');
     expect(formatCurrency(-1200, 'CHF')).toBe('-CHF\u00a01,200.00');
-  });
-
-  it('should format percentage with plus sign', () => {
-    expect(formatPercent(16.91)).toBe('+16.91%');
-    expect(formatPercent(-5.2)).toBe('-5.20%');
   });
 });
 

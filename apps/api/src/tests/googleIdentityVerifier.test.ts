@@ -42,14 +42,13 @@ function build(setup: Setup = {}) {
 }
 
 describe('GoogleIdentityVerifier', () => {
-  it('confirms the identity Google reports for the token, with the name and picture of the profile', async () => {
+  it('confirms the identity Google reports for the token, with the name of the profile', async () => {
     const { verifier, asked, profileCalls } = build();
 
     await expect(verifier.verify('access-token')).resolves.toEqual({
       email: 'ana@example.com',
       googleId: 'g-1',
       name: 'Ana',
-      avatarUrl: 'https://img/a.png',
     });
     expect(asked).toEqual(['access-token']);
     expect(profileCalls).toEqual([{ url: 'https://www.googleapis.com/oauth2/v3/userinfo', authorization: 'Bearer access-token' }]);
@@ -99,9 +98,9 @@ describe('GoogleIdentityVerifier', () => {
   });
 
   describe('when the profile cannot be read', () => {
-    const identityOnly = { email: 'ana@example.com', googleId: 'g-1', name: undefined, avatarUrl: undefined };
+    const identityOnly = { email: 'ana@example.com', googleId: 'g-1', name: undefined };
 
-    it('still signs in, without name or picture, when the request fails', async () => {
+    it('still signs in, without a name, when the request fails', async () => {
       const { verifier } = build({
         profile: async () => {
           throw new Error('offline');

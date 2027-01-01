@@ -346,21 +346,6 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
               </button>
             </div>
           )}
-          {status === 'encryption-unavailable' && (
-            <div className="profile-banner profile-banner--warning" role="alert">
-              <p>
-                <strong>{t('profile.encryption.title')}</strong>
-                {t('profile.encryption.before')}
-                <code>PROFILE_ENCRYPTION_KEY</code>
-                {t('profile.encryption.middle')}
-                <code>apps/api/.env</code>
-                {t('profile.encryption.after')}
-              </p>
-              <button type="button" className="btn-secondary-cancel profile-banner__action" onClick={retry}>
-                {t('common.tryAgain')}
-              </button>
-            </div>
-          )}
           {status === 'error' && (
             <div className="profile-banner profile-banner--error" role="alert">
               <p>{phasesApi.message ?? profileApi.message ?? t('profile.errorFallback')}</p>

@@ -65,10 +65,6 @@ export function createPrismaPortfolioDeps(prisma: PrismaClient, portfolio: Portf
     recordTransaction: (command) => portfolio.recordTransaction(command),
     updateTransaction: (command) => portfolio.updateTransaction(command),
     deleteTransaction: (command) => portfolio.deleteTransaction(command),
-    getSettings: async (userId) => {
-      const user = await prisma.user.findUnique({ where: { id: userId } });
-      return user && { baseCurrency: user.baseCurrency, ...(await inflationOf(user)), cashBalance: await portfolio.cashBalance(userId) };
-    },
     updateSettings: async (userId, { annualInflationRate, ...change }) => {
       // A number is the person's own rate from now on; null goes back to the published one; absent leaves it be.
       const rate = annualInflationRate === undefined ? {} : annualInflationRate === null ? { inflationRateTyped: false } : { annualInflationRate, inflationRateTyped: true };

@@ -45,9 +45,9 @@ export function useProfile(enabled = true) {
     setReloadKey((key) => key + 1);
   }, []);
 
-  /** A save that found the session gone or the encryption missing says so for the whole profile. */
+  /** A save that found the session gone says so for the whole profile. */
   const noticeFailure = useCallback((result: MutationResult) => {
-    if (result.ok || (result.failure.kind !== 'signed-out' && result.failure.kind !== 'encryption-unavailable')) return;
+    if (result.ok || result.failure.kind !== 'signed-out') return;
     const failure = result.failure;
     setState((previous) => ({ ...previous, status: statusFromFailure(failure), message: failure.message }));
   }, []);

@@ -99,7 +99,6 @@ export const shell = {
   'error.contract': 'The server sent something this version of the app does not understand.',
   'error.network': 'Could not reach the server. Check your connection and try again.',
   'error.unexpected': 'Something unexpected happened. Try again, and reload the page if it keeps happening.',
-  'error.encryptionUnavailable': 'Profile data cannot be stored until the server has a PROFILE_ENCRYPTION_KEY (see apps/api/.env.example).',
   'error.registrationClosed': 'New accounts are closed right now. Ask the owner of this app for access.',
   'error.googleUnverified': 'Google could not confirm your sign-in. Try signing in again.',
   'error.googleNotConfigured': 'Google sign-in is not set up on this server.',

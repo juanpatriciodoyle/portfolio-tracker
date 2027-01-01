@@ -1,9 +1,8 @@
-import { formatCurrency } from '../../data/sampleChartData';
 import type { Translate } from '../../i18n/translate';
 import { formatHeld } from '../../lib/heldDuration';
 import type { ColumnKey } from '../../lib/holdingsColumns';
 import type { HoldingRow } from '../../lib/holdingsRows';
-import { formatFixed, formatUpTo } from '../../lib/money';
+import { formatCurrency, formatFixed, formatUpTo } from '../../lib/money';
 
 export interface Figure {
   /** What the cell says; empty when there is nothing to say (a yearly return before a year). */

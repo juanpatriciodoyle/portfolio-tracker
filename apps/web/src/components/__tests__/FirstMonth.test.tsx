@@ -85,7 +85,7 @@ describe('FirstMonth: the three questions inside the first run', () => {
   });
 
   it('says so when the profile cannot be read, and offers to try again or put it off', () => {
-    data.profileStatus = 'encryption-unavailable';
+    data.profileStatus = 'error';
     data.profile = null;
     const onSkip = vi.fn();
     renderIt({ onSkip });

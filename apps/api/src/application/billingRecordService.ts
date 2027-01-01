@@ -1,16 +1,13 @@
 import { randomUUID } from 'crypto';
 import type {
   BillingRecordDto,
-  CalendarDate,
   CreateBillingRecordRequest,
   ListBillingRecordsResponse,
-  TrendsResponse,
   UpdateBillingRecordRequest,
 } from '../contracts';
-import { createBillingRecord, type BillingRecord } from '../domain/billing';
+import { createBillingRecord } from '../domain/billing';
 import { billIdentity } from '../domain/billIdentity';
 import { DuplicateBillingRecordError } from '../domain/errors';
-import { buildTrends } from '../domain/trends';
 import { billingRecordContext } from './billedCosts';
 import { ResourceNotFoundError } from './errors';
 import type { LivingPhaseService } from './livingPhaseService';
@@ -28,7 +25,7 @@ export interface BillingRecordServiceDeps {
   readonly newId?: () => string;
 }
 
-/** Bills actually received, and the rolling-average trends built from them. Everything personal stays sealed. */
+/** Bills actually received. Everything personal stays sealed. */
 export class BillingRecordService {
   private readonly repository: BillingRecordRepository;
   private readonly phases: LivingPhaseService;
@@ -50,30 +47,6 @@ export class BillingRecordService {
     const [stored, phases] = await Promise.all([this.repository.list(userId, filter), this.phases.loadPhases(userId)]);
     const currencyOf = new Map(phases.map(({ phase }) => [phase.id, phase.currency]));
     return { records: stored.map((record) => this.toDto(userId, record, currencyOf.get(record.phaseId) as string)) };
-  }
-
-  /** Rolling averages of what the bills really cost, per currency, and what each phase's bills say against what was declared. */
-  async trends(userId: string, asOf: CalendarDate): Promise<TrendsResponse> {
-    const [stored, phases] = await Promise.all([this.repository.list(userId), this.phases.loadPhases(userId)]);
-    const records = stored.map((record): BillingRecord => ({
-      id: record.id,
-      phaseId: record.phaseId,
-      category: record.category,
-      cadence: record.cadence,
-      periodStart: record.periodStart,
-      periodEnd: record.periodEnd,
-      amountMinor: this.vault.open(billingPayloadSchema, record.payload, recordContext(userId, record.id)).amountMinor,
-    }));
-
-    const trends = buildTrends({ records, phases: phases.map(({ phase }) => phase), asOf });
-    const nameOf = new Map(phases.map(({ dto }) => [dto.id, dto.name]));
-    return {
-      asOf,
-      lastCompleteMonth: trends.lastCompleteMonth,
-      fixedCosts: trends.fixedCosts.map((group) => ({ ...group, windows: [...group.windows] })),
-      subscriptions: trends.subscriptions.map((group) => ({ ...group, windows: [...group.windows] })),
-      phases: trends.phases.map((phase) => ({ ...phase, name: nameOf.get(phase.phaseId) as string })),
-    };
   }
 
   // ---- commands ------------------------------------------------------------------------------

@@ -51,6 +51,7 @@ const SIGN_IN_MESSAGES: Record<SignInErrorCode, string> = {
   NOT_A_GUEST: 'Only a demo session can be ended this way. Your own data was not touched.',
   GUEST_SESSION_ENDED: 'Your demo session has ended. Start a new one to keep exploring.',
   SESSION_REVOKED: 'Your session has ended. Sign in again.',
+  SESSION_EXPIRED: 'Your session has expired. Sign in again to continue.',
   CAPTCHA_FAILED: 'The human check was not passed. Complete it and try again.',
   CAPTCHA_UNAVAILABLE: 'The human check could not be verified right now. Try again in a moment.',
 };

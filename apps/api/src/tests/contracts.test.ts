@@ -1,7 +1,7 @@
 import { salary } from './support/income';
 import {
   COST_CADENCES,
-  ENCRYPTION_NOT_CONFIGURED,
+  DUPLICATE_BILLING_RECORD,
   FIXED_COST_CATEGORIES,
   MAX_AMOUNT_MINOR,
   amountMinorSchema,
@@ -189,7 +189,7 @@ describe('profile request', () => {
 describe('error bodies', () => {
   it('always carry a message, and optionally a code', () => {
     expect(apiErrorResponse.safeParse({ error: 'Not found' }).success).toBe(true);
-    expect(apiErrorResponse.safeParse({ error: 'Down', code: ENCRYPTION_NOT_CONFIGURED }).success).toBe(true);
+    expect(apiErrorResponse.safeParse({ error: 'Down', code: DUPLICATE_BILLING_RECORD }).success).toBe(true);
     expect(apiErrorResponse.safeParse({}).success).toBe(false);
   });
 

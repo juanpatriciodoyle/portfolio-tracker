@@ -139,6 +139,11 @@ export function formatMoneyFixed(amount: number, currency: string, fractionDigit
   }
 }
 
+/** Money with its cents (or `decimals` of them), in euros unless told otherwise. */
+export function formatCurrency(value: number, currency = 'EUR', decimals = 2, locale: string = displayLocale()): string {
+  return formatMoneyFixed(value, currency, decimals, locale);
+}
+
 /** "€1,200" for whole amounts, "€12.50" when there are cents; from 1,000 up there are never cents. */
 export function formatMinor(amountMinor: number, currency: string, locale: string = displayLocale()): string {
   return figureText(minorFigure(amountMinor, currency, locale));

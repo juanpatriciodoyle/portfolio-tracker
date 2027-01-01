@@ -22,7 +22,7 @@ const tokenInfoSchema = z.object({
   email_verified: z.union([z.boolean(), z.enum(['true', 'false']).transform((text) => text === 'true')]).optional().catch(false),
 });
 
-const profileSchema = z.object({ name: z.string().optional(), picture: z.string().optional() });
+const profileSchema = z.object({ name: z.string().optional() });
 
 /**
  * Asks Google who an access token belongs to. The token must have been issued to THIS application (its audience is
@@ -47,18 +47,18 @@ export class GoogleIdentityVerifier implements IdentityVerifier {
     return { email: info.email, googleId: info.sub, ...(await this.profileOf(accessToken)) };
   }
 
-  /** The name and picture are a courtesy: when they cannot be read, the person still signs in, without them. */
-  private async profileOf(accessToken: string): Promise<{ name?: string; avatarUrl?: string }> {
+  /** The name is a courtesy: when it cannot be read, the person still signs in, without it. */
+  private async profileOf(accessToken: string): Promise<{ name?: string }> {
     try {
       const response = await this.fetchProfile(PROFILE_URL, {
         headers: { Authorization: `Bearer ${accessToken}` },
         signal: AbortSignal.timeout(PROFILE_TIMEOUT_MS),
       });
-      if (!response.ok) return { name: undefined, avatarUrl: undefined };
+      if (!response.ok) return { name: undefined };
       const profile = profileSchema.safeParse(await response.json());
-      return profile.success ? { name: profile.data.name, avatarUrl: profile.data.picture } : { name: undefined, avatarUrl: undefined };
+      return profile.success ? { name: profile.data.name } : { name: undefined };
     } catch {
-      return { name: undefined, avatarUrl: undefined };
+      return { name: undefined };
     }
   }
 }

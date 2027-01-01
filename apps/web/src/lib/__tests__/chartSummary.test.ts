@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { chartSummary } from '../chartSummary';
-import type { ChartDataPoint } from '../../data/sampleChartData';
+import type { ChartDataPoint } from '../period';
 import { translateEnglish } from '../../i18n/translate';
 
 const point = (date: string, value: number, cost: number): ChartDataPoint => ({

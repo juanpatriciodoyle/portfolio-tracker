@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react';
 import { staggerStyle } from '../lib/stagger';
 import { ChevronDown } from 'lucide-react';
-import type { ReportingPeriod } from '../data/sampleChartData';
+import type { ReportingPeriod } from '../lib/period';
 import { HelpTip } from './HelpTip';
 import RollingFigure from './RollingFigure';
 import { useGlide } from '../hooks/useGlide';
