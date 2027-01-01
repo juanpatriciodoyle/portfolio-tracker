@@ -1,6 +1,6 @@
 /** The terms page, the page for an unknown address and the footer under both. */
 export const terms = {
-  'legal.copyright': '© 2026 Juan Patricio Doyle. All rights reserved.',
+  'legal.copyright': '© 2027 Juan Patricio Doyle. All rights reserved.',
   'notFound.title': 'Page not found',
   'notFound.body': 'There is nothing at this address.',
   'terms.link': 'Terms',

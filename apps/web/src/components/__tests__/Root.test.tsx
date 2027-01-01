@@ -40,7 +40,7 @@ describe('Root', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Terms' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Not financial advice' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'terms@example.com' })).toHaveAttribute('href', 'mailto:terms@example.com');
-    expect(screen.getByText('© 2026 Juan Patricio Doyle. All rights reserved.')).toBeInTheDocument();
+    expect(screen.getByText('© 2027 Juan Patricio Doyle. All rights reserved.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
     expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms');
     expect(screen.queryByText('the app')).not.toBeInTheDocument();

@@ -2,7 +2,7 @@ import type { terms as english } from '../en/terms';
 import type { Translated } from '../types';
 
 export const terms: Translated<typeof english> = {
-  'legal.copyright': '© 2026 Juan Patricio Doyle. Todos los derechos reservados.',
+  'legal.copyright': '© 2027 Juan Patricio Doyle. Todos los derechos reservados.',
   'notFound.title': 'Página no encontrada',
   'notFound.body': 'No hay nada en esta dirección.',
   'terms.link': 'Términos',
