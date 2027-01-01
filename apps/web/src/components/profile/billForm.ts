@@ -164,7 +164,7 @@ export function validateBill(form: BillForm, phaseId: string, currency: string, 
 
   for (const issue of parsed.error.issues) {
     const field = issue.path[0];
-    if (field === 'periodEnd') errors.periodEnd = t('bill.errEndBeforeStart');
+    if (field === 'periodEnd') errors.periodEnd = isDate(form.periodEnd) ? t('bill.errEndBeforeStart') : t('bill.errRealDate');
     else if (field === 'periodStart') errors.periodStart = t('bill.errRealDate');
     else if (field === 'vendor') errors.vendor = t('bill.errVendorLength');
     else if (field === 'amountMinor') errors.amount = t('form.amountTooLarge');

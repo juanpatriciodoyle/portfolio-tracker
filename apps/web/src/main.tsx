@@ -2,31 +2,30 @@ import './zodSetup.ts'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { GoogleOAuthProvider } from '@react-oauth/google'
+// The one typeface (`--font-sans`), served by the app itself
+import '@fontsource-variable/jost'
 import './index.css'
 import App from './App.tsx'
 import { LocaleProvider } from './i18n/LocaleProvider.tsx'
 import MotionRoot from './components/MotionRoot.tsx'
 
 import { GOOGLE_CLIENT_ID, isGoogleSignInConfigured } from './lib/googleConfig.ts'
-import PrivacyPage from './components/PrivacyPage.tsx'
-import { isPrivacyPath } from './lib/privacyPath.ts'
+import Root from './components/Root.tsx'
 
-// The privacy page stands alone: it asks nobody to sign in and loads nothing of Google's sign-in.
-const privacy = isPrivacyPath(window.location.pathname)
+// Only the app loads Google's sign-in: the privacy, terms and 404 pages are shown without it.
+const app = isGoogleSignInConfigured() ? (
+  <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+    <App />
+  </GoogleOAuthProvider>
+) : (
+  <App />
+)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <LocaleProvider>
       <MotionRoot>
-        {privacy ? (
-          <PrivacyPage />
-        ) : isGoogleSignInConfigured() ? (
-          <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-            <App />
-          </GoogleOAuthProvider>
-        ) : (
-          <App />
-        )}
+        <Root app={app} />
       </MotionRoot>
     </LocaleProvider>
   </StrictMode>,

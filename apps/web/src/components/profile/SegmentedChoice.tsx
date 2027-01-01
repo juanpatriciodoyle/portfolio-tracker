@@ -10,12 +10,14 @@ interface SegmentedChoiceProps<T extends string> {
   onChange: (value: T) => void;
   /** The document did not say this and it is still empty: drawn with a warning border. */
   unread?: boolean;
+  /** Id of the element that explains an error; set only while there is one. */
+  errorId?: string;
 }
 
 /** A row of mutually exclusive choices, built on radio buttons. */
-export default function SegmentedChoice<T extends string>({ name, legend, options, value, onChange, unread = false }: SegmentedChoiceProps<T>) {
+export default function SegmentedChoice<T extends string>({ name, legend, options, value, onChange, unread = false, errorId }: SegmentedChoiceProps<T>) {
   return (
-    <fieldset className={`profile-segmented${unread ? ' is-unread' : ''}`}>
+    <fieldset className={`profile-segmented${unread ? ' is-unread' : ''}`} aria-describedby={errorId}>
       <legend className="form-label">{legend}</legend>
       <div className="profile-segmented__rail">
         {options.map((option) => (
@@ -27,6 +29,7 @@ export default function SegmentedChoice<T extends string>({ name, legend, option
               checked={option.value === value}
               onChange={() => onChange(option.value)}
               className="visually-hidden"
+              aria-invalid={errorId ? true : undefined}
             />
             {option.value === value && <SlidingIndicator id={name} choice={option.value} className="profile-segmented__mark" layout="position" radius={6} />}
             {option.label}

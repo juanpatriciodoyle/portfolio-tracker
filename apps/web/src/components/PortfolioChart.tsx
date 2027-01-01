@@ -420,7 +420,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
         {periodNote && <p className="value-overview__window">{periodNote}</p>}
 
         <div ref={containerRef} className="portfolio-chart-canvas-wrap" onPointerMove={handlePointerMove} onPointerLeave={() => setHoverPoint(null)}>
-          <canvas ref={axesRef} role="img" aria-label={summary ?? undefined} />
+          <canvas ref={axesRef} role={summary ? 'img' : undefined} aria-label={summary ?? undefined} />
           <canvas ref={seriesRef} className="portfolio-chart-series" aria-hidden="true" />
           {marker && (
             <>

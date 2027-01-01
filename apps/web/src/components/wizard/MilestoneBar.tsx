@@ -24,6 +24,7 @@ export default function MilestoneBar({ steps, current }: MilestoneBarProps) {
     <div
       className="milestones"
       role="progressbar"
+      aria-label={t('wizard.progress')}
       aria-valuemin={1}
       aria-valuemax={steps.length}
       aria-valuenow={current + 1}

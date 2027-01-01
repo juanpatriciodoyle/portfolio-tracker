@@ -1,7 +1,7 @@
 import { useTranslation } from '../../i18n/useTranslation';
 import { useId } from 'react';
 import { keepDecimal } from '../../lib/inputFilters';
-import { formatMinor } from '../../lib/money';
+import { formatMinor, parseMajorToMinor } from '../../lib/money';
 import type { CarryCandidate, CarryChoice } from './carryOver';
 
 interface CarryJobsProps {
@@ -10,10 +10,12 @@ interface CarryJobsProps {
   /** The new home's currency. */
   currency: string;
   onChange: (choice: CarryChoice) => void;
+  /** Id of the message under the income field: an amount still missing here is explained there. */
+  errorId?: string;
 }
 
 /** "Keep these jobs?": the jobs of the previous home that carry on, all ticked until the person says otherwise. */
-export default function CarryJobs({ candidates, choice, currency, onChange }: CarryJobsProps) {
+export default function CarryJobs({ candidates, choice, currency, onChange, errorId }: CarryJobsProps) {
   const { t } = useTranslation();
   const id = useId();
   if (candidates.length === 0) return null;
@@ -26,6 +28,7 @@ export default function CarryJobs({ candidates, choice, currency, onChange }: Ca
       <legend className="form-label">{t('carry.title')}</legend>
       {candidates.map(({ key, stream, sameCurrency }) => {
         const kept = !choice.unticked.includes(key);
+        const unreadable = errorId !== undefined && parseMajorToMinor(choice.amounts[key] ?? '', currency) === null;
         return (
           <div key={key} className="carry-jobs__item">
             <label>
@@ -42,6 +45,8 @@ export default function CarryJobs({ candidates, choice, currency, onChange }: Ca
                 value={choice.amounts[key] ?? ''}
                 onChange={(event) => onChange({ ...choice, amounts: { ...choice.amounts, [key]: keepDecimal(event.target.value) } })}
                 id={`${id}-${key}`}
+                aria-invalid={unreadable || undefined}
+                aria-describedby={unreadable ? errorId : undefined}
               />
             )}
           </div>

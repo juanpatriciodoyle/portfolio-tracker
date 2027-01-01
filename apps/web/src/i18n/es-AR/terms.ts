@@ -1,0 +1,32 @@
+import type { terms as english } from '../en/terms';
+import type { Translated } from '../types';
+
+export const terms: Translated<typeof english> = {
+  'legal.copyright': '© 2026 Juan Patricio Doyle. Todos los derechos reservados.',
+  'notFound.title': 'Página no encontrada',
+  'notFound.body': 'No hay nada en esta dirección.',
+  'terms.link': 'Términos',
+  'terms.title': 'Términos',
+  'terms.intro': 'Al usar Portfolio Tracker aceptás estos términos. Última actualización: 1 de enero de 2027.',
+  'terms.who.title': 'Quién lo administra',
+  'terms.who.body': 'Portfolio Tracker es administrado por Juan Patricio Doyle.',
+  'terms.service.title': 'Qué es el servicio',
+  'terms.service.body': 'Un registro gratuito de lo que tenés, ganás y gastás, con cifras calculadas a partir de él. No está conectado a tu banco ni a tu broker, y no puede mover plata.',
+  'terms.advice.title': 'No es asesoramiento financiero',
+  'terms.advice.body': 'Nada de esto es asesoramiento financiero, de inversión, impositivo ni legal, ni una recomendación de compra o venta. Qué hacés con tu plata lo decidís vos.',
+  'terms.figures.title': 'Las cifras son estimaciones',
+  'terms.figures.body': 'Los precios, las cotizaciones, la inflación y las cifras de comparación vienen de terceros. Pueden llegar tarde, estar mal o faltar, y lo que se calcula con ellas o con lo que cargás es una estimación. Verificá lo importante con tu banco, tu broker o la fuente oficial.',
+  'terms.demo.title': 'La demo',
+  'terms.demo.body': 'La demo es una copia propia con datos de ejemplo. Termina cuando salís o pasada una hora, y después se borra. No cargues datos personales reales en ella.',
+  'terms.use.title': 'Uso razonable',
+  'terms.use.body': 'Usá el servicio para tus propios registros. No intentes acceder a datos de otras personas, romper o sobrecargar el servicio, esquivar sus límites ni automatizar solicitudes. Las cuentas que lo hagan pueden ser limitadas o cerradas.',
+  'terms.delete.title': 'Borrar tu cuenta',
+  'terms.delete.body': 'Podés borrar tu cuenta cuando quieras desde Perfil. La página de privacidad dice qué pasa con tus datos.',
+  'terms.liability.title': 'Responsabilidad',
+  'terms.liability.body': 'El servicio se ofrece tal como está. Puede tener errores, interrumpirse, cambiar o cerrar. En la medida en que la ley lo permita, no respondemos por pérdidas derivadas de usarlo o de confiar en sus cifras. Nada de esto limita la responsabilidad que la ley no permite limitar.',
+  'terms.changes.title': 'Cambios',
+  'terms.changes.body': 'Estos términos pueden cambiar. El texto nuevo se publica en esta página con su fecha. Si no lo aceptás, dejá de usar el servicio y borrá tu cuenta.',
+  'terms.law.title': 'Ley aplicable',
+  'terms.law.body': 'Se aplica la ley española. Si sos consumidor, conservás los derechos que te da la ley imperativa del país donde vivís, incluido reclamar ante sus tribunales.',
+  'terms.contact.body': 'Por cualquier consulta sobre estos términos, escribí a',
+};

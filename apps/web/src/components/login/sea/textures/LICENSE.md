@@ -13,4 +13,4 @@ From [ambientCG](https://ambientcg.com), released under CC0 1.0 (public domain):
 | `sand` | Ground054 |
 | `cloth` | Fabric061 |
 
-Each was shrunk to 512 px. The colour maps (`name.jpg`) were made grey around one brightness, so that each model tints them; `name-n.jpg` is the OpenGL normal map.
+Each was shrunk to 512 px. The colour maps (`name.webp`, or `name.jpg` where WebP saved little) were made grey around one brightness, so that each model tints them; `name-n.jpg` is the OpenGL normal map.

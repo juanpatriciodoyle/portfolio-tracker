@@ -98,6 +98,7 @@ export default function PhaseStepFields({
             maxLength={200}
             value={form.address}
             onChange={(event) => onChange("address", event.target.value)}
+            aria-invalid={feedback.errorOf("address") !== undefined || undefined}
             aria-describedby={describedBy("address")}
           />
         </WizardField>
@@ -216,7 +217,7 @@ export default function PhaseStepFields({
         </div>
         {offersJobs && carry && (
           <>
-            <CarryJobs candidates={carry.candidates} choice={carry.choice} currency={form.currency} onChange={carry.onChange} />
+            <CarryJobs candidates={carry.candidates} choice={carry.choice} currency={form.currency} onChange={carry.onChange} errorId={describedBy("monthlyIncome")} />
             {incomeField}
           </>
         )}

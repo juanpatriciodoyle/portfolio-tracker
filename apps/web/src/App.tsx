@@ -1,5 +1,5 @@
 import { AnimatePresence } from 'motion/react';
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { useTranslation } from './i18n/useTranslation';
 import TransactionForm from './components/TransactionForm';
 import Modal from './components/Modal';
@@ -7,7 +7,7 @@ import LoginModal from './components/LoginModal';
 import AppHeader from './components/AppHeader';
 import Reveal from './components/Reveal';
 import { Glides } from './components/Glide';
-import InflationSettingsModal from './components/InflationSettingsModal';
+import DownloadBoundary from './components/DownloadBoundary';
 import TransactionHistoryTable from './components/TransactionHistoryTable';
 import ReportingPeriodBar from './components/ReportingPeriodBar';
 import PortfolioChart from './components/PortfolioChart';
@@ -19,7 +19,6 @@ import HeroMetrics from './components/HeroMetrics';
 import HoldingsTable from './components/HoldingsTable';
 import CashBalancesTable from './components/CashBalancesTable';
 import AllocationBreakdown from './components/AllocationBreakdown';
-import ProfilePage from './components/profile/ProfilePage';
 import { PROFILE_PATH, useHashRoute } from './hooks/useHashRoute';
 import { useHomeGoals } from './hooks/useHomeGoals';
 import { useFirstRun } from './hooks/useFirstRun';
@@ -49,6 +48,13 @@ import { forgetArrangement } from './lib/rememberedArrangement';
 import { payoutHelp, payoutWorthSaying } from './lib/goalsStrip';
 import { defaultOrder } from './lib/sectionOrder';
 import { intlLocale } from './i18n/locale';
+
+// Fetched when first opened.
+const ProfilePage = lazy(() => import('./components/profile/ProfilePage'));
+const InflationSettingsModal = lazy(() => import('./components/InflationSettingsModal'));
+
+/** Said where the profile or a dialog could not be downloaded. A failed `lazy` stays failed until the page is loaded again. */
+const downloadFailed = <HomeLoadError onRetry={() => window.location.reload()} />;
 
 /** The person signed in. `isAdmin` is only ever true after the administrator signs in with Google: it decides what is shown, the server decides what is allowed. */
 type User = SignedInUserDto;
@@ -147,25 +153,29 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
 
   if (path === PROFILE_PATH) {
     return (
-      <ProfilePage
-        onBack={() => navigate('/')}
-        onSignedOut={handleLogout}
-        isAdmin={user.isAdmin === true}
-        accountName={greetingName}
-        userId={user.id}
-        isGuest={user.isGuest === true}
-        onAccountDeleted={() => {
-          forgetUser();
-          navigate('/');
-          handleLogout();
-        }}
-        onLogTransaction={() => {
-          navigate('/');
-          // With nothing recorded yet, the first run's dialog is the way in: never a second one over it.
-          if (!emptyAccount) setIsLogOpen(true);
-        }}
-        onHomeSaved={() => setHomeSaved(true)}
-      />
+      <DownloadBoundary fallback={<main className="home"><div className="home__inner">{downloadFailed}</div></main>}>
+        <Suspense fallback={null}>
+          <ProfilePage
+            onBack={() => navigate('/')}
+            onSignedOut={handleLogout}
+            isAdmin={user.isAdmin === true}
+            accountName={greetingName}
+            userId={user.id}
+            isGuest={user.isGuest === true}
+            onAccountDeleted={() => {
+              forgetUser();
+              navigate('/');
+              handleLogout();
+            }}
+            onLogTransaction={() => {
+              navigate('/');
+              // With nothing recorded yet, the first run's dialog is the way in: never a second one over it.
+              if (!emptyAccount) setIsLogOpen(true);
+            }}
+            onHomeSaved={() => setHomeSaved(true)}
+          />
+        </Suspense>
+      </DownloadBoundary>
     );
   }
 
@@ -409,15 +419,25 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
       {/* Inflation Settings Modal */}
       <AnimatePresence>
         {isInflationModalOpen && (
-          <InflationSettingsModal
+          <DownloadBoundary
             key="inflation"
-            currentCountry={stats.country}
-            currentRate={stats.annualInflationRate}
-            rateTyped={stats.inflationRateTyped}
-            published={stats.publishedInflation}
-            onClose={() => setIsInflationModalOpen(false)}
-            onUpdate={applyCountry}
-          />
+            fallback={
+              <Modal label={t('homeError.title')} onClose={() => setIsInflationModalOpen(false)}>
+                {downloadFailed}
+              </Modal>
+            }
+          >
+            <Suspense fallback={null}>
+              <InflationSettingsModal
+                currentCountry={stats.country}
+                currentRate={stats.annualInflationRate}
+                rateTyped={stats.inflationRateTyped}
+                published={stats.publishedInflation}
+                onClose={() => setIsInflationModalOpen(false)}
+                onUpdate={applyCountry}
+              />
+            </Suspense>
+          </DownloadBoundary>
         )}
       </AnimatePresence>
     </div>

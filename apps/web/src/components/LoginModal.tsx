@@ -6,13 +6,13 @@ import { useLoginBackground } from '../hooks/useLoginBackground';
 import { useSignIn } from '../hooks/useSignIn';
 import { isGoogleSignInConfigured } from '../lib/googleConfig';
 import { browserSupportsWebAuthn } from '../lib/passkeys';
-import { PRIVACY_PATH } from '../lib/privacyPath';
 import LanguageSelector from '../i18n/LanguageSelector';
 import { useTranslation } from '../i18n/useTranslation';
 import type { SignedInUserDto } from '../contracts';
 import DownloadBoundary from './DownloadBoundary';
 import GoogleSignIn from './GoogleSignIn';
 import HumanCheck from './HumanCheck';
+import LegalFooter from './LegalFooter';
 import type { SeaScreen } from './login/sea/SeaGame';
 import Switch from './Switch';
 import { staggerStyle } from '../lib/stagger';
@@ -161,9 +161,7 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
           <p className="login__security">
             <ShieldCheck size={14} aria-hidden="true" /> {t('login.security')}
           </p>
-          <a className="login__privacy" href={PRIVACY_PATH}>
-            {t('privacy.link')}
-          </a>
+          <LegalFooter />
         </div>
       </main>
 

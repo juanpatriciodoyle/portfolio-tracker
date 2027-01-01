@@ -22,7 +22,7 @@ interface IncomeSectionProps {
 }
 
 type Editing = { mode: 'add' } | { mode: 'edit'; index: number } | null;
-type Ending = { index: number; lastDay: string; reason: IncomeEndReason | ''; error: string | null } | null;
+type Ending = { index: number; lastDay: string; reason: IncomeEndReason | ''; error: string | null; badDay: boolean } | null;
 
 const byStart = (a: IncomeStreamDto, b: IncomeStreamDto) =>
   a.startDate.localeCompare(b.startDate) || (a.endDate ?? '').localeCompare(b.endDate ?? '') || a.label.localeCompare(b.label);
@@ -82,7 +82,7 @@ export default function IncomeSection({ phase, asOf, addRequests = 0, onUpdatePh
     const today = asOf ?? first;
     // The last day defaults to today, kept inside the job's own days and the home's.
     const lastDay = [today, first].sort().pop()!;
-    setEnding({ index, lastDay: phase.endDate !== null && lastDay > phase.endDate ? phase.endDate : lastDay, reason: '', error: null });
+    setEnding({ index, lastDay: phase.endDate !== null && lastDay > phase.endDate ? phase.endDate : lastDay, reason: '', error: null, badDay: false });
     setEditing(null);
     setConfirmingIndex(null);
   };
@@ -91,7 +91,7 @@ export default function IncomeSection({ phase, asOf, addRequests = 0, onUpdatePh
     if (ending === null) return;
     const result = endJob(streams[ending.index], ending.lastDay, ending.reason, phase, t);
     if (!result.ok) {
-      setEnding({ ...ending, error: result.error });
+      setEnding({ ...ending, error: result.error, badDay: true });
       return;
     }
     await runIncomeAction(async () => {
@@ -180,7 +180,9 @@ export default function IncomeSection({ phase, asOf, addRequests = 0, onUpdatePh
                     className="form-input"
                     value={ending.lastDay}
                     min={stream.startDate}
-                    onChange={(event) => setEnding({ ...ending, lastDay: clampDateYear(event.target.value), error: null })}
+                    onChange={(event) => setEnding({ ...ending, lastDay: clampDateYear(event.target.value), error: null, badDay: false })}
+                    aria-invalid={ending.badDay || undefined}
+                    aria-describedby={ending.badDay ? `${id}-last-day-error` : undefined}
                   />
                 </div>
                 <SegmentedChoice
@@ -191,7 +193,7 @@ export default function IncomeSection({ phase, asOf, addRequests = 0, onUpdatePh
                   onChange={(reason) => setEnding({ ...ending, reason })}
                 />
                 {ending.error && (
-                  <p className="form-error-text" role="alert">
+                  <p className="form-error-text" id={`${id}-last-day-error`} role="alert">
                     {ending.error}
                   </p>
                 )}

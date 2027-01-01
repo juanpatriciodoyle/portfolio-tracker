@@ -3,6 +3,7 @@ import {
   classifyExpense,
   createFixedCostRequest,
   isVariableCategory,
+  MAX_AMOUNT_MINOR,
   maxPeriodDays,
   periodEndingOn,
   periodFitsCadence,
@@ -105,7 +106,9 @@ export function validateStep(step: ExpenseStepId, form: ExpenseForm, currency: s
     if (form.vendor.trim() === '') errors.vendor = t('expense.errWho');
     if (form.category === null) errors.category = t('expense.errCategory');
   } else if (step === 'amount') {
-    if (parseMajorToMinor(form.amount, currency) === null) errors.amount = t('bill.errAmount');
+    const amountMinor = parseMajorToMinor(form.amount, currency);
+    if (amountMinor === null) errors.amount = t('bill.errAmount');
+    else if (amountMinor > MAX_AMOUNT_MINOR) errors.amount = t('form.amountTooLarge');
     if (form.cadence === null) errors.cadence = t('expense.errCadence');
   } else if (step === 'dates') {
     const single = form.cadence === 'ONE_OFF' && !form.spansDays;

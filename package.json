@@ -5,5 +5,7 @@
   "scripts": {
     "contracts:sync": "node scripts/contracts.mjs sync",
     "contracts:check": "node scripts/contracts.mjs check"
-  }
+  },
+  "license": "UNLICENSED",
+  "author": "Juan Patricio Doyle"
 }

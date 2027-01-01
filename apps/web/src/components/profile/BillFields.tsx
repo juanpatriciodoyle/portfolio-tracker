@@ -88,6 +88,7 @@ export default function BillFields({ id, form, update, context, errors, blanks =
         value={form.cadence}
         onChange={(cadence) => update((current) => withCadence(current, cadence, context))}
         unread={unread('cadence', form.cadence !== null)}
+        errorId={describedBy('cadence')}
       />
       {fieldError('cadence')}
 

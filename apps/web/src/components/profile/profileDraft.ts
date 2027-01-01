@@ -50,8 +50,9 @@ export function validateProfileDraft(draft: ProfileDraft, t: Translate = current
   const birthYearText = draft.birthYear.trim();
   let birthYear: number | null = null;
   if (birthYearText !== '') {
-    if (/^\d{4}$/.test(birthYearText)) birthYear = Number(birthYearText);
-    else errors.birthYear = t('demographics.errBirthYear');
+    if (!/^\d{4}$/.test(birthYearText)) errors.birthYear = t('demographics.errBirthYear');
+    else if (!saveProfileRequest.shape.birthYear.safeParse(Number(birthYearText)).success) errors.birthYear = t('demographics.errBirthYearRange');
+    else birthYear = Number(birthYearText);
   }
 
   const parsed = saveProfileRequest.safeParse({

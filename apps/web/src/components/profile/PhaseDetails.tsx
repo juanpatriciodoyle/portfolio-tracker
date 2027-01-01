@@ -2,6 +2,7 @@ import { useTranslation } from '../../i18n/useTranslation';
 import { CalendarX, Pencil, Trash2 } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import type { CreateFixedCostRequest, LivingPhaseDto, TimelineEntryDto, UpdateFixedCostRequest } from '../../contracts';
+import { calendarDateSchema } from '../../contracts';
 import type { MutationResult } from '../../lib/apiErrors';
 import { formatMonths } from '../../lib/duration';
 import { clampDateYear } from '../../lib/inputFilters';
@@ -90,6 +91,7 @@ export default function PhaseDetails({ phase, entry, onUpdateCost, onDeleteCost,
   const costControls = (cost: LivingPhaseDto['fixedCosts'][number]): ReactNode => {
     const name = `${t(CATEGORY_LABELS[cost.category])}${cost.label ? ` ${cost.label}` : ''}`;
     if (endingId === cost.id) {
+      const badLastDay = lastDay !== '' && !calendarDateSchema.safeParse(lastDay).success;
       return (
         <div className="confirm-inline" role="group" aria-label={t('details.confirmEnding', { name })}>
           <label htmlFor={`${id}-last-day-${cost.id}`}>{t('details.lastDay')}</label>
@@ -99,8 +101,15 @@ export default function PhaseDetails({ phase, entry, onUpdateCost, onDeleteCost,
             className="form-input"
             value={lastDay}
             onChange={(event) => setLastDay(clampDateYear(event.target.value))}
+            aria-invalid={badLastDay || undefined}
+            aria-describedby={badLastDay ? `${id}-last-day-${cost.id}-error` : undefined}
           />
-          <button type="button" className="profile-danger-button" disabled={lastDay === '' || costBusy} aria-busy={costBusy} onClick={() => endCost(cost.id)}>
+          {badLastDay && (
+            <span className="form-error-text" id={`${id}-last-day-${cost.id}-error`} role="alert">
+              {t('bill.errRealDate')}
+            </span>
+          )}
+          <button type="button" className="profile-danger-button" disabled={lastDay === '' || badLastDay || costBusy} aria-busy={costBusy} onClick={() => endCost(cost.id)}>
             {t('details.endSubscription')}
           </button>
           <button type="button" className="profile-text-button" onClick={() => setEndingId(null)}>

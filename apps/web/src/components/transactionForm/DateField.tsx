@@ -12,7 +12,7 @@ function openCalendar(event: MouseEvent<HTMLInputElement>) {
   }
 }
 
-export default function DateField({ fieldId, value, onChange }: { fieldId: string; value: string; onChange: (date: string) => void }) {
+export default function DateField({ fieldId, value, onChange, error }: { fieldId: string; value: string; onChange: (date: string) => void; error?: string }) {
   const { t } = useTranslation();
   /** Today's date reads as the word, over a field that still opens the calendar and takes typing. */
   const isToday = value === localDay(new Date());
@@ -29,7 +29,8 @@ export default function DateField({ fieldId, value, onChange }: { fieldId: strin
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onClick={isToday ? openCalendar : undefined}
-          aria-describedby={isToday ? `${fieldId}-today` : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${fieldId}-date-error` : isToday ? `${fieldId}-today` : undefined}
           required
         />
         {isToday && (
@@ -38,6 +39,11 @@ export default function DateField({ fieldId, value, onChange }: { fieldId: strin
           </span>
         )}
       </span>
+      {error && (
+        <p role="alert" className="tx-sale-error" id={`${fieldId}-date-error`}>
+          {error}
+        </p>
+      )}
     </div>
   );
 }

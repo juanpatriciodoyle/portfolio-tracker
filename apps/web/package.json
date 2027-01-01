@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/jost": "^6.0.2",
     "@hcaptcha/react-hcaptcha": "^2.2.0",
     "@react-oauth/google": "^0.13.5",
     "@simplewebauthn/browser": "^13.3.0",
@@ -41,5 +42,7 @@
     "typescript-eslint": "^8.59.2",
     "vite": "^8.0.12",
     "vitest": "^4.1.10"
-  }
+  },
+  "license": "UNLICENSED",
+  "author": "Juan Patricio Doyle"
 }

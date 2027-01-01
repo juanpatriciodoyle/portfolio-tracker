@@ -149,7 +149,10 @@ export function validatePhaseForm(
     for (const issue of parsed.error.issues) {
       const field = formFieldFor(String(issue.path[0] ?? ''));
       if (field === null || errors[field] !== undefined) continue;
-      errors[field] = issue.code === 'too_small' || issue.code === 'invalid_type' ? (requiredMessages(t)[field] ?? issue.message) : issue.message;
+      // The contract words its refusals in English: the ones a person can reach get words of their own.
+      if (field === 'monthlyIncome' && issue.code === 'too_big') errors[field] = t('form.amountTooLarge');
+      else if ((field === 'startDate' || field === 'endDate') && issue.code === 'custom') errors[field] = t('bill.errRealDate');
+      else errors[field] = issue.code === 'too_small' || issue.code === 'invalid_type' ? (requiredMessages(t)[field] ?? issue.message) : issue.message;
     }
   }
 

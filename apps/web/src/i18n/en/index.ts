@@ -8,7 +8,8 @@ import { milestones } from './milestones';
 import { privacy } from './privacy';
 import { profile } from './profile';
 import { shell } from './shell';
+import { terms } from './terms';
 import { transactions } from './transactions';
 
 /** English: the source text, and the definition of which keys exist. */
-export const en = { ...benchmarks, ...costs, ...holdings, ...home, ...income, ...insights, ...milestones, ...privacy, ...profile, ...shell, ...transactions } as const;
+export const en = { ...benchmarks, ...costs, ...holdings, ...home, ...income, ...insights, ...milestones, ...privacy, ...profile, ...shell, ...terms, ...transactions } as const;

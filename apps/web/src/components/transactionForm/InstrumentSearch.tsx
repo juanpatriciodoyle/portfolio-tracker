@@ -56,6 +56,7 @@ export default function InstrumentSearch({ fieldId, symbol, autoFocus, search, o
         onChange={(e) => onType(e.target.value)}
         onKeyDown={handleKeyDown}
         required
+        maxLength={40}
         autoFocus={autoFocus}
         className="tx-input"
       />

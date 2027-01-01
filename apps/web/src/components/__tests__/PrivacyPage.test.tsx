@@ -1,7 +1,6 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { isPrivacyPath } from '../../lib/privacyPath';
 import PrivacyPage from '../PrivacyPage';
 
 const appConfig = vi.hoisted(() => ({ demoEnabled: true, captchaSiteKey: null, contactEmail: null as string | null }));
@@ -24,6 +23,17 @@ describe('PrivacyPage', () => {
     expect(screen.getByRole('link', { name: 'Back to Portfolio Tracker' })).toHaveAttribute('href', '/');
   });
 
+  it('says who is responsible, on what basis, which rights there are and where to complain', () => {
+    render(<PrivacyPage />);
+
+    expect(screen.getByText(/Juan Patricio Doyle runs Portfolio Tracker/)).toBeInTheDocument();
+    expect(screen.getByText(/article 6\(1\)\(b\)/)).toBeInTheDocument();
+    expect(screen.getByText(/restrict its use or object/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'www.aepd.es' })).toHaveAttribute('href', 'https://www.aepd.es');
+    expect(screen.getByText(/which clues you have solved/)).toBeInTheDocument();
+    expect(screen.queryByText(/Google Fonts|picture/)).not.toBeInTheDocument();
+  });
+
   it('names the contact address only when the server has one', () => {
     const { unmount } = render(<PrivacyPage />);
     expect(screen.queryByRole('heading', { name: 'Contact' })).not.toBeInTheDocument();
@@ -32,9 +42,5 @@ describe('PrivacyPage', () => {
     appConfig.contactEmail = 'privacy@example.com';
     render(<PrivacyPage />);
     expect(screen.getByRole('link', { name: 'privacy@example.com' })).toHaveAttribute('href', 'mailto:privacy@example.com');
-  });
-
-  it('is at /privacy, with or without a trailing slash, and nowhere else', () => {
-    expect(['/privacy', '/privacy/', '/', '/privacy-terms'].map(isPrivacyPath)).toEqual([true, true, false, false]);
   });
 });

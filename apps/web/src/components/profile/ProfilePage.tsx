@@ -45,7 +45,7 @@ import { intlLocale } from '../../i18n/locale';
 import UsageAnalytics from './UsageAnalytics';
 import SignOutButton from '../SignOutButton';
 import SkipLink, { MAIN_CONTENT_ID } from '../SkipLink';
-import { PRIVACY_PATH } from '../../lib/privacyPath';
+import LegalFooter from '../LegalFooter';
 import DeleteAccount from './DeleteAccount';
 import './profile.css';
 
@@ -496,7 +496,7 @@ export default function ProfilePage({ onBack, onSignedOut, isAdmin = false, acco
 
           <Glides>
             <footer className="profile-account">
-              <a href={PRIVACY_PATH}>{t('privacy.link')}</a>
+              <LegalFooter />
               {!isGuest && <DeleteAccount onDeleted={onAccountDeleted ?? onSignedOut} />}
             </footer>
           </Glides>

@@ -108,16 +108,22 @@ interface FeeFieldProps {
   currency: string;
   value: string;
   onChange: (value: string) => void;
+  error?: string;
 }
 
-export function FeeField({ fieldId, type, currency, value, onChange }: FeeFieldProps) {
+export function FeeField({ fieldId, type, currency, value, onChange, error }: FeeFieldProps) {
   const { t } = useTranslation();
   return (
     <div>
       <label htmlFor={`${fieldId}-fee`} className="tx-label">
         {t('tx.fee')}
       </label>
-      <MoneyInput id={`${fieldId}-fee`} currency={currency} min="0" placeholder={t('tx.feePlaceholder')} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={`${fieldId}-fee-hint`} />
+      <MoneyInput id={`${fieldId}-fee`} currency={currency} min="0" placeholder={t('tx.feePlaceholder')} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby={error ? `${fieldId}-fee-error ${fieldId}-fee-hint` : `${fieldId}-fee-hint`} />
+      {error && (
+        <p role="alert" className="tx-sale-error" id={`${fieldId}-fee-error`}>
+          {error}
+        </p>
+      )}
       <p id={`${fieldId}-fee-hint`} className="tx-fee-hint">
         {t(FEE_HINTS[type])}
       </p>

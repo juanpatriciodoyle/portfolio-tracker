@@ -28,6 +28,7 @@ interface Errors {
   category?: string;
   amount?: string;
   label?: string;
+  endDate?: string;
   form?: string;
 }
 
@@ -65,6 +66,7 @@ export default function FixedCostEditor({ currency, initial, onSubmit, onCancel 
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
         if (issue.path[0] === 'label') found.label = t('fixedCost.errLabel');
+        else if (issue.path[0] === 'endDate') found.endDate = t('bill.errRealDate');
         else found.amount = t('form.amountTooLarge');
       }
       setErrors(found);
@@ -164,7 +166,14 @@ export default function FixedCostEditor({ currency, initial, onSubmit, onCancel 
           className="form-input"
           value={endDate}
           onChange={(event) => setEndDate(clampDateYear(event.target.value))}
+          aria-invalid={errors.endDate !== undefined || undefined}
+          aria-describedby={errors.endDate ? `${id}-endDate-error` : undefined}
         />
+        {errors.endDate && (
+          <p className="form-error-text" id={`${id}-endDate-error`} role="alert">
+            {errors.endDate}
+          </p>
+        )}
       </div>
 
       {errors.form && (

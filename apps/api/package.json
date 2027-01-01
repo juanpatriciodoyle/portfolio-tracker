@@ -38,5 +38,7 @@
   },
   "engines": {
     "node": ">=22"
-  }
+  },
+  "license": "UNLICENSED",
+  "author": "Juan Patricio Doyle"
 }

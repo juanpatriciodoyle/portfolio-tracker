@@ -170,9 +170,10 @@ export default function ProfileForm({ profile, onSave, announce }: ProfileFormPr
               value={draft.fullName}
               onChange={(event) => set('fullName', keepNameCharacters(event.target.value))}
               aria-invalid={errors.fullName !== undefined || undefined}
+              aria-describedby={errors.fullName ? `${id}-fullName-error` : undefined}
             />
             {errors.fullName && (
-              <p className="form-error-text" role="alert">
+              <p className="form-error-text" id={`${id}-fullName-error`} role="alert">
                 {errors.fullName}
               </p>
             )}
@@ -209,9 +210,10 @@ export default function ProfileForm({ profile, onSave, announce }: ProfileFormPr
               value={draft.nationalities}
               onChange={(codes) => set('nationalities', codes)}
               invalid={errors.nationalities !== undefined}
+              describedBy={errors.nationalities ? `${id}-nationality-error` : undefined}
             />
             {errors.nationalities && (
-              <p className="form-error-text" role="alert">
+              <p className="form-error-text" id={`${id}-nationality-error`} role="alert">
                 {errors.nationalities}
               </p>
             )}

@@ -41,7 +41,6 @@
   --text-heading: #F4F4F5;
   --text-secondary: #A1A1AA;
   --text-muted: #8A8A93;
-  --text-disabled: #52525B;
   --text-accent: #60A5FA;
   --text-accent-hover: #93C5FD;
   --text-popover: #D4D4D8;
@@ -72,8 +71,7 @@
   --z-tooltip: 900;
   --blur-focus: 14px;
   --color-danger: #F43F5E;
-  --color-warning: #F59E0B;
-  --color-deposit: #854D0E;
+  --color-deposit: #B46813;
   --color-benchmark: #F59E0B;
   --color-portfolio: #3B82F6;
 
@@ -100,7 +98,7 @@
 
   /* Chart Canvas Overlays */
   --chart-grid-line: #19191C;
-  --chart-axis-text: #71717A;
+  --chart-axis-text: #7C7C85;
   --chart-tooltip-bg: rgba(18, 18, 20, 0.94);
   --chart-tooltip-border: #27272A;
   --chart-line-portfolio: #3B82F6;
@@ -171,7 +169,7 @@
   /* The least a finger needs: every button, chip, tab and field reaches this on touch screens. */
   --touch-target: 44px;
   /* The one typeface, a free geometric sans close to Futura PT. The chart's canvas reads this same token. */
-  --font-sans: 'Jost', system-ui, sans-serif;
+  --font-sans: 'Jost Variable', system-ui, sans-serif;
 
   font-family: var(--font-sans);
   /* How big the letters are drawn, without changing any box: Jost's small letters are 0.46 of the size as designed, against

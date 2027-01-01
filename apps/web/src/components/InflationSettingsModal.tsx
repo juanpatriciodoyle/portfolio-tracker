@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { Percent, Globe, Check, RefreshCw } from 'lucide-react';
 import { INFLATION_COUNTRIES, INFLATION_COUNTRY_NAMES, OTHER_COUNTRY, publishedInflationResponse, syncInflationResponse, type InflationCountry, type InflationReading } from '../contracts';
-import { ApiError, apiCommand, apiRequest } from '../lib/apiClient';
+import { apiCommand, apiRequest } from '../lib/apiClient';
+import { classifyApiError } from '../lib/apiErrors';
 import { useSubmitOnce } from '../hooks/useSubmitOnce';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
@@ -31,8 +32,12 @@ export default function InflationSettingsModal({
   onClose,
   onUpdate,
 }: InflationSettingsModalProps) {
-  const { t } = useTranslation();
+  const words = useTranslation();
+  const { t } = words;
   const hintId = useId();
+  const errorId = useId();
+  /** Why the save did not go through, and the field it is about when the server says. */
+  const [failure, setFailure] = useState<{ field?: 'country' | 'rate'; message: string } | null>(null);
   const savedCountry = currentCountry || 'Spain';
   const [country, setCountry] = useState(savedCountry);
   /** What the person typed for each country while the dialog is open; null (or nothing yet) follows the published figure. */
@@ -40,7 +45,10 @@ export default function InflationSettingsModal({
     [savedCountry]: rateTyped && currentRate !== undefined ? String(currentRate) : null,
   }));
   const own = typedFor[country] ?? null;
-  const setOwn = (rate: string | null) => setTypedFor((before) => ({ ...before, [country]: rate }));
+  const setOwn = (rate: string | null) => {
+    setFailure(null);
+    setTypedFor((before) => ({ ...before, [country]: rate }));
+  };
   const [readings, setReadings] = useState<ReadonlyMap<string, InflationReading>>(() => new Map(published ? [[savedCountry, published]] : []));
   const [listed, setListed] = useState(false);
   const { run: runSave, pending: isSaving } = useSubmitOnce();
@@ -82,13 +90,18 @@ export default function InflationSettingsModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    setFailure(null);
+
     await runSave(async () => {
       try {
         // Null goes back to following the published figure.
         await apiCommand('/api/user/config', { method: 'POST', body: { country, annualInflationRate: isOwn ? typed : null } });
       } catch (error) {
-        // No answer at all: the dialog stays open with what was typed. An answer that refuses still closes it.
-        if (!(error instanceof ApiError)) return;
+        // The dialog stays open with what was typed, and says why nothing was saved.
+        const failed = classifyApiError(error, words);
+        const path = failed.kind === 'validation' ? failed.issues[0]?.path : undefined;
+        setFailure({ field: path === 'annualInflationRate' ? 'rate' : path === 'country' ? 'country' : undefined, message: failed.message });
+        return;
       }
       onUpdate(country, isOwn ? typed : reading?.percent);
       onClose();
@@ -130,7 +143,16 @@ export default function InflationSettingsModal({
         <form onSubmit={handleSubmit} className="inflation-dialog__form">
           <label className="form-group">
             <span className="form-label">{t('inflation.country')}</span>
-            <select className="form-input" value={country} onChange={(e) => setCountry(e.target.value)}>
+            <select
+              className="form-input"
+              value={country}
+              onChange={(e) => {
+                setFailure(null);
+                setCountry(e.target.value);
+              }}
+              aria-invalid={failure?.field === 'country' || undefined}
+              aria-describedby={failure?.field === 'country' ? errorId : undefined}
+            >
               {INFLATION_COUNTRY_NAMES.map((name) => {
                 const listedReading = readings.get(name);
                 return (
@@ -147,7 +169,7 @@ export default function InflationSettingsModal({
             <label className="form-group">
               <span className="form-label">{t('inflation.rate')}</span>
               <span className="inflation-dialog__rate">
-                <input className="form-input" type="number" step="0.1" value={value} onChange={(e) => setOwn(e.target.value)} required={!isFollowed(country)} aria-describedby={hintId} />
+                <input className="form-input" type="number" step="0.1" value={value} onChange={(e) => setOwn(e.target.value)} required={!isFollowed(country)} aria-invalid={failure?.field === 'rate' || undefined} aria-describedby={failure?.field === 'rate' ? `${errorId} ${hintId}` : hintId} />
                 <Percent size={16} aria-hidden="true" />
               </span>
             </label>
@@ -165,6 +187,12 @@ export default function InflationSettingsModal({
               ) : null}
             </p>
           </div>
+
+          {failure && (
+            <p className="form-error-text" id={errorId} role="alert">
+              {failure.message}
+            </p>
+          )}
 
           <div className="modal-footer">
             <button type="button" className="btn-secondary-cancel" onClick={onClose}>

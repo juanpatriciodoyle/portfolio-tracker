@@ -227,6 +227,7 @@ export default function ExpenseSteps({
             value={form.cadence}
             onChange={(cadence) => update((current) => withFrequency(current, cadence))}
             unread={blank('cadence', form.cadence !== null)}
+            errorId={errors.cadence ? `${id}-cadence-error` : undefined}
           />
           {errorText('cadence')}
         </>
@@ -294,6 +295,7 @@ export default function ExpenseSteps({
             ]}
             value={form.repeats === null ? null : form.repeats ? 'yes' : 'no'}
             onChange={(choice) => update((current) => ({ ...current, repeats: choice === 'yes' }))}
+            errorId={errors.repeats ? `${id}-repeats-error` : undefined}
           />
           {errorText('repeats')}
         </>

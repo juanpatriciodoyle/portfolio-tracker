@@ -12,6 +12,7 @@ import MoneyInput from './MoneyInput';
 import { useSubmitOnce } from '../hooks/useSubmitOnce';
 import OwnedHoldingPicker from './OwnedHoldingPicker';
 import DateField from './transactionForm/DateField';
+import { latestDay, transactionFieldErrors } from './transactionForm/fieldErrors';
 import InstrumentSearch from './transactionForm/InstrumentSearch';
 import LockedTransaction from './transactionForm/LockedTransaction';
 import PayWithCash from './transactionForm/PayWithCash';
@@ -25,6 +26,7 @@ import { knownServerMessage, serverMessage } from '../lib/serverMessages';
 import { checkSaleQuantity, findSellable, formatUnits, type SellablePosition } from '../lib/saleRules';
 import { MISSING_HINT, missingFields } from '../lib/transactionReadiness';
 import { localDay } from '../lib/localDay';
+import { clampDateYear } from '../lib/inputFilters';
 
 /** What a saved transaction was, for whoever wants to name it. */
 export interface RecordedTransaction {
@@ -94,7 +96,17 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
 
   /** The form can be saved only once it is complete, whatever the kind. */
   const missing = missingFields({ type, symbol, quantity, amount, fee, date, region, selling: sellingHolding, correcting: isEditing });
-  const cannotSave = isSubmitting || missing.length > 0 || (isEditing && !hasChanges);
+  /** What is written but the server would refuse, said under its field. */
+  const fieldErrors = transactionFieldErrors({ type, quantity, amount, fee, date, latest: latestDay(new Date()), editing });
+  const cannotSave = isSubmitting || missing.length > 0 || Object.keys(fieldErrors).length > 0 || (isEditing && !hasChanges);
+  const invalidProps = (field: keyof typeof fieldErrors) =>
+    fieldErrors[field] ? { 'aria-invalid': true, 'aria-describedby': `${fieldId}-${field}-error` } : {};
+  const fieldError = (field: keyof typeof fieldErrors) =>
+    fieldErrors[field] && (
+      <p role="alert" className="tx-sale-error" id={`${fieldId}-${field}-error`}>
+        {t(fieldErrors[field])}
+      </p>
+    );
   /** The next thing the button waits for. With nothing to sell there is nothing to ask for: the form says that itself. */
   const nothingToSell = !isEditing && isSale && findSellable(positions, '').length === 0;
   const hint = missing.length > 0 && !nothingToSell && status?.type !== 'success' ? t(MISSING_HINT[missing[0]]) : null;
@@ -221,7 +233,9 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
     });
   };
 
-  const feeField = <FeeField fieldId={fieldId} type={type} currency={currency} value={fee} onChange={setFee} />;
+  const feeField = (
+    <FeeField fieldId={fieldId} type={type} currency={currency} value={fee} onChange={setFee} error={fieldErrors.fee && t(fieldErrors.fee)} />
+  );
 
   // The folded line says what will be recorded, so nothing is saved unseen: the asset's facts once one is named, and a fee.
   const named = !isCashOp && (isSale ? sellingHolding !== null : symbol.trim() !== '');
@@ -279,7 +293,7 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
                     required
-                    aria-invalid={saleCheck ? !saleCheck.ok && quantity !== '' : undefined}
+                    {...(saleCheck ? { 'aria-invalid': !saleCheck.ok && quantity !== '', 'aria-describedby': !saleCheck.ok && quantity !== '' ? `${fieldId}-quantity-error` : undefined } : invalidProps('quantity'))}
                     className="tx-input"
                   />
                   {isSale && sellingHolding && (
@@ -295,10 +309,11 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
                     </div>
                   )}
                   {saleCheck && !saleCheck.ok && quantity !== '' && (
-                    <p role="alert" className="tx-sale-error">
+                    <p role="alert" className="tx-sale-error" id={`${fieldId}-quantity-error`}>
                       {saleCheck.message}
                     </p>
                   )}
+                  {!saleCheck && fieldError('quantity')}
                 </div>
 
                 <div>
@@ -312,7 +327,9 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     required
+                    {...invalidProps('amount')}
                   />
+                  {fieldError('amount')}
                 </div>
               </div>
 
@@ -330,12 +347,14 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 required
+                {...invalidProps('amount')}
               />
+              {fieldError('amount')}
             </div>
           )}
 
           {/* Date Field Moved Above Broker Fee */}
-          <DateField fieldId={fieldId} value={date} onChange={setDate} />
+          <DateField fieldId={fieldId} value={date} onChange={(day) => setDate(clampDateYear(day))} error={fieldErrors.date && t(fieldErrors.date)} />
 
           {/* A purchase brings new money unless it is paid with cash already held */}
           {offersCash && <PayWithCash checked={paidWithCash} onChange={setPaidWithCash} cashAvailable={cashAvailable} currency={currency} />}
@@ -366,7 +385,7 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
 
         <div className="tx-footer">
           {status && (
-            <div className={`tx-status tx-status--${status.type}`}>
+            <div className={`tx-status tx-status--${status.type}`} role={status.type === 'error' ? 'alert' : undefined}>
               {status.message}
             </div>
           )}

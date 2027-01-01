@@ -4,21 +4,21 @@
  */
 import * as THREE from 'three';
 import brickRelief from '../textures/brick-n.jpg';
-import brick from '../textures/brick.jpg';
+import brick from '../textures/brick.webp';
 import clothRelief from '../textures/cloth-n.jpg';
-import cloth from '../textures/cloth.jpg';
+import cloth from '../textures/cloth.webp';
 import planksRelief from '../textures/planks-n.jpg';
-import planks from '../textures/planks.jpg';
+import planks from '../textures/planks.webp';
 import plasterRelief from '../textures/plaster-n.jpg';
-import plaster from '../textures/plaster.jpg';
+import plaster from '../textures/plaster.webp';
 import rockRelief from '../textures/rock-n.jpg';
 import rock from '../textures/rock.jpg';
 import roofRelief from '../textures/roof-n.jpg';
-import roof from '../textures/roof.jpg';
+import roof from '../textures/roof.webp';
 import sandRelief from '../textures/sand-n.jpg';
 import sand from '../textures/sand.jpg';
 import woodRelief from '../textures/wood-n.jpg';
-import wood from '../textures/wood.jpg';
+import wood from '../textures/wood.webp';
 
 const FILES = {
   planks: [planks, planksRelief],

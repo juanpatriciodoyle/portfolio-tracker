@@ -149,17 +149,6 @@
   color: var(--text-muted);
 }
 .login__security svg { color: var(--color-profit); }
-.login__privacy {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch-target);
-  margin-bottom: -12px;
-  /* not on the baseline, which moves with the font and made the card a pixel taller */
-  vertical-align: top;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-.login__privacy:hover { color: var(--text-primary); }
 
 /* ---------- The night sea, on trial ---------- */
 

@@ -1,4 +1,4 @@
-import { INCOME_END_REASONS, INCOME_KINDS, calendarDateSchema, lastPayDay, type IncomeEndReason, type IncomeStreamDto } from '../../contracts';
+import { INCOME_END_REASONS, INCOME_KINDS, calendarDateSchema, lastPayDay, MAX_AMOUNT_MINOR, type IncomeEndReason, type IncomeStreamDto } from '../../contracts';
 import { currentTranslator, type Translate } from '../../i18n/translate';
 import type { MessageKey } from '../../i18n/catalogs';
 import { formatCalendarDate, minorToInputString, parseMajorToMinor } from '../../lib/money';
@@ -66,6 +66,7 @@ export function validateIncomeStream(
   if (label === '') errors.label = t('income.errName');
   else if (label.length > 60) errors.label = t('income.errNameLength');
   if (amountMinor === null) errors.amount = t('income.errAmount');
+  else if (amountMinor > MAX_AMOUNT_MINOR) errors.amount = t('form.amountTooLarge');
   if (!calendarDateSchema.safeParse(form.startDate).success) errors.startDate = t('income.errStart');
   else if (form.startDate < phase.startDate || (phase.endDate !== null && form.startDate > phase.endDate)) errors.startDate = t('income.errWhileHere');
   const once = form.kind === 'ONE_TIME';

@@ -5,6 +5,7 @@ import { CHART_THEME_TOKENS, FONT_TOKEN, readChartFont, readChartTheme } from '.
 
 const styles = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
 const page = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+const entry = readFileSync(resolve(process.cwd(), 'src/main.tsx'), 'utf8');
 
 const reader = (values: Record<string, string>) => ({ getPropertyValue: (name: string) => values[name] ?? '' });
 
@@ -32,9 +33,10 @@ describe('the chart tokens', () => {
 
 describe('the typeface', () => {
   it('is Jost, from one token, with the system faces behind it', () => {
-    expect(styles).toMatch(/--font-sans:\s*'Jost', system-ui, sans-serif;/);
+    expect(styles).toMatch(/--font-sans:\s*'Jost Variable', system-ui, sans-serif;/);
     expect(styles).toMatch(/font-family:\s*var\(--font-sans\)/);
-    expect(page).toMatch(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?family=Jost:/);
+    expect(entry).toMatch(/^import '@fontsource-variable\/jost'$/m);
+    expect(page).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
     // Never `@import`: WebKit applies none of a stylesheet until its imports arrive, and the chart reads its colours from it
     expect(styles).not.toMatch(/@import/);
     expect(styles).not.toMatch(/\bInter\b/);
@@ -53,3 +55,16 @@ describe('the typeface', () => {
   });
 });
 
+
+describe('text contrast', () => {
+  const token = (name: string) => new RegExp(`^\\s*${name}:\\s*(#[0-9A-Fa-f]{6});`, 'm').exec(styles)![1];
+  const luminance = (hex: string) =>
+    [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+      const value = parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16) / 255;
+      return sum + weight * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    }, 0);
+
+  it.each(['--chart-axis-text', '--color-deposit', '--text-muted'])('%s reaches 4.5:1 on a card', (name) => {
+    expect((luminance(token(name)) + 0.05) / (luminance(token('--bg-card')) + 0.05)).toBeGreaterThanOrEqual(4.5);
+  });
+});

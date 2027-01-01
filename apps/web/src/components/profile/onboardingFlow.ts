@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { localCurrencyOf, type CreateFixedCostRequest, type ProfileData } from '../../contracts';
+import { localCurrencyOf, MAX_AMOUNT_MINOR, type CreateFixedCostRequest, type ProfileData } from '../../contracts';
 import { currentTranslator, type Translate } from '../../i18n/translate';
 import { parseMajorToMinor } from '../../lib/money';
 import { initialPhaseForm, validatePhaseForm, type PhaseFormState, type PhasePayload } from './phaseForm';
@@ -60,10 +60,11 @@ function phaseFormOf(answers: OnboardingAnswers, today: string): PhaseFormState 
 }
 
 /** The rent as a declared monthly cost; null when there is none to declare. `invalid` when it cannot be read. */
-function rentCost(answers: OnboardingAnswers): CreateFixedCostRequest | null | 'invalid' {
+function rentCost(answers: OnboardingAnswers): CreateFixedCostRequest | null | 'invalid' | 'tooLarge' {
   if (answers.paysNoRent || answers.rent.trim() === '') return null;
   const amountMinor = parseMajorToMinor(answers.rent, answers.currency);
   if (amountMinor === null) return 'invalid';
+  if (amountMinor > MAX_AMOUNT_MINOR) return 'tooLarge';
   return amountMinor > 0 ? { category: 'RENT', cadence: 'MONTHLY', amountMinor } : null;
 }
 
@@ -85,7 +86,7 @@ export type OnboardingResult =
 /** Every answer checked against the same contract the server uses, then turned into what is saved. */
 export function buildOnboarding(answers: OnboardingAnswers, today: string, { profile, accountName }: OnboardingContext, t: Translate = currentTranslator()): OnboardingResult {
   const rent = rentCost(answers);
-  const phase = validatePhaseForm(phaseFormOf(answers, today), today, rent && rent !== 'invalid' ? [rent] : [], [], t);
+  const phase = validatePhaseForm(phaseFormOf(answers, today), today, typeof rent === 'object' && rent ? [rent] : [], [], t);
 
   const errors: OnboardingErrors = {};
   if (!phase.ok) {
@@ -97,6 +98,7 @@ export function buildOnboarding(answers: OnboardingAnswers, today: string, { pro
     if (phase.errors.startDate !== undefined) errors.movedIn = phase.errors.startDate;
   }
   if (rent === 'invalid') errors.rent = t('onboarding.errRent');
+  if (rent === 'tooLarge') errors.rent = t('form.amountTooLarge');
   if (!phase.ok || Object.keys(errors).length > 0) return { ok: false, errors };
 
   const named = profile.fullName === null && accountName !== null && accountName.trim() !== '';

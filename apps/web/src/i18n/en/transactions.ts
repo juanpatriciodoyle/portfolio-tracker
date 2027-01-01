@@ -27,4 +27,9 @@ export const transactions = {
   'history.gone': 'This transaction no longer exists. The list has been refreshed.',
   'history.changeFailed': 'The change was not saved. Try again in a moment.',
   'history.changeNetwork': 'Could not reach the server, so nothing changed. Check your connection and try again.',
+  'tx.err.quantity': 'Enter a quantity above zero.',
+  'tx.err.amountZero': 'Enter an amount above zero.',
+  'tx.err.amountNegative': 'The amount cannot be negative.',
+  'tx.err.feeNegative': 'The fee cannot be negative.',
+  'tx.err.date': 'Pick a date between 1900 and tomorrow.',
 } as const;

@@ -29,4 +29,9 @@ export const transactions: Translated<typeof english> = {
   'history.gone': 'Esta transacción ya no existe. Actualizamos la lista.',
   'history.changeFailed': 'No se guardó el cambio. Probá de nuevo en un momento.',
   'history.changeNetwork': 'No pudimos comunicarnos con el servidor, así que no cambió nada. Revisá tu conexión y probá de nuevo.',
+  'tx.err.quantity': 'Escribí una cantidad mayor que cero.',
+  'tx.err.amountZero': 'Escribí un monto mayor que cero.',
+  'tx.err.amountNegative': 'El monto no puede ser negativo.',
+  'tx.err.feeNegative': 'La comisión no puede ser negativa.',
+  'tx.err.date': 'Elegí una fecha entre 1900 y mañana.',
 };
