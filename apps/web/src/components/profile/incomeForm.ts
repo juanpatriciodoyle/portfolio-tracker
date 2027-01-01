@@ -1,9 +1,9 @@
-import { INCOME_END_REASONS, calendarDateSchema, lastPayDay, type IncomeEndReason, type IncomeStreamDto } from '../../contracts';
+import { INCOME_END_REASONS, INCOME_KINDS, calendarDateSchema, lastPayDay, type IncomeEndReason, type IncomeStreamDto } from '../../contracts';
 import { currentTranslator, type Translate } from '../../i18n/translate';
 import type { MessageKey } from '../../i18n/catalogs';
 import { formatCalendarDate, minorToInputString, parseMajorToMinor } from '../../lib/money';
 
-export type IncomeKind = 'MONTHLY' | 'ONE_TIME';
+export type IncomeKind = (typeof INCOME_KINDS)[number];
 
 /** The words for why a job ended, in the order they are offered. */
 export const END_REASON_LABELS: Record<IncomeEndReason, MessageKey> = {

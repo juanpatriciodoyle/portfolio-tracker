@@ -67,7 +67,7 @@ export function billFormFrom(record: BillingRecordDto): BillForm {
   };
 }
 
-const isDate = (value: string) => calendarDateSchema.safeParse(value).success;
+export const isDate = (value: string) => calendarDateSchema.safeParse(value).success;
 const datesAreKnown = (form: BillForm) => isDate(form.periodStart) && isDate(form.periodEnd) && form.periodStart <= form.periodEnd;
 
 /** The days the form's cadence implies when only part of them was given: today, or the one day that was. */

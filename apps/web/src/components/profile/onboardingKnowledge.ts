@@ -1,7 +1,7 @@
 import type { BenchmarkPreviewResponse } from '../../contracts';
 import { currentTranslator, type Translate } from '../../i18n/translate';
 import { currencyExponent, displayLocale, formatMinor } from '../../lib/money';
-import { SOURCE_LABELS } from './describeBenchmarks';
+import { percent, SOURCE_LABELS } from './describeBenchmarks';
 
 /** One line of what we already know while the person answers, and where the figure comes from (shown quietly beside it). */
 export interface Known {
@@ -10,8 +10,6 @@ export interface Known {
 }
 
 const sourceOf = ({ source, period }: { source: keyof typeof SOURCE_LABELS; period: string }) => `${SOURCE_LABELS[source]} · ${period}`;
-
-const percent = (value: number, locale: string, digits = 1) => `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value)}%`;
 
 /** What the typical person of the country has to live on each month after tax. */
 export function knownAboutCountry(preview: BenchmarkPreviewResponse | null, country: string, locale: string = displayLocale(), t: Translate = currentTranslator()): Known | null {
@@ -27,7 +25,7 @@ export function knownAboutIncome(preview: BenchmarkPreviewResponse | null, count
   const position = preview?.incomePercentile;
   if (!position) return null;
   const key = position.bound === 'AT_LEAST' ? 'know.incomeAtLeast' : position.bound === 'AT_MOST' ? 'know.incomeAtMost' : 'know.income';
-  return { text: t(key, { country, percent: percent(Math.round(position.percentile), locale, 0) }), source: sourceOf(position) };
+  return { text: t(key, { country, percent: percent(Math.round(position.percentile), locale) }), source: sourceOf(position) };
 }
 
 /**

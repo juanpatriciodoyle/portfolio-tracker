@@ -19,7 +19,6 @@ export const holdings = {
   'holdings.col.paidPerShare': 'Paid per share',
   'holdings.col.pricePerShare': 'Price per share',
   'holdings.col.yearlyReturn': 'Yearly return',
-  'holdings.sortBy': 'Sort by {column}',
   'holdings.help.about': 'About {term}',
   'holdings.help.profit': 'What this holding has earned or lost compared with what you paid for it.',
   'holdings.help.paid': 'What you paid for what you still hold.',

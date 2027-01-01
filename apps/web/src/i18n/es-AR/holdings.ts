@@ -21,7 +21,6 @@ export const holdings: Translated<typeof english> = {
   'holdings.col.paidPerShare': 'Pagado por acción',
   'holdings.col.pricePerShare': 'Precio por acción',
   'holdings.col.yearlyReturn': 'Rendimiento anual',
-  'holdings.sortBy': 'Ordenar por {column}',
   'holdings.help.about': 'Sobre {term}',
   'holdings.help.profit': 'Lo que esta tenencia ganó o perdió frente a lo que pagaste por ella.',
   'holdings.help.paid': 'Lo que pagaste por lo que todavía tenés.',

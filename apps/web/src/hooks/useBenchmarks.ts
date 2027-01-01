@@ -40,5 +40,3 @@ export function useBenchmarks(enabled: boolean, version: unknown) {
 
   return { ...state, reload };
 }
-
-export type BenchmarksApi = ReturnType<typeof useBenchmarks>;

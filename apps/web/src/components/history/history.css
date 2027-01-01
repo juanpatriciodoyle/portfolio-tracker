@@ -1,0 +1,37 @@
+/* Transaction history: its header, badges and table. Cards, pager and row buttons are in index.css. */
+.history { display: flex; flex-direction: column; gap: 18px; }
+.history-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.history-title { outline: none; }
+.history-subtitle { margin: 0; color: var(--text-secondary); font-size: var(--text-xs); }
+.history-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.history-tool { position: relative; display: flex; align-items: center; }
+.history-tool__icon { position: absolute; left: 10px; }
+.history-tool--search .history-tool__icon { left: 12px; }
+@media (max-width: 699px) {
+  .history-tools,
+  .history-tool--search { width: 100%; }
+}
+
+.history-loading { padding: 36px; color: var(--text-secondary); text-align: center; }
+.history-empty { padding: 24px 0; color: var(--text-secondary); font-size: var(--text-xs); text-align: center; }
+
+.tx-badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; font-size: var(--text-xs); font-weight: 600; }
+.tx-badge--bought { background-color: var(--color-profit-bg); color: var(--color-profit); }
+.tx-badge--sold { background-color: var(--color-loss-bg); color: var(--color-loss); }
+.tx-badge--deposit { background-color: color-mix(in srgb, var(--color-deposit) 25%, transparent); color: var(--color-benchmark); }
+.tx-badge--withdraw { background-color: color-mix(in srgb, var(--color-warning) 15%, transparent); color: var(--color-warning); }
+
+/* Positioned, so the screen-reader-only heading inside scrolls with the table instead of widening the page. */
+.history-scroll { position: relative; overflow-x: auto; }
+.history-table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); text-align: left; }
+.history-table thead tr { border-bottom: 1px solid var(--border-card-color); color: var(--text-secondary); font-size: var(--text-xs); }
+.history-table tbody tr { border-bottom: 1px solid var(--border-divider-color); }
+/* Cells have 10px at their sides: with more, the eight columns do not fit at 1000px in Spanish. */
+.history-table th { padding: 10px; }
+.history-table td { padding: 12px 10px; color: var(--text-secondary); }
+.history-table .history-table__figure { text-align: right; }
+.history-table .history-table__date { white-space: nowrap; }
+.history-table .history-table__symbol,
+.history-table .history-table__total { color: var(--text-primary); font-weight: 600; }
+.history-table__sector { color: var(--text-primary); }
+.history-table .history-table__actions { padding: 6px 10px; text-align: right; white-space: nowrap; }

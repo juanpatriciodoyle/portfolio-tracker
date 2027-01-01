@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryStorage } from '../../test/memoryStorage';
-import { clearStoredUser, readStoredUser, writeStoredUser } from '../storedUser';
+import { readStoredUser, writeStoredUser } from '../storedUser';
 
 const ana = { id: 'user-1', name: 'Ana', email: 'ana@example.com', country: 'Spain', isAdmin: false, hasPasskey: false, isGuest: false };
 
@@ -14,10 +14,7 @@ describe('the person signed in on this device', () => {
     expect(readStoredUser()).toEqual(ana);
   });
 
-  it('is nobody when nothing was kept, and after clearing', () => {
-    expect(readStoredUser()).toBeNull();
-    writeStoredUser(ana);
-    clearStoredUser();
+  it('is nobody when nothing was kept', () => {
     expect(readStoredUser()).toBeNull();
   });
 

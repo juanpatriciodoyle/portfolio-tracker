@@ -1,5 +1,5 @@
 import {
-  calendarDateSchema,
+  BILLING_CADENCES,
   classifyExpense,
   createFixedCostRequest,
   isVariableCategory,
@@ -16,7 +16,7 @@ import {
 } from '../../contracts';
 import { parseMajorToMinor } from '../../lib/money';
 import { defaultExpensePhase, phaseCoveringDay } from '../../lib/phaseRouting';
-import { emptyBillForm, validateBill, type BillForm, type BillFormContext } from './billForm';
+import { emptyBillForm, isDate, validateBill, type BillForm, type BillFormContext } from './billForm';
 import { reviewFormFrom } from './documentForm';
 import { currentTranslator, type Translate } from '../../i18n/translate';
 import type { MessageKey } from '../../i18n/catalogs';
@@ -36,10 +36,8 @@ export type ExpenseStepId = 'who' | 'amount' | 'dates' | 'again';
 export type ExpenseErrors = Partial<Record<'category' | 'vendor' | 'amount' | 'cadence' | 'periodStart' | 'periodEnd' | 'repeats' | 'form', string>>;
 
 /** How often it comes, in the words a person uses. `ONE_OFF` is "one time only". */
-const FREQUENCIES: readonly BillingCadence[] = ['MONTHLY', 'BIMONTHLY', 'QUARTERLY', 'SEMI_ANNUALLY', 'ANNUAL', 'ONE_OFF'];
-
 export const frequencyOptions = (t: Translate): readonly { value: BillingCadence; label: string }[] =>
-  FREQUENCIES.map((value) => ({ value, label: t(`expense.freq.${value}` satisfies MessageKey) }));
+  BILLING_CADENCES.map((value) => ({ value, label: t(`expense.freq.${value}` satisfies MessageKey) }));
 
 export function emptyExpenseForm(): ExpenseForm {
   return { ...emptyBillForm(), spansDays: false, repeats: null, fromDocument: false };
@@ -50,9 +48,6 @@ export function expenseFormFromDraft(draft: BillingDraft, currency: string, cont
   const read = reviewFormFrom(draft, currency, context);
   return { ...read, spansDays: read.cadence === 'ONE_OFF' && read.periodStart !== read.periodEnd, repeats: null, fromDocument: true };
 }
-
-const isDate = (value: string) => calendarDateSchema.safeParse(value).success;
-const hasBothDates = (form: ExpenseForm) => form.periodStart !== '' && form.periodEnd !== '';
 
 /** The person picks how often it comes. No days are made up here: they are offered on the dates step. */
 export function withFrequency(form: ExpenseForm, cadence: BillingCadence): ExpenseForm {
@@ -89,7 +84,7 @@ export function withOfferedDates(form: ExpenseForm, today: string | null): Expen
 }
 
 /** The days are given when both ends are (a single day counts as both). */
-export const hasDates = (form: ExpenseForm): boolean => hasBothDates(form);
+export const hasDates = (form: ExpenseForm): boolean => form.periodStart !== '' && form.periodEnd !== '';
 
 /** The steps this expense needs: "Will this come again?" is only asked when the answers leave it open. */
 export function stepsFor(form: ExpenseForm): ExpenseStepId[] {

@@ -42,7 +42,7 @@ export function isProfileEmpty(profile: ProfileData): boolean {
 }
 
 function isProfileField(field: string): field is keyof ProfileDraft {
-  return ['fullName', 'birthYear', 'nationalities', 'taxResidence', 'householdAdults', 'dependentChildren', 'employmentStatus'].includes(field);
+  return Object.keys(profileDraftSchema.shape).includes(field);
 }
 
 export function validateProfileDraft(draft: ProfileDraft, t: Translate = currentTranslator()): ProfileFormResult {

@@ -115,7 +115,6 @@ export const costs = {
   'ledger.updated': 'Bill updated',
   'ledger.removed': 'Bill removed',
   'ledger.label': 'Manage bills and documents',
-  'ledger.title': 'Bills & documents',
   'ledger.list': 'Bills received',
   'ledger.billFrom': '{category} bill from {vendor}',
   'ledger.confirmRemoving': 'Confirm removing {name}',
@@ -125,7 +124,6 @@ export const costs = {
   'ledger.edit': 'Edit {name}',
   'ledger.removeItem': 'Remove {name}',
   'details.billLogged': 'Bill logged',
-  'details.noBills': 'Bills are not available here.',
   'details.costUpdated': 'Cost updated',
   'details.subscriptionEnded': 'Subscription ended',
   'details.costRemoved': 'Cost removed',
@@ -156,6 +154,4 @@ export const costs = {
   'costsDialog.declaredRate': 'Declared rate',
   'costsDialog.declaredWas': 'You declared {amount}',
   'costsDialog.categoryBills': 'Bills of {category}',
-  'costsDialog.noBillsInCategory': 'No bills for this one: it uses the rate you declared.',
-  'costsDialog.addBills': 'Add from PDFs',
 } as const;

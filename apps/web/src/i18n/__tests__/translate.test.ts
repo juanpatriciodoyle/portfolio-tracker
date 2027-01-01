@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { interpolate, pickForm, createTranslator, placeholdersOf } from '../translate';
+import { interpolate, pickForm, createTranslator } from '../translate';
 import { detectLocale, intlLocale, isLocale, LOCALES } from '../locale';
 
 describe('interpolate', () => {
@@ -17,12 +17,6 @@ describe('interpolate', () => {
 
   it('returns text without placeholders as it is', () => {
     expect(interpolate('Plain', { name: 'x' })).toBe('Plain');
-  });
-});
-
-describe('placeholdersOf', () => {
-  it('lists the distinct names, sorted', () => {
-    expect(placeholdersOf('{b} {a} {b}')).toEqual(['a', 'b']);
   });
 });
 

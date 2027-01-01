@@ -7,11 +7,10 @@ interface OwnedHoldingPickerProps {
   positions: readonly SellablePosition[];
   selected: SellablePosition | null;
   onSelect: (position: SellablePosition) => void;
-  inputStyle: React.CSSProperties;
 }
 
 /** A searchable list of what the person owns. Nothing else can be typed in: you can only sell what you hold. */
-export default function OwnedHoldingPicker({ positions, selected, onSelect, inputStyle }: OwnedHoldingPickerProps) {
+export default function OwnedHoldingPicker({ positions, selected, onSelect }: OwnedHoldingPickerProps) {
   const { t } = useTranslation();
   const listId = useId();
   const [query, setQuery] = useState('');
@@ -29,15 +28,15 @@ export default function OwnedHoldingPicker({ positions, selected, onSelect, inpu
 
   if (findSellable(positions, '').length === 0) {
     return (
-      <p role="status" style={{ ...inputStyle, color: 'var(--text-secondary)', margin: 0 }}>
+      <p role="status" className="tx-input tx-input--none">
         {t('picker.none')}
       </p>
     );
   }
 
   return (
-    <div style={{ position: 'relative' }}>
-      <label htmlFor={`${listId}-input`} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: 'var(--text-secondary)' }}>
+    <div className="tx-search">
+      <label htmlFor={`${listId}-input`} className="tx-label tx-label--icon">
         <Search size={14} /> {t('picker.question')}
       </label>
       <input
@@ -74,30 +73,11 @@ export default function OwnedHoldingPicker({ positions, selected, onSelect, inpu
           }
         }}
         onBlur={() => setOpen(false)}
-        style={inputStyle}
+        className="tx-input"
       />
       {open && (
-        <ul
-          id={listId}
-          role="listbox"
-          style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            right: 0,
-            zIndex: 50,
-            margin: '4px 0 0',
-            padding: 0,
-            listStyle: 'none',
-            backgroundColor: 'var(--bg-popover)',
-            border: '1px solid var(--border-subtle-color)',
-            borderRadius: '8px',
-            maxHeight: '180px',
-            overflowY: 'auto',
-            boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
-          }}
-        >
-          {matches.length === 0 && <li style={{ padding: '10px 12px', fontSize: '13px', color: 'var(--text-secondary)' }}>{t('picker.noMatch')}</li>}
+        <ul id={listId} role="listbox" className="tx-suggestions">
+          {matches.length === 0 && <li className="tx-suggestion tx-suggestion--empty">{t('picker.noMatch')}</li>}
           {matches.map((p, index) => (
             <li
               key={p.symbol}
@@ -109,17 +89,11 @@ export default function OwnedHoldingPicker({ positions, selected, onSelect, inpu
                 choose(p);
               }}
               onMouseEnter={() => setHighlighted(index)}
-              style={{
-                padding: '10px 12px',
-                cursor: 'pointer',
-                fontSize: '13px',
-                backgroundColor: index === highlighted ? 'var(--accent-primary)' : 'transparent',
-                color: index === highlighted ? 'var(--text-primary)' : 'inherit',
-              }}
+              className={index === highlighted ? 'tx-suggestion is-active' : 'tx-suggestion'}
             >
-              <span style={{ fontWeight: 700 }}>{p.symbol}</span>
-              <span style={{ marginLeft: '8px', fontSize: 'var(--text-xs)', opacity: 0.8 }}>{p.name}</span>
-              <span style={{ float: 'right', fontSize: 'var(--text-xs)' }}>{t('tx.available', { units: formatUnits(p.quantity) })}</span>
+              <span className="tx-suggestion__symbol">{p.symbol}</span>
+              <span className="tx-suggestion__name">{p.name}</span>
+              <span className="tx-suggestion__units">{t('tx.available', { units: formatUnits(p.quantity) })}</span>
             </li>
           ))}
         </ul>

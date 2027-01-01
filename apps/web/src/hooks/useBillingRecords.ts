@@ -74,5 +74,3 @@ export function useBillingRecords(enabled: boolean, version: unknown, onChanged?
 
   return { ...state, createBill, updateBill, deleteBill };
 }
-
-export type BillingRecordsApi = ReturnType<typeof useBillingRecords>;

@@ -117,7 +117,6 @@ export const costs: Translated<typeof english> = {
   'ledger.updated': 'Factura actualizada',
   'ledger.removed': 'Factura eliminada',
   'ledger.label': 'Administrar facturas y documentos',
-  'ledger.title': 'Facturas y documentos',
   'ledger.list': 'Facturas recibidas',
   'ledger.billFrom': 'Factura de {category} de {vendor}',
   'ledger.confirmRemoving': 'Confirmar la eliminación de {name}',
@@ -127,7 +126,6 @@ export const costs: Translated<typeof english> = {
   'ledger.edit': 'Editar {name}',
   'ledger.removeItem': 'Eliminar {name}',
   'details.billLogged': 'Factura registrada',
-  'details.noBills': 'Acá no se pueden usar facturas.',
   'details.costUpdated': 'Costo actualizado',
   'details.subscriptionEnded': 'Suscripción finalizada',
   'details.costRemoved': 'Costo eliminado',
@@ -158,6 +156,4 @@ export const costs: Translated<typeof english> = {
   'costsDialog.declaredRate': 'Valor declarado',
   'costsDialog.declaredWas': 'Declaraste {amount}',
   'costsDialog.categoryBills': 'Facturas de {category}',
-  'costsDialog.noBillsInCategory': 'Sin facturas en esta: usa el valor que declaraste.',
-  'costsDialog.addBills': 'Agregar desde PDF',
 };

@@ -43,7 +43,6 @@ export const shell: Translated<typeof english> = {
   'login.security': 'No hay contraseña que recordar',
   'login.googleFailed': 'No se pudo iniciar sesión con Google.',
   'login.googleCancelled': 'Se canceló el inicio de sesión con Google o falló.',
-  'login.passkeyChallenge': 'No se pudo pedir el desafío de la passkey.',
   'login.passkeyVerify': 'No se pudo verificar la passkey.',
   'login.passkeyCancelled': 'Se canceló el pedido de la passkey, o este dispositivo no tiene una passkey para esta app. Ingresá con Google y agregá una con el ícono de la llave en la barra de arriba.',
   'login.passkeyError': 'Error al autenticar con la passkey.',

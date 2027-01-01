@@ -96,10 +96,11 @@ const requiredMessages = (t: Translate): Partial<Record<keyof PhaseFormState, st
 /** The contract's field names, mapped onto the form's. */
 const FORM_FIELD_FOR_CONTRACT_FIELD: Record<string, keyof PhaseFormState> = { incomeStreams: 'monthlyIncome' };
 
-function isFormField(field: string): field is keyof PhaseFormState {
-  return ['city', 'countryCode', 'tenure', 'currency', 'startDate', 'endDate', 'monthlyIncome', 'address', 'notes'].includes(field);
+/** The form field a problem the contract or the server names belongs to; null when the form has none. */
+export function formFieldFor(contractField: string): keyof PhaseFormState | null {
+  const field = FORM_FIELD_FOR_CONTRACT_FIELD[contractField] ?? contractField;
+  return Object.keys(phaseFormSchema.shape).includes(field) ? (field as keyof PhaseFormState) : null;
 }
-
 
 /**
  * Checks the form against the same contract the server uses, with messages written for people.
@@ -146,9 +147,8 @@ export function validatePhaseForm(
   const parsed = createLivingPhaseRequest.safeParse({ ...fields, incomeStreams, fixedCosts });
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
-      const contractField = String(issue.path[0] ?? '');
-      const field = FORM_FIELD_FOR_CONTRACT_FIELD[contractField] ?? contractField;
-      if (!isFormField(field) || errors[field] !== undefined) continue;
+      const field = formFieldFor(String(issue.path[0] ?? ''));
+      if (field === null || errors[field] !== undefined) continue;
       errors[field] = issue.code === 'too_small' || issue.code === 'invalid_type' ? (requiredMessages(t)[field] ?? issue.message) : issue.message;
     }
   }

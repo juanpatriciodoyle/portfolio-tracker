@@ -1,13 +1,11 @@
-import type { BillingCadence, FixedCostCategory } from '../../contracts';
+import { MONTHS_PER_CADENCE, type BillingCadence, type FixedCostCategory } from '../../contracts';
 import { currentTranslator, type Translate } from '../../i18n/translate';
 import { displayLocale, formatMinor, formatPercent } from '../../lib/money';
 import { CATEGORY_LABELS } from './labels';
 
-const MONTHS_PER_PAYMENT: Record<Exclude<BillingCadence, 'ONE_OFF'>, number> = { MONTHLY: 1, BIMONTHLY: 2, QUARTERLY: 3, SEMI_ANNUALLY: 6, ANNUAL: 12 };
-
 /** What one payment costs each month, in minor units; null for something paid once. */
 export function monthlyAmountMinor(amountMinor: number, cadence: BillingCadence): number | null {
-  return cadence === 'ONE_OFF' ? null : Math.round(amountMinor / MONTHS_PER_PAYMENT[cadence]);
+  return cadence === 'ONE_OFF' ? null : Math.round(amountMinor / MONTHS_PER_CADENCE[cadence]);
 }
 
 export interface CostAdded {

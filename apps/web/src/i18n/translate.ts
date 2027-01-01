@@ -15,11 +15,6 @@ export function interpolate(text: string, params: Params = {}): string {
   return text.replace(PLACEHOLDER, (whole, name: string) => (name in params ? String(params[name]) : whole));
 }
 
-/** The names a message asks for, once each and sorted. */
-export function placeholdersOf(text: string): string[] {
-  return [...new Set([...text.matchAll(PLACEHOLDER)].map((match) => match[1]))].sort();
-}
-
 /** The singular or plural text for a count, by the language's own rule. Plain text has one form. */
 export function pickForm(message: Message, locale: Locale, count: number): string {
   if (typeof message === 'string') return message;

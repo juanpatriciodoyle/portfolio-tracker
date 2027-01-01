@@ -103,7 +103,7 @@ const BASIS_CAPTIONS = {
 const trimmed = (value: number, locale: string, maximumFractionDigits: number) =>
   new Intl.NumberFormat(locale, { maximumFractionDigits }).format(value);
 
-const percent = (value: number, locale: string) => `${trimmed(value, locale, 1)}%`;
+export const percent = (value: number, locale: string) => `${trimmed(value, locale, 1)}%`;
 const times = (ratio: number, locale: string) => `${trimmed(ratio, locale, 2)}x`;
 
 const ENGLISH_ORDINAL_SUFFIX: Readonly<Record<string, string>> = { one: 'st', two: 'nd', few: 'rd', other: 'th' };
@@ -120,12 +120,17 @@ function percentileText(dto: { percentile: number; bound: 'EXACT' | 'AT_MOST' | 
   return t(key, { ordinal: ordinal(Math.round(dto.percentile), locale) });
 }
 
+/** "Top 11%" from the median up, "Bottom 30%" below it. */
+function topOrBottom(percentile: number, t: Translate): string {
+  const n = Math.round(percentile);
+  return n >= 50 ? t('benchmark.top', { n: Math.max(1, 100 - n) }) : t('benchmark.bottom', { n: Math.max(1, n) });
+}
+
 function describeIncome(dto: NonNullable<PhaseBenchmarkDto['incomePercentile']>, country: string, locale: string, t: Translate): Kpi {
-  const n = Math.round(dto.percentile);
   return {
     label: t('benchmark.income.label'),
     value: percentileText(dto, locale, t),
-    sub: n >= 50 ? t('benchmark.top', { n: Math.max(1, 100 - n) }) : t('benchmark.bottom', { n: Math.max(1, n) }),
+    sub: topOrBottom(dto.percentile, t),
     note: t('benchmark.income.note', { country, basis: t(BASIS_CAPTIONS[dto.basis]), period: dto.period, source: SOURCE_LABELS[dto.source] }),
   };
 }
@@ -217,7 +222,6 @@ const areaOf = (entry: StandingDto, country: string, t: Translate) => (entry.sco
 
 /** What was compared for a continent or world rung, in words and with its figure. */
 function describeAreaFigure(entry: StandingDto, area: string, locale: string, t: Translate): Kpi {
-  const n = Math.round(entry.percentile);
   const origin = `${entry.period} · ${SOURCE_LABELS[entry.source]}`;
   const yours =
     entry.yourValue === null ? '' : entry.measuredAs === 'EURO_INCOME' ? formatMinor(Math.round(entry.yourValue * 100), 'EUR', locale) : `$${trimmed(entry.yourValue, locale, 0)}`;
@@ -225,7 +229,7 @@ function describeAreaFigure(entry: StandingDto, area: string, locale: string, t:
   return {
     label: t('benchmark.area.label', { area }),
     value: percentileText(entry, locale, t),
-    sub: n >= 50 ? t('benchmark.top', { n: Math.max(1, 100 - n) }) : t('benchmark.bottom', { n: Math.max(1, n) }),
+    sub: topOrBottom(entry.percentile, t),
     note,
   };
 }

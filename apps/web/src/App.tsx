@@ -31,15 +31,15 @@ import { filterDataByPeriod, type ReportingPeriod, type DateRange } from './lib/
 import { readAuthToken } from './lib/authorizedFetch';
 import { endGuestSession } from './lib/guestSession';
 import { mayAddPasskey } from './lib/passkeys';
-import { clearStoredUser, readStoredUser, writeStoredUser } from './lib/storedUser';
+import { readStoredUser, writeStoredUser } from './lib/storedUser';
+import { clearSession } from './lib/session';
 import { forgetUser } from './lib/rememberedUser';
 import AddPasskeyButton from './components/AddPasskeyButton';
 import SkipLink, { MAIN_CONTENT_ID } from './components/SkipLink';
 import type { HomeSection, SignedInUserDto } from './contracts';
-import { clearAllDrafts } from './lib/stepDraft';
 import { availablePeriods } from './lib/periodAvailability';
 import { returnForPeriod } from './lib/returnForPeriod';
-import { greetingFor } from './lib/greeting';
+import { getGreetingName, greetingFor } from './lib/greeting';
 import { describePeriodWindow } from './lib/periodWindow';
 import { firstSteps, homeView } from './lib/emptyAccount';
 import { formatMinor } from './lib/money';
@@ -109,37 +109,12 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
     save: profileApi.saveOrder,
   });
 
-  const getGreetingName = () => {
-    if (!user) return 'Joe';
-    if (
-      user.email === 'demo@portfolio.local' ||
-      user.name === 'Joe' ||
-      user.name?.toLowerCase().includes('demo')
-    ) {
-      return 'Joe';
-    }
-    if (user.name && !['Passkey User', 'Passkey', 'Privacy User', 'User'].includes(user.name)) {
-      return user.name.split(' ')[0];
-    }
-    if (user.email && !user.email.includes('privacy.local') && !user.email.includes('passkey.local')) {
-      const raw = user.email.split('@')[0];
-      if (raw.toLowerCase() === 'demo') {
-        return 'Joe';
-      }
-      if (raw.toLowerCase() !== 'user' && raw.toLowerCase() !== 'passkey') {
-        return raw.charAt(0).toUpperCase() + raw.slice(1);
-      }
-    }
-    return user.name || 'Joe';
-  };
+  const greetingName = getGreetingName(user);
 
   const handleLogout = () => {
     // The guest's reset needs the token: read it first, then drop it so signing out is instant.
     void endGuestSession(user, readAuthToken());
-    localStorage.removeItem('auth_token');
-    clearStoredUser();
-    // Half-filled forms hold personal answers: they do not outlive the session.
-    clearAllDrafts(sessionStorage);
+    clearSession();
     // The same goes for the last figures shown: nobody's portfolio is left in memory for the next person.
     clearPortfolioCache();
     forgetArrangement();
@@ -172,7 +147,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
         onBack={() => navigate('/')}
         onSignedOut={handleLogout}
         isAdmin={user.isAdmin === true}
-        accountName={getGreetingName()}
+        accountName={greetingName}
         userId={user.id}
         isGuest={user.isGuest === true}
         onAccountDeleted={() => {
@@ -346,7 +321,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
         <div className="home__inner">
           <div className="home__lead">
           <h1 className="home__greeting">
-            {greetingFor(hour, t)}, {getGreetingName()}
+            {greetingFor(hour, t)}, {greetingName}
           </h1>
 
           {view === 'failed' && <HomeLoadError onRetry={refresh} />}
@@ -389,7 +364,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
                 view={steps}
                 currency={stats.baseCurrency || 'EUR'}
                 monthlyCosts={monthlyCosts}
-                accountName={getGreetingName()}
+                accountName={greetingName}
                 isAdmin={user.isAdmin === true}
                 onFiguresChanged={handleTransactionSuccess}
                 onHomeSaved={() => setHomeSaved(true)}

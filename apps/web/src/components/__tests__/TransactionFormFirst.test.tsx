@@ -1,12 +1,16 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import * as authorized from '../../lib/authorizedFetch';
 import TransactionForm from '../TransactionForm';
 
-vi.mock('../../lib/authorizedFetch', () => ({ authorizedFetch: vi.fn(), readAuthToken: vi.fn() }));
+// The market search goes to `fetch`, which `search` below answers, so the calls counted here are the saves alone.
+const api = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/authorizedFetch', () => ({
+  authorizedFetch: (path: string, init?: RequestInit) => (path.startsWith('/api/market/') ? fetch(path) : api(path, init)),
+  readAuthToken: vi.fn(),
+}));
 
-const authorizedFetch = authorized.authorizedFetch as unknown as Mock<(path: string, init?: RequestInit) => Promise<Response>>;
+const authorizedFetch = api as unknown as Mock<(path: string, init?: RequestInit) => Promise<Response>>;
 const answer = (body: unknown, ok = true, status = 201) => Promise.resolve({ ok, status, json: async () => body } as Response);
 const sent = () => JSON.parse(String(authorizedFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
 

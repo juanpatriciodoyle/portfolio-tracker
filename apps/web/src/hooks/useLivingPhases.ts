@@ -121,5 +121,3 @@ export function useLivingPhases() {
     compare,
   };
 }
-
-export type LivingPhasesApi = ReturnType<typeof useLivingPhases>;

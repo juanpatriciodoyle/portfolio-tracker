@@ -1,4 +1,4 @@
-import { clearAllDrafts } from './stepDraft';
+import { clearSession } from './session';
 
 /** The demo guest's display address. Display only: keep in step with GUEST_DISPLAY_EMAIL in the API. */
 const GUEST_EMAIL = 'demo@portfolio.local';
@@ -38,10 +38,8 @@ const ENDED_CODES: readonly unknown[] = ['GUEST_SESSION_ENDED', 'SESSION_REVOKED
 export function leaveEndedSession(status: number, body: unknown): boolean {
   const code = (body as { code?: unknown } | null)?.code;
   if (status !== 401 || !ENDED_CODES.includes(code)) return false;
+  clearSession();
   try {
-    localStorage.removeItem('auth_token');
-    localStorage.removeItem('auth_user');
-    clearAllDrafts(sessionStorage);
     if (code === 'GUEST_SESSION_ENDED') sessionStorage.setItem(GUEST_ENDED_KEY, '1');
   } catch {
     // Storage can be unavailable: the reload still shows the sign-in screen, because the next request is refused too.

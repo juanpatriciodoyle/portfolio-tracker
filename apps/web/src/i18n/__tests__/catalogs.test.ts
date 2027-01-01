@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { catalogs } from '../catalogs';
-import { placeholdersOf } from '../translate';
 import { LOCALES } from '../locale';
 
 const english = catalogs.en;
+const placeholdersOf = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
 const textsOf = (message: string | { one: string; other: string }) => (typeof message === 'string' ? [message] : [message.one, message.other]);
 
 describe('message catalogs', () => {

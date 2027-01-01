@@ -1,6 +1,5 @@
 import { leaveEndedSession } from './guestSession';
-
-const TOKEN_KEY = 'auth_token';
+import { TOKEN_KEY } from './session';
 
 /** Storage can throw (private modes, blocked cookies): no token then simply means signed out. */
 export function readAuthToken(): string | null {

@@ -41,7 +41,6 @@ export const shell = {
   'login.security': 'No password to remember',
   'login.googleFailed': 'Google Sign-In failed.',
   'login.googleCancelled': 'Google Sign-In was cancelled or failed.',
-  'login.passkeyChallenge': 'Failed to fetch passkey challenge.',
   'login.passkeyVerify': 'Passkey verification failed.',
   'login.passkeyCancelled': 'The passkey prompt was cancelled, or this device has no passkey for this app. Sign in with Google, then add one with the key icon in the top bar.',
   'login.passkeyError': 'Passkey authentication error.',
