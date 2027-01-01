@@ -401,7 +401,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
     points: filteredData,
     mode: chartMode,
     formatMoney: (amount) => formatCurrency(amount, currency),
-    formatDay: (iso) => new Date(iso).toLocaleDateString(displayLocale(), { month: 'short', day: 'numeric', year: 'numeric' }),
+    formatDay: (iso) => new Date(iso).toLocaleDateString(displayLocale(), { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }),
     t,
   });
   const portfolioLabel = chartMode === 'value' ? t('chart.portfolioValue') : t('chart.yourProfit');
@@ -449,7 +449,7 @@ export const PortfolioChart: React.FC<PortfolioChartProps> = ({ data, period, cu
             lineSpan={lineSpanBetween}
           >
             <div className="portfolio-chart-tooltip__title">
-              {new Date(hoverPoint.point.date_time).toLocaleDateString(displayLocale(), { month: 'short', day: 'numeric', year: 'numeric' })}
+              {new Date(hoverPoint.point.date_time).toLocaleDateString(displayLocale(), { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}
             </div>
 
             <dl className="portfolio-chart-tooltip__list">

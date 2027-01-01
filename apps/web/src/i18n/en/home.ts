@@ -114,6 +114,7 @@ export const home = {
   'history.filter.deposits': 'Deposits',
   'history.filter.withdrawals': 'Withdrawals',
   'history.loading': 'Loading transactions...',
+  'history.noMatches': 'No transactions match your search.',
   'history.emptyBefore': 'No transactions logged yet. Click ',
   'history.emptyAfter': ' above to add your first entry.',
   'history.col.date': 'Date',

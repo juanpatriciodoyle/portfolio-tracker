@@ -51,6 +51,14 @@ describe('TransactionForm: plain labels, tied to their fields', () => {
 });
 
 describe('TransactionForm: crypto is an asset class, never a sector', () => {
+  it('keeps the details open while the fee in them is wrong', () => {
+    render(<TransactionForm />);
+    openDetails();
+    fireEvent.change(screen.getByLabelText('Broker fee'), { target: { value: '-1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Details/ }));
+    expect(screen.getByLabelText('Broker fee')).toBeInvalid();
+  });
+
   it('offers no sector once crypto is the class', () => {
     render(<TransactionForm />);
     openDetails();

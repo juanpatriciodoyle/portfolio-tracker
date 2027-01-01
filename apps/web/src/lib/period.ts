@@ -11,26 +11,26 @@ export interface DateRange {
   toDate: string; // YYYY-MM-DD
 }
 
-/** The day a window reaching back from `reference` starts on. `null` for the ones that are not a fixed stretch (All, Custom). */
+/** The day a window reaching back from `reference` starts on (UTC, like the readings and the API's returns). `null` for the ones that are not a fixed stretch (All, Custom). */
 export function periodStartDate(period: ReportingPeriod, reference: Date): Date | null {
   switch (period) {
     case '1M': {
       const start = new Date(reference);
-      start.setMonth(reference.getMonth() - 1);
+      start.setUTCMonth(reference.getUTCMonth() - 1);
       return start;
     }
     case '3M': {
       const start = new Date(reference);
-      start.setMonth(reference.getMonth() - 3);
+      start.setUTCMonth(reference.getUTCMonth() - 3);
       return start;
     }
     case '1Y': {
       const start = new Date(reference);
-      start.setFullYear(reference.getFullYear() - 1);
+      start.setUTCFullYear(reference.getUTCFullYear() - 1);
       return start;
     }
     case 'YTD':
-      return new Date(reference.getFullYear(), 0, 1);
+      return new Date(Date.UTC(reference.getUTCFullYear(), 0, 1));
     case 'All':
     case 'Custom':
       return null;
@@ -58,7 +58,7 @@ export function filterDataByPeriod(
   if (period === 'Custom' && customRange?.fromDate && customRange?.toDate) {
     minDate = new Date(customRange.fromDate);
     const to = new Date(customRange.toDate);
-    to.setHours(23, 59, 59, 999);
+    to.setUTCHours(23, 59, 59, 999);
     const filtered = data.filter((d) => {
       const ptDate = new Date(d.date_time);
       return ptDate >= minDate && ptDate <= to;

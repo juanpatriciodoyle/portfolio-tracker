@@ -15,7 +15,7 @@ export const terms = {
   'terms.figures.title': 'Figures are estimates',
   'terms.figures.body': 'Prices, exchange rates, inflation and comparison figures come from third parties. They can be late, wrong or missing, and what is worked out from them or from what you enter is an estimate. Check anything that matters against your bank, broker or the official source.',
   'terms.demo.title': 'The demo',
-  'terms.demo.body': 'The demo is a copy of your own filled with sample data. It ends when you sign out or after an hour, and is then erased. Do not enter real personal data in it.',
+  'terms.demo.body': 'The demo gives you a private copy of the app, filled with sample data. It ends when you sign out or after an hour, and is then erased. Do not enter real personal data in it.',
   'terms.use.title': 'Fair use',
   'terms.use.body': 'Use the service for your own records. Do not try to reach other people’s data, break or overload the service, get round its limits or automate requests to it. Accounts that do may be limited or closed.',
   'terms.delete.title': 'Deleting your account',

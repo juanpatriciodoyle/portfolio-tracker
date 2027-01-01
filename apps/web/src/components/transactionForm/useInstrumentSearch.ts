@@ -13,21 +13,28 @@ export function useInstrumentSearch(symbol: string, picked: boolean) {
   useEffect(() => {
     if (picked || symbol.trim().length < 3) return;
 
+    /** An answer that arrives after the text changed, or after a pick, is about something else. */
+    let isStale = false;
     const timer = setTimeout(async () => {
       setIsSearching(true);
       try {
         const data = await apiRequest(`/api/market/search?q=${encodeURIComponent(symbol)}`, marketSearchResponse);
+        if (isStale) return;
         setResults(data);
         setShowDropdown(data.length > 0);
         setHighlighted(data.length > 0 ? 0 : -1);
       } catch {
         // No suggestions: the symbol can still be typed by hand.
       } finally {
-        setIsSearching(false);
+        if (!isStale) setIsSearching(false);
       }
     }, 300);
 
-    return () => clearTimeout(timer);
+    return () => {
+      isStale = true;
+      clearTimeout(timer);
+      setIsSearching(false);
+    };
   }, [symbol, picked]);
 
   return {

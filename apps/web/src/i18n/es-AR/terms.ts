@@ -17,7 +17,7 @@ export const terms: Translated<typeof english> = {
   'terms.figures.title': 'Las cifras son estimaciones',
   'terms.figures.body': 'Los precios, las cotizaciones, la inflación y las cifras de comparación vienen de terceros. Pueden llegar tarde, estar mal o faltar, y lo que se calcula con ellas o con lo que cargás es una estimación. Verificá lo importante con tu banco, tu broker o la fuente oficial.',
   'terms.demo.title': 'La demo',
-  'terms.demo.body': 'La demo es una copia propia con datos de ejemplo. Termina cuando salís o pasada una hora, y después se borra. No cargues datos personales reales en ella.',
+  'terms.demo.body': 'La demo te da una copia privada de la app, con datos de ejemplo. Termina cuando salís o pasada una hora, y después se borra. No cargues datos personales reales en ella.',
   'terms.use.title': 'Uso razonable',
   'terms.use.body': 'Usá el servicio para tus propios registros. No intentes acceder a datos de otras personas, romper o sobrecargar el servicio, esquivar sus límites ni automatizar solicitudes. Las cuentas que lo hagan pueden ser limitadas o cerradas.',
   'terms.delete.title': 'Borrar tu cuenta',

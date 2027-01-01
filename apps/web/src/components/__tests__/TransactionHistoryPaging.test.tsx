@@ -29,3 +29,13 @@ describe('paged history when a page does not arrive', () => {
     expect(screen.getByText('SYM7')).toBeInTheDocument();
   });
 });
+
+describe('a search that finds nothing', () => {
+  it('says so, and not that nothing was ever logged', async () => {
+    render(<TransactionHistoryTable userId="u" />);
+    await screen.findByText('SYM12');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'zzz' } });
+    expect(await screen.findByText('No transactions match your search.')).toBeInTheDocument();
+    expect(screen.queryByText(/No transactions logged yet/)).toBeNull();
+  });
+});

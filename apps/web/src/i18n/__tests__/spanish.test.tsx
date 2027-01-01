@@ -99,7 +99,7 @@ describe('the app in Argentine Spanish', () => {
     expect(formatMonths(14, es)).toBe('1 año y 2 meses');
     expect(formatMonths(1, es)).toBe('1 mes');
     expect(formatMonths(0.3, es)).toBe('menos de un mes');
-    expect(describePeriodWindow({ startDate: new Date(2026, 0, 1), endDate: new Date(2026, 10, 11) }, 'es-AR')).toMatch(/^1 ene\.? – 11 (de )?nov\.?( de)? 2026$/);
+    expect(describePeriodWindow({ startDate: new Date(Date.UTC(2026, 0, 1)), endDate: new Date(Date.UTC(2026, 10, 11)) }, 'es-AR')).toMatch(/^1 ene\.? – 11 (de )?nov\.?( de)? 2026$/);
     expect(heroSummary({ figures, period: '1Y', periodGain: 5, periodPercent: 1, isRealInflationMode: false }, es).gain.phrase).toBe('en el último año');
   });
 });

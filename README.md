@@ -7,7 +7,7 @@
   <img alt="Docker" src="https://img.shields.io/badge/Docker-B6F36B?style=for-the-badge&logo=docker&logoColor=08323A">
 </p>
 
-> **Your money, your numbers, no noise.** What it is worth, what it has earned, and whether your income can carry the life you want. Built for a handful of people on one small always-on machine, with no hosting bill.
+> **Your money, your numbers, no noise.** What it is worth, what it has earned, and whether your income can carry the life you want. Runs on one small always-on machine, with no hosting bill.
 >
 > **Sign in with Google, or try the demo in one click.** Passkeys are optional. There are no passwords.
 
@@ -70,9 +70,9 @@ sequenceDiagram
 - 🔑 **No passwords.** Google tokens are checked against this app's client id; accounts are found by an HMAC of the email, never the email itself. Passkeys are optional.
 - 🔒 **Encrypted data.** Income, homes, bills, goals, transactions, positions, gains and daily readings are sealed with AES-256-GCM. The database keeps readable only whose a row is, its dates and a transaction's kind.
 - 👥 **Open or private.** Anyone with a Google account can sign up; or list up to 10 people in `ALLOWED_EMAILS`, and taking someone off ends their open sessions.
-- 🗑️ **Delete my account.** One action erases the account and everything in it, on every device. A privacy page says what is stored.
+- 🗑️ **Delete my account.** One action erases the account and everything in it, on every device. The Privacy page says what is stored, and the Terms say what the service is.
 - 🧪 **Throwaway demo.** Every visitor gets a separate account, erased on sign-out and after an hour.
-- 🛡️ **Hardened production.** Non-root read-only containers, a database with no route to the internet, strict CSP, rate-limited sign-in, and age-encrypted daily backups with a tested restore.
+- 🛡️ **Hardened production.** Non-root read-only containers, a database with no route to the internet, strict CSP, limits on every request and on what one account can hold, and age-encrypted daily backups with a tested restore.
 
 ## Run it
 
@@ -99,6 +99,10 @@ Before the first start on Linux, create the backup folder: `mkdir -p backups && 
 
 **Keys and secrets** reach the containers from the environment only (`.env.production`, git-ignored, or your secret manager): never from the repository and never from the database. That includes `PROFILE_ENCRYPTION_KEY`, `USER_HASH_SALT` and `JWT_SECRET`. Keep a copy of the first two away from the server and from the backups: without the key nothing sealed can be read again, portfolios included.
 
-**The demo is open in production** (`ENABLE_DEMO=true`, the compose default) as a live preview, and sign-up is open while `ALLOWED_EMAILS` is empty. Set `CONTACT_EMAIL` for the privacy page.
+**The demo is open in production** (`ENABLE_DEMO=true`, the compose default) as a live preview, and sign-up is open while `ALLOWED_EMAILS` is empty. Set `CONTACT_EMAIL`: the Privacy and Terms pages show it, and without it they give no way to reach you. Set `TRUST_PROXY=2` behind a tunnel: with 1, every signed-out visitor shares one request limit.
 
-Everything else (rules, endpoints, vocabulary, decisions) lives in [CLAUDE.md](CLAUDE.md).
+Everything else (rules, endpoints, vocabulary, decisions) lives in [docs/product-notes.md](docs/product-notes.md).
+
+## Licence
+
+The code is public to read, but it is not open source: all rights reserved. See [LICENSE](LICENSE).

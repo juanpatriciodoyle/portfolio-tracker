@@ -116,6 +116,7 @@ export const home: Translated<typeof english> = {
   'history.filter.deposits': 'Depósitos',
   'history.filter.withdrawals': 'Retiros',
   'history.loading': 'Cargando transacciones...',
+  'history.noMatches': 'Ninguna transacción coincide con tu búsqueda.',
   'history.emptyBefore': 'Todavía no registraste transacciones. Tocá ',
   'history.emptyAfter': ' arriba para agregar la primera.',
   'history.col.date': 'Fecha',

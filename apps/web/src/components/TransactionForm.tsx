@@ -362,7 +362,7 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
           {isEditing ? (
             feeField
           ) : (
-            <FoldedDetails open={showDetails} onToggle={() => setShowDetails((open) => !open)} summary={factsSummary}>
+            <FoldedDetails open={showDetails || fieldErrors.fee !== undefined} onToggle={() => setShowDetails((open) => !open)} summary={factsSummary}>
               {!isCashOp &&
                 (isSale ? (
                   sellingHolding && <HoldingFacts assetClass={assetClass} sector={sector} region={region} />

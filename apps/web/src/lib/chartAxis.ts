@@ -10,7 +10,7 @@ const MS_PER_DAY = 86_400_000;
 /** Up to about two months the day matters; beyond it the month is enough. */
 const DAY_LABELS_UP_TO_DAYS = 62;
 
-const calendarDay = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+const calendarDay = (date: Date) => date.toISOString().slice(0, 10);
 
 /**
  * The dates written under the time axis: evenly spread, never the same text twice in a row, and none at all when every
@@ -24,7 +24,7 @@ export function axisLabels(points: readonly ChartDataPoint[], locale: string, ma
   if (calendarDay(first) === calendarDay(last)) return [];
 
   const spanDays = (last.getTime() - first.getTime()) / MS_PER_DAY;
-  const format = new Intl.DateTimeFormat(locale, spanDays <= DAY_LABELS_UP_TO_DAYS ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' });
+  const format = new Intl.DateTimeFormat(locale, spanDays <= DAY_LABELS_UP_TO_DAYS ? { day: 'numeric', month: 'short', timeZone: 'UTC' } : { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
   const count = Math.min(maxLabels, points.length);
   const labels: AxisLabel[] = [];

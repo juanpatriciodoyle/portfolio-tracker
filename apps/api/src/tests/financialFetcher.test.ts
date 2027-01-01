@@ -1,5 +1,13 @@
 import { searchMarketTickers } from '../lib/financialFetcher';
 
+// The market is out of reach here: what is tested is the list the search falls back to (Yahoo's answers: yahooClient.test.ts).
+jest.mock('yahoo-finance2', () => ({
+  __esModule: true,
+  default: class {
+    search = () => Promise.reject(new Error('offline'));
+  },
+}));
+
 describe('Live Market Data & Autocomplete Search Engine', () => {
   it('should return empty results for queries shorter than 3 characters', async () => {
     const resultsShort = await searchMarketTickers('VU');

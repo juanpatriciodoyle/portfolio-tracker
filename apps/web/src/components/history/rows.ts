@@ -1,5 +1,5 @@
 import type { TransactionDto } from '../../contracts';
-import { displayLocale, formatCurrency } from '../../lib/money';
+import { formatCalendarDate, formatCurrency } from '../../lib/money';
 import type { EditableTransaction } from '../../lib/transactionRows';
 
 /** What the table and the cards are both given: one page of rows, and what their buttons do. */
@@ -18,4 +18,5 @@ export const isCashMovement = (tx: TransactionDto) => tx.type === 'DEPOSIT' || t
 /** Every amount in the currency it was recorded in. */
 export const money = (amount: number, tx: TransactionDto) => formatCurrency(amount, tx.currency || 'EUR');
 
-export const dayOf = (tx: TransactionDto) => new Date(tx.date).toLocaleDateString(displayLocale(), { month: 'short', day: 'numeric', year: 'numeric' });
+/** The day it was recorded for, whatever the time zone: the same day the correction form shows. */
+export const dayOf = (tx: TransactionDto) => formatCalendarDate(tx.date.slice(0, 10));

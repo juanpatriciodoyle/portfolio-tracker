@@ -66,6 +66,9 @@
 }
 .tx-suggestion { padding: 10px 12px; font-size: var(--text-xs); cursor: pointer; }
 .tx-suggestion.is-active { background-color: var(--accent-primary); color: var(--text-primary); }
+.tx-suggestion.is-active > *,
+.tx-suggestion.is-active .tx-suggestion__symbol,
+.tx-suggestion.is-active .tx-suggestion__name { color: inherit; opacity: 1; }
 .tx-suggestion--found { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-subtle-color); }
 .tx-suggestion--empty { color: var(--text-secondary); cursor: auto; }
 .tx-suggestion__symbol { font-weight: 700; }

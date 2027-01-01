@@ -131,6 +131,8 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
 
       {loading ? (
         <div className="history-loading">{t('history.loading')}</div>
+      ) : total === 0 && (query !== '' || filterType !== 'ALL') ? (
+        <div className="history-empty">{t('history.noMatches')}</div>
       ) : total === 0 ? (
         <div className="history-empty">
           {t('history.emptyBefore')}
