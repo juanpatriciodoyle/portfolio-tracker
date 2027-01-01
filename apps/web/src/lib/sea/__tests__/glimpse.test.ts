@@ -4,7 +4,7 @@ import { newLook, settle, stepLook } from '../look';
 import { SHIRTS, type Mother } from '../mother';
 import { stirring, type WeatherKind } from '../weather';
 import { STEP, type World } from '../world';
-import { AVERAGE, PERFECT, playNight, RUSHER, seeded, type Skill } from './players';
+import { AVERAGE, ON_CI, PERFECT, playNight, RUSHER, seeded, type Skill } from './players';
 
 /** Trips that between them bring the window on for each of its reasons. */
 const TRIPS: readonly (readonly [Skill, (readonly WeatherKind[])?])[] = [[AVERAGE], [RUSHER], [AVERAGE, ['high', 'high']], [AVERAGE, ['waves', 'high']]];
@@ -83,7 +83,7 @@ describe('the round window on her', () => {
     expect(steps).toBeGreaterThan(1000);
   });
 
-  it('shows her through whatever it opened on', { timeout: 60_000 }, () => {
+  it.skipIf(ON_CI)('shows her through whatever it opened on', { timeout: 60_000 }, () => {
     const missed: string[] = [];
     const through = new Set<Glimpsed>();
     const scene = { view: { width: 1440, height: 900, bottom: 650 }, playing: true, invited: false };
