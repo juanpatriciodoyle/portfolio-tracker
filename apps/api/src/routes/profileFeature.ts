@@ -1,7 +1,6 @@
 import type { Express, Router } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { BilledCostReader } from '../application/billedCosts';
-import { PayloadVault } from '../application/payloadVault';
 import { BillingRecordService } from '../application/billingRecordService';
 import { LivingPhaseService } from '../application/livingPhaseService';
 import { ProfileService } from '../application/profileService';
@@ -11,6 +10,7 @@ import { BenchmarkService } from '../application/benchmarkService';
 import { BenchmarkRefresher, CountryStatisticsService } from '../application/countryStatisticsService';
 import { DocumentExtractionService } from '../application/documentExtractionService';
 import type { DemoProfileServices } from '../application/guestSeeder';
+import type { PortfolioService } from '../application/portfolioService';
 import { ConcurrencyGate, SlidingWindowRateLimiter } from '../application/limits';
 import type { BillFingerprinter, BillingRecordRepository, FieldCipher, FxRateProvider, LivingPhaseRepository, PdfTextExtractor, PortfolioValueReader, ProfileRepository } from '../application/ports';
 import type { CalendarDate } from '../contracts';
@@ -27,11 +27,8 @@ import { IndecStatisticsProvider } from '../infrastructure/benchmarks/indecStati
 import { WorldBankPipStatisticsProvider } from '../infrastructure/benchmarks/worldBankPipStatistics';
 import { WorldBankStatisticsProvider } from '../infrastructure/benchmarks/worldBankStatistics';
 import { PnlPortfolioValueReader } from '../infrastructure/pnlPortfolioValueReader';
-import { marketPrices } from '../infrastructure/market/marketPrices';
 import { PrismaBillingRecordRepository } from '../infrastructure/prismaBillingRecordRepository';
 import { PrismaCountryStatisticsRepository } from '../infrastructure/prismaCountryStatisticsRepository';
-import { PortfolioSeal } from '../infrastructure/portfolioSeal';
-import { createPortfolioService } from '../infrastructure/prismaPortfolioDeps';
 import { PrismaJobLock } from '../infrastructure/prismaJobLock';
 import { PrismaLivingPhaseRepository } from '../infrastructure/prismaLivingPhaseRepository';
 import { PrismaProfileRepository } from '../infrastructure/prismaProfileRepository';
@@ -114,7 +111,7 @@ export function buildProfileFeature(deps: ProfileFeatureDeps): Router[] {
 /** Mounts the profile and living-phase routes on /api, with the key that seals what they store. */
 export function mountProfileFeature(
   app: Express,
-  { encryptionKey, prisma }: { encryptionKey: string; prisma: PrismaClient }
+  { encryptionKey, prisma, portfolio }: { encryptionKey: string; prisma: PrismaClient; portfolio: PortfolioService }
 ): { benchmarkRefresher: BenchmarkRefresher; profileServices: DemoProfileServices } {
   const key = loadFieldCipherKey({ PROFILE_ENCRYPTION_KEY: encryptionKey });
   const cipher = new AesGcmFieldCipher(key);
@@ -129,7 +126,7 @@ export function mountProfileFeature(
     fingerprinter: new HmacBillFingerprinter(key),
     pdfTextExtractor: new WorkerPdfTextExtractor(),
     statistics,
-    portfolio: new PnlPortfolioValueReader(createPortfolioService(prisma, new PortfolioSeal(new PayloadVault(cipher)), marketPrices)),
+    portfolio: new PnlPortfolioValueReader(portfolio),
     livingPhaseRepository: new PrismaLivingPhaseRepository(prisma),
     profileRepository: new PrismaProfileRepository(prisma),
     billingRecordRepository: new PrismaBillingRecordRepository(prisma),

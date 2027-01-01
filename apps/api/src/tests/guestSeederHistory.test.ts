@@ -4,13 +4,14 @@ import { DEMO_REFERENCE_INDEX, DEMO_REFERENCE_PRICES } from '../domain/demoPortf
 import { WORLD_INDEX_SYMBOL } from '../domain/portfolioSnapshots';
 import { REFERENCE_EUR_RATES } from '../infrastructure/fx/referenceFxRates';
 import { InMemorySnapshotRepository } from './support/inMemoryPortfolio';
+import { noProfile } from './support/noProfile';
 
 const TODAY = '2026-11-23';
 
 function build(prices: PriceProvider, options: { timeoutMs?: number } = {}) {
   const snapshots = new InMemorySnapshotRepository();
   const history: DemoHistorySeeding = { snapshots, prices, eurValue: REFERENCE_EUR_RATES, priceTimeoutMs: options.timeoutMs ?? 1000 };
-  const seeder = new DemoGuestSeeder({ portfolio: { write: async () => undefined }, profile: null, history, today: () => TODAY });
+  const seeder = new DemoGuestSeeder({ portfolio: { write: async () => undefined }, profile: noProfile, history, today: () => TODAY });
   return { seeder, snapshots };
 }
 
@@ -76,7 +77,7 @@ describe('seeding the demo history of a guest', () => {
 
   it('seeds no history when none is asked for', async () => {
     const snapshots = new InMemorySnapshotRepository();
-    const seeder = new DemoGuestSeeder({ portfolio: { write: async () => undefined }, profile: null, today: () => TODAY });
+    const seeder = new DemoGuestSeeder({ portfolio: { write: async () => undefined }, profile: noProfile, today: () => TODAY });
     await seeder.seed('guest-1');
     expect(await snapshots.list('guest-1')).toEqual([]);
   });

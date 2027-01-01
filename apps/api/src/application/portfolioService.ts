@@ -1,13 +1,15 @@
 import { ResourceNotFoundError } from './errors';
 import type { InflationRates, PortfolioOwner, PortfolioRepository, PriceProvider, SnapshotRepository, StoredPosition, StoredRealizedGain, StoredTransaction } from './ports';
 import { assertCashCovers, cashBalances, dividendsReceived, moneyPutIn, moneyPutInEffect, totalCash } from '../domain/cashLedger';
-import { assertSaleCovered } from '../domain/holdingLedger';
+import { assertSaleCovered, isTrade } from '../domain/holdingLedger';
 import { amendedRow, assertAmendmentAllowed, earliestAffectedDay, rebuildInstrument, type LedgerRow } from '../domain/ledgerAmendment';
 import { contributionsInflationLoss, inflationLossAmount } from '../domain/inflation';
 import { valueOpenPosition, type PositionValue } from '../domain/openPosition';
 import { summarizeReturn, type ReturnSummary } from '../domain/portfolioReturn';
 import { buildGrowthHistory, snapshotDay, WORLD_INDEX_SYMBOL, type GrowthHistory, type PortfolioSnapshot } from '../domain/portfolioSnapshots';
 import { planTransaction, type TransactionCommand } from '../domain/transactionPlan';
+import { toCents } from '../domain/money';
+import { NEW_USER_DEFAULTS } from '../domain/newUser';
 
 /** What the routes hand over to record a transaction: parsed, with the person already known from the session. */
 export interface RecordTransactionCommand {
@@ -133,7 +135,6 @@ export interface PortfolioServiceDeps {
   readonly now: () => Date;
 }
 
-const cents = (value: number) => Math.round(value * 100) / 100;
 const MS_PER_DAY = 86_400_000;
 
 const DEFAULTS = { assetClass: 'Stock', region: 'Europe', sector: 'Technology' } as const;
@@ -170,7 +171,7 @@ export class PortfolioService {
       else assertCashCovers(cashBalances(ledger), command.currency, command.amount + command.fee);
     }
 
-    const held = command.type === 'BOUGHT' || command.type === 'SOLD' ? await repository.findPosition(request.userId, command.symbol) : null;
+    const held = isTrade(command) ? await repository.findPosition(request.userId, command.symbol) : null;
     return repository.record(request.userId, planTransaction(command, held));
   }
 
@@ -182,14 +183,14 @@ export class PortfolioService {
     const ledger = await this.deps.repository.transactions(userId);
     const current = this.find(ledger, id);
     const next = amendedRow(current, { ...change, date: change.date ? new Date(change.date) : undefined });
-    await this.amend(userId, current, next, ledger.map((row) => (row.id === id ? next : row)));
+    await this.amend(userId, ledger, current, next);
   }
 
   /** Removes a transaction from the ledger under the same rules as a correction. */
   async deleteTransaction({ userId, id }: RemoveTransactionCommand): Promise<void> {
     const ledger = await this.deps.repository.transactions(userId);
     const current = this.find(ledger, id);
-    await this.amend(userId, current, null, ledger.filter((row) => row.id !== id));
+    await this.amend(userId, ledger, current, null);
   }
 
   private find(ledger: readonly LedgerRow[], id: string): LedgerRow {
@@ -198,10 +199,12 @@ export class PortfolioService {
     return found;
   }
 
-  private async amend(userId: string, current: LedgerRow, next: LedgerRow | null, after: readonly LedgerRow[]): Promise<void> {
-    assertAmendmentAllowed(await this.deps.repository.transactions(userId), after, current.id);
+  /** Puts `next` where `current` was in the ledger (`null` removes it), if the ledger still adds up. */
+  private async amend(userId: string, ledger: readonly LedgerRow[], current: LedgerRow, next: LedgerRow | null): Promise<void> {
+    const after = ledger.flatMap((row) => (row.id !== current.id ? [row] : next ? [next] : []));
+    assertAmendmentAllowed(ledger, after, current.id);
 
-    const instrument = current.type === 'BOUGHT' || current.type === 'SOLD' ? rebuildInstrument(after, current.symbol) : null;
+    const instrument = isTrade(current) ? rebuildInstrument(after, current.symbol) : null;
     const amended = await this.deps.repository.amend(
       userId,
       next
@@ -220,11 +223,6 @@ export class PortfolioService {
     const today = this.deps.now();
     const from = earliestAffectedDay(current, next);
     await this.deps.snapshots.deleteFrom(userId, snapshotDay(from.getTime() < today.getTime() ? from : today));
-  }
-
-  /** All the cash the person holds, as one figure in their reporting currency. */
-  async cashBalance(userId: string): Promise<number> {
-    return (await this.load(userId)).cash;
   }
 
   async overview(userId: string): Promise<PortfolioOverview> {
@@ -279,8 +277,8 @@ export class PortfolioService {
       .filter(([, balance]) => Math.abs(balance) > 0.001)
       .map(([currency, balance]) => ({
         currency,
-        balance: cents(balance),
-        balanceInReportingCurrency: cents(totalCash({ [currency]: balance }, reportingCurrency, this.deps.eurValue)),
+        balance: toCents(balance),
+        balanceInReportingCurrency: toCents(totalCash({ [currency]: balance }, reportingCurrency, this.deps.eurValue)),
         percentage: 0,
       }));
     const cashTotal = cashLines.reduce((sum, line) => sum + line.balanceInReportingCurrency, 0);
@@ -365,7 +363,7 @@ export class PortfolioService {
       repository.positions(userId),
       repository.realizedGains(userId),
     ]);
-    const person = owner ?? { id: userId, country: 'Spain', baseCurrency: 'EUR' };
+    const person = owner ?? { id: userId, ...NEW_USER_DEFAULTS };
 
     const priceBySymbol = await prices.pricesFor(positions.map((position) => position.symbol), person.baseCurrency);
     const valued = positions.map((position) => ({ position, value: valueOpenPosition(position, priceBySymbol.get(position.symbol.toUpperCase()) ?? null) }));
@@ -416,8 +414,8 @@ function holdingOf(position: StoredPosition, value: PositionValue, today: Date):
     sector: position.sector,
     quantity: position.quantity,
     investedAmount: position.investedAmount,
-    costPerShare: cents(costPerShare),
-    currentPrice: value.priced && position.quantity > 0 ? cents(value.marketValue / position.quantity) : cents(costPerShare),
+    costPerShare: toCents(costPerShare),
+    currentPrice: value.priced && position.quantity > 0 ? toCents(value.marketValue / position.quantity) : toCents(costPerShare),
     currentValue: value.marketValue,
     openProfit: value.unrealizedPnl,
     priced: value.priced,

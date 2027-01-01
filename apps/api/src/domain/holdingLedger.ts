@@ -1,7 +1,8 @@
+import type { TransactionType } from '../contracts/transaction';
 import { InsufficientHoldingsError } from './errors';
 
 export interface LedgerEntry {
-  readonly type: 'BOUGHT' | 'SOLD' | 'DEPOSIT' | 'WITHDRAWAL';
+  readonly type: TransactionType;
   readonly symbol: string;
   readonly quantity: number;
   readonly date: Date;
@@ -12,8 +13,11 @@ const UNIT_PRECISION = 1e8;
 /** `+ 0` turns a rounded -0 into 0. */
 export const roundUnits = (units: number) => Math.round(units * UNIT_PRECISION) / UNIT_PRECISION + 0;
 
+/** A purchase or a sale: the transactions that move units of an instrument. */
+export const isTrade = (entry: Pick<LedgerEntry, 'type'>): boolean => entry.type === 'BOUGHT' || entry.type === 'SOLD';
+
 const signedUnits = (entry: LedgerEntry): number => (entry.type === 'BOUGHT' ? entry.quantity : entry.type === 'SOLD' ? -entry.quantity : 0);
-const isOf = (symbol: string) => (entry: LedgerEntry) => entry.symbol.toUpperCase() === symbol.toUpperCase() && (entry.type === 'BOUGHT' || entry.type === 'SOLD');
+const isOf = (symbol: string) => (entry: LedgerEntry) => entry.symbol.toUpperCase() === symbol.toUpperCase() && isTrade(entry);
 
 /** Units of an instrument held at the end of `asOf`, replayed from the ledger of what was bought and sold. */
 export function availableUnits(entries: readonly LedgerEntry[], symbol: string, asOf: Date): number {

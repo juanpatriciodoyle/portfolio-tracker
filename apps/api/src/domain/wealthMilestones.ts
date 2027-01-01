@@ -1,4 +1,5 @@
 import type { CapitalMilestone } from '../contracts/capitalMilestone';
+import type { MilestoneDto } from '../contracts/secondSalary';
 import { UTILITY_CATEGORIES, type FixedCostCategory } from '../contracts/vocabulary';
 import { roundHalfAwayFromZero } from './money';
 
@@ -12,9 +13,8 @@ const NOISE_GRID = 1e6;
 /** The costs the first milestone covers: utilities, internet, phone and subscriptions. */
 const UTILITIES_AND_SUBSCRIPTIONS: readonly FixedCostCategory[] = [...UTILITY_CATEGORIES, 'INTERNET', 'PHONE', 'SUBSCRIPTIONS'];
 
-const MILESTONE_KINDS = ['UTILITIES_AND_SUBSCRIPTIONS', 'RENT', 'LIVING_COST'] as const;
-export type MilestoneKind = (typeof MILESTONE_KINDS)[number];
-export type MilestoneId = 1 | 2 | 3;
+export type MilestoneKind = MilestoneDto['kind'];
+export type MilestoneId = MilestoneDto['id'];
 
 export interface Milestone {
   readonly id: MilestoneId;

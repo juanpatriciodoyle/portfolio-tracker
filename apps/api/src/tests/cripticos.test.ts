@@ -9,6 +9,7 @@ import { CripticoComArSource } from '../infrastructure/cripticos/cripticoComAr';
 import { CripticoOrgSource } from '../infrastructure/cripticos/cripticoOrg';
 import { partsOf, plain, withoutCount } from '../infrastructure/cripticos/page';
 import { createCripticoRouter } from '../routes/cripticos';
+import { SlidingWindowRateLimiter } from '../application/limits';
 
 const clue = (day: string, site = 'criptico.ar'): Criptico => ({
   id: `${site}:${day}`,
@@ -204,8 +205,13 @@ describe('the readers', () => {
 });
 
 describe('GET /api/cripticos', () => {
-  const app = express();
-  app.use('/api', createCripticoRouter(new CripticoService([source('a', [clue('2026-12-26'), clue('2026-12-25')])], () => noon('2026-12-26'))));
+  const build = (limit: number) => {
+    const app = express();
+    const service = new CripticoService([source('a', [clue('2026-12-26'), clue('2026-12-25')])], () => noon('2026-12-26'));
+    app.use('/api', createCripticoRouter(service, new SlidingWindowRateLimiter({ limit, windowMs: 60_000, now: () => 0 })));
+    return app;
+  };
+  const app = build(100);
 
   it('gives the newest clue not already solved, or none', async () => {
     const first = await request(app).get('/api/cripticos');
@@ -214,6 +220,15 @@ describe('GET /api/cripticos', () => {
     expect(cripticoResponseSchema.parse(next.body).criptico?.day).toBe('2026-12-25');
     const none = await request(app).get('/api/cripticos?done=criptico.ar:2026-12-26,criptico.ar:2026-12-25');
     expect(cripticoResponseSchema.parse(none.body).criptico).toBeNull();
+  });
+
+  it('limits how often one address may ask', async () => {
+    const limited = build(2);
+    expect((await request(limited).get('/api/cripticos')).status).toBe(200);
+    expect((await request(limited).get('/api/cripticos')).status).toBe(200);
+    const third = await request(limited).get('/api/cripticos');
+    expect(third.status).toBe(429);
+    expect(third.headers['retry-after']).toBe('60');
   });
 
   it('refuses a list it cannot read', async () => {

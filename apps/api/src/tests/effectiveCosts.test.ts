@@ -4,7 +4,6 @@ import { effectiveMonthlyCosts as effectiveMonthlyCostsAt, type BilledCost, type
 const AS_OF = '2026-10-15';
 /** These cases are about amounts, not end dates: any day will do. */
 const effectiveMonthlyCosts = (input: Omit<Parameters<typeof effectiveMonthlyCostsAt>[0], 'asOf'>) => effectiveMonthlyCostsAt({ ...input, asOf: AS_OF });
-import { monthlyBurnByCategory, monthlyFixedCostBurn } from '../domain/fixedCosts';
 
 const declared = (category: FixedCostCategory, amountMinor: number, cadence: DeclaredCost['cadence'] = 'MONTHLY', label: string | null = null): DeclaredCost => ({
   category,
@@ -26,16 +25,26 @@ const monthly = (result: ReturnType<typeof effectiveMonthlyCosts>) =>
   Object.fromEntries(FIXED_COST_CATEGORIES.map((category) => [category, result.byCategory[category].monthlyMinor])) as Record<FixedCostCategory, number>;
 
 describe('effectiveMonthlyCosts without bills', () => {
-  it.each([
-    ['nothing', []],
-    ['one monthly rent', [declared('RENT', 90000)]],
-    ['mixed cadences', [declared('RENT', 90000), declared('WATER', 9650, 'BIMONTHLY'), declared('TAXES', 31000, 'ANNUAL'), declared('GAS', 10000, 'QUARTERLY')]],
-    ['rounding that needs the largest remainder', [declared('GAS', 1, 'BIMONTHLY'), declared('WATER', 1, 'BIMONTHLY'), declared('INTERNET', 1, 'BIMONTHLY')]],
-    ['a tie broken by category order', [declared('ELECTRICITY', 5, 'BIMONTHLY'), declared('INTERNET', 5, 'BIMONTHLY')]],
-  ])('is exactly the declared burn for %s', (_name, costs) => {
+  it.each<[string, DeclaredCost[], number, Partial<Record<FixedCostCategory, number>>]>([
+    ['nothing', [], 0, {}],
+    ['one monthly rent', [declared('RENT', 90000)], 90000, { RENT: 90000 }],
+    [
+      'mixed cadences',
+      [declared('RENT', 90000), declared('WATER', 9650, 'BIMONTHLY'), declared('TAXES', 31000, 'ANNUAL'), declared('GAS', 10000, 'QUARTERLY')],
+      100742,
+      { RENT: 90000, WATER: 4825, TAXES: 2583, GAS: 3334 },
+    ],
+    [
+      'rounding that needs the largest remainder',
+      [declared('GAS', 1, 'BIMONTHLY'), declared('WATER', 1, 'BIMONTHLY'), declared('INTERNET', 1, 'BIMONTHLY')],
+      2,
+      { GAS: 1, WATER: 1 },
+    ],
+    ['a tie broken by category order', [declared('ELECTRICITY', 5, 'BIMONTHLY'), declared('INTERNET', 5, 'BIMONTHLY')], 5, { ELECTRICITY: 3, INTERNET: 2 }],
+  ])('is exactly the declared burn for %s', (_name, costs, total, byCategory) => {
     const result = effectiveMonthlyCosts({ declared: costs, bills: [] });
-    expect(result.monthlyFixedCostsMinor).toBe(monthlyFixedCostBurn(costs));
-    expect(monthly(result)).toEqual(monthlyBurnByCategory(costs));
+    expect(result.monthlyFixedCostsMinor).toBe(total);
+    expect(monthly(result)).toEqual({ ...Object.fromEntries(FIXED_COST_CATEGORIES.map((category) => [category, 0])), ...byCategory });
   });
 
   it('marks a category with a declared cost as declared and an empty one as having no basis', () => {

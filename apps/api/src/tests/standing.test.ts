@@ -1,5 +1,6 @@
 import { AVERAGE_DAYS_PER_MONTH } from '../contracts/calendarDate';
-import { percentileAmong, referenceDollarsPerDay, convertAmountMinor, continentAreaOf } from '../domain/standing';
+import { percentileAmong } from '../domain/benchmarks';
+import { referenceDollarsPerDay, convertAmountMinor, continentAreaOf } from '../domain/standing';
 
 const points = [
   { percentile: 10, value: 100 },

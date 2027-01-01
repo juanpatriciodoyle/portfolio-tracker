@@ -8,7 +8,6 @@ import type { PortfolioRouterDeps } from '../routes/portfolio';
 import { REFERENCE_EUR_RATES } from './fx/referenceFxRates';
 import { OecdInflationSource } from './inflation/oecdInflation';
 import { PrismaMonthlyInflationStore } from './inflation/prismaMonthlyInflationStore';
-import { marketPrices } from './market/marketPrices';
 import type { PortfolioSeal } from './portfolioSeal';
 import { PrismaPortfolioRepository } from './prismaPortfolioRepository';
 import { PrismaSnapshotRepository } from './prismaSnapshotRepository';
@@ -26,7 +25,7 @@ export function createInflationService(prisma: PrismaClient): InflationService {
 }
 
 /** The portfolio use cases wired to the database, the market and the inflation history. */
-export function createPortfolioService(prisma: PrismaClient, seal: PortfolioSeal, prices: PriceProvider = marketPrices, inflation: InflationService = createInflationService(prisma)): PortfolioService {
+export function createPortfolioService(prisma: PrismaClient, seal: PortfolioSeal, prices: PriceProvider, inflation: InflationService): PortfolioService {
   return new PortfolioService({
     repository: new PrismaPortfolioRepository(prisma, seal),
     snapshots: new PrismaSnapshotRepository(prisma, seal),

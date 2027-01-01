@@ -37,6 +37,14 @@ function incomeStreamsOf(stored: Pick<StoredLivingPhase, 'startDate' | 'endDate'
   );
 }
 
+/** What is sealed for a new cost: the optional fields are stored as null. */
+const newCostPayload = ({ label, amountMinor, notes, endDate }: CreateFixedCostRequest): CostPayload => ({
+  label: label ?? null,
+  amountMinor,
+  notes: notes ?? null,
+  endDate: endDate ?? null,
+});
+
 const costContext = (userId: string, costId: string): CipherContext => ({ table: 'FixedCostItem', rowId: costId, userId });
 
 export interface LivingPhaseServiceDeps {
@@ -181,18 +189,11 @@ export class LivingPhaseService {
   async addFixedCost(userId: string, phaseId: string, request: CreateFixedCostRequest): Promise<{ id: string }> {
     const id = this.newId();
     createFixedCost({ id, category: request.category, cadence: request.cadence, amountMinor: request.amountMinor });
-    const payload: CostPayload = {
-      label: request.label ?? null,
-      amountMinor: request.amountMinor,
-      notes: request.notes ?? null,
-      endDate: request.endDate ?? null,
-    };
-
     const added = await this.repository.addFixedCost(userId, phaseId, {
       id,
       category: request.category,
       cadence: request.cadence,
-      payload: this.vault.seal(payload, costContext(userId, id)),
+      payload: this.vault.seal(newCostPayload(request), costContext(userId, id)),
     });
     if (!added) throw new ResourceNotFoundError('living phase');
     return { id };
@@ -327,10 +328,7 @@ export class LivingPhaseService {
         id: cost.id,
         category: cost.category,
         cadence: cost.cadence,
-        payload: this.vault.seal(
-          { label: cost.label ?? null, amountMinor: cost.amountMinor, notes: cost.notes ?? null, endDate: cost.endDate ?? null } satisfies CostPayload,
-          costContext(userId, cost.id)
-        ),
+        payload: this.vault.seal(newCostPayload(cost), costContext(userId, cost.id)),
       })),
     }));
   }

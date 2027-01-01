@@ -1,3 +1,6 @@
+import { calendarDateOf } from './calendarDate';
+import { toCents } from './money';
+
 /** The world-index fund the benchmark follows: iShares Core MSCI World, quoted in euros. Its price is read once a day with the snapshot. */
 export const WORLD_INDEX_SYMBOL = 'IWDA.AS';
 
@@ -31,9 +34,7 @@ export interface GrowthHistory {
   points: HistoryPoint[];
 }
 
-export const snapshotDay = (date: Date): string => date.toISOString().slice(0, 10);
-
-const cents = (value: number) => Math.round(value * 100) / 100;
+export const snapshotDay: (date: Date) => string = calendarDateOf;
 
 /**
  * The value-over-time line, built only from readings that were really taken (one a day) plus the live reading of right now.
@@ -77,10 +78,10 @@ export function buildGrowthHistory(snapshots: readonly PortfolioSnapshot[], live
 
     return {
       date_time: at,
-      portfolio_value_in_reporting_currency: cents(snapshot.totalValue),
-      cumulative_cost_in_reporting_currency: cents(snapshot.moneyPutIn),
-      cashflow_in_reporting_currency: cents(flow),
-      benchmark_value_in_reporting_currency: benchmarkValue === null ? null : cents(benchmarkValue),
+      portfolio_value_in_reporting_currency: toCents(snapshot.totalValue),
+      cumulative_cost_in_reporting_currency: toCents(snapshot.moneyPutIn),
+      cashflow_in_reporting_currency: toCents(flow),
+      benchmark_value_in_reporting_currency: benchmarkValue === null ? null : toCents(benchmarkValue),
     };
   });
 

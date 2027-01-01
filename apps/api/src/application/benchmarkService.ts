@@ -1,6 +1,6 @@
-import { isLocalCurrency, localCurrencyOf, type BenchmarkGap, type BenchmarkPreviewQuery, type BenchmarkPreviewResponse, type BenchmarkSource, type BenchmarksResponse, type CalendarDate, type HousingBurdenDto, type HousingTenure, type NationalityEquivalenceDto, type PhaseBenchmarkDto, type StandingDto } from '../contracts';
-import { compareShare, equivalentIncomeMinor, housingShare, incomeAtPercentile, incomePerPerson, incomePercentile, internationalDollars, ratioOf, type Household } from '../domain/benchmarks';
-import { WORLD_AREA, continentAreaOf, convertAmountMinor, percentileAmong, referenceDollarsPerDay, type ReferenceArea } from '../domain/standing';
+import { isLocalCurrency, localCurrencyOf, type BenchmarkGap, type BenchmarkPreviewQuery, type BenchmarkPreviewResponse, type BenchmarksResponse, type CalendarDate, type HousingBurdenDto, type HousingTenure, type NationalityEquivalenceDto, type PhaseBenchmarkDto, type StandingDto } from '../contracts';
+import { compareShare, equivalentIncomeMinor, housingShare, incomeAtPercentile, incomePerPerson, incomePercentile, internationalDollars, percentileAmong, ratioOf, type Household } from '../domain/benchmarks';
+import { WORLD_AREA, continentAreaOf, convertAmountMinor, referenceDollarsPerDay, type ReferenceArea } from '../domain/standing';
 import { phaseSnapshot } from '../domain/livingPhase';
 import type { CountryStatisticsService } from './countryStatisticsService';
 import type { LivingPhaseService } from './livingPhaseService';
@@ -22,7 +22,7 @@ export class BenchmarkService {
 
   async benchmarks(userId: string, asOf: CalendarDate): Promise<BenchmarksResponse> {
     const [loaded, profile] = await Promise.all([this.deps.phases.loadPhases(userId), this.deps.profiles.getProfile(userId)]);
-    const household: Household = { adults: profile.householdAdults, children: profile.dependentChildren };
+    const household = householdOf(profile);
 
     const countries = [...new Set([...loaded.map(({ dto }) => dto.countryCode), ...profile.nationalities])];
     const stored = new Map(await Promise.all(countries.map(async (code) => [code, await this.deps.statistics.get(code)] as const)));
@@ -69,7 +69,7 @@ export class BenchmarkService {
    */
   async preview(userId: string, { countryCode, currency, monthlyIncomeMinor, monthlyRentMinor }: BenchmarkPreviewQuery): Promise<BenchmarkPreviewResponse> {
     const [profile, stored] = await Promise.all([this.deps.profiles.getProfile(userId), this.deps.statistics.get(countryCode)]);
-    const household: Household = { adults: profile.householdAdults, children: profile.dependentChildren };
+    const household = householdOf(profile);
     const statistics = stored?.statistics ?? null;
 
     const income = statistics?.incomeDistribution ?? null;
@@ -127,6 +127,11 @@ export class BenchmarkService {
   }
 }
 
+const householdOf = (profile: { readonly householdAdults: number; readonly dependentChildren: number }): Household => ({
+  adults: profile.householdAdults,
+  children: profile.dependentChildren,
+});
+
 interface PhaseFacts {
   readonly phaseId: string;
   readonly name: string;
@@ -148,16 +153,29 @@ interface PhaseFacts {
   readonly previousPurchasing: { phaseId: string; dollars: number } | null;
 }
 
-/** Rent against what households that pay rent typically spend on it. */
-function rentBurden(rentMonthlyMinor: number, yourSharePercent: number, typical: { readonly percent: number; readonly period: string; readonly source: BenchmarkSource }): HousingBurdenDto {
+/**
+ * The phase's rent against what households that pay rent typically spend on it. Only a tenant has a like-for-like
+ * figure: housing costs as a whole blend in owners, so a renter would always look "above average" against them.
+ * Null without an income, a rent or that figure.
+ */
+function rentBurden(facts: PhaseFacts, statistics: CountryStatistics | null): HousingBurdenDto | null {
+  const typical = facts.tenure === 'RENT' ? (statistics?.rentCostShare ?? null) : null;
+  const yourSharePercent = housingShare(facts.monthlyRentMinor, facts.monthlyIncomeMinor);
+  if (!typical || yourSharePercent === null || facts.monthlyRentMinor === 0) return null;
   return {
-    housingMonthlyMinor: rentMonthlyMinor,
+    housingMonthlyMinor: facts.monthlyRentMinor,
     yourSharePercent,
     typicalSharePercent: typical.percent,
     ...compareShare(yourSharePercent, typical.percent),
     period: typical.period,
     source: typical.source,
   };
+}
+
+/** Where a household's monthly income sits in a country's published distribution, with where that figure comes from. */
+function positionIn(income: NonNullable<CountryStatistics['incomeDistribution']>, monthlyIncomeMinor: number, household: Household): PhaseBenchmarkDto['incomePercentile'] {
+  const position = incomePercentile(income.distribution, monthlyIncomeMinor, household);
+  return position ? { ...position, period: income.period, source: income.source, basis: income.distribution.basis } : null;
 }
 
 function benchmarkPhase(facts: PhaseFacts): PhaseBenchmarkDto {
@@ -171,21 +189,11 @@ function benchmarkPhase(facts: PhaseFacts): PhaseBenchmarkDto {
   if (hasIncome) {
     if (!income) gaps.push('NO_DISTRIBUTION');
     else if (income.currency !== currency) gaps.push('CURRENCY_MISMATCH');
-    else {
-      const position = incomePercentile(income.distribution, monthlyIncomeMinor, household);
-      if (position) incomePercentileDto = { ...position, period: income.period, source: income.source, basis: income.distribution.basis };
-    }
+    else incomePercentileDto = positionIn(income, monthlyIncomeMinor, household);
   }
 
-  // Only a tenant has a like-for-like figure: the share of income that households which pay rent spend on it.
-  // Housing costs as a whole blend in owners, so a renter would always look "above average" against them.
-  let housingBurden: PhaseBenchmarkDto['housingBurden'] = null;
-  if (hasIncome) {
-    const typical = facts.tenure === 'RENT' ? (statistics?.rentCostShare ?? null) : null;
-    const yourSharePercent = housingShare(facts.monthlyRentMinor, monthlyIncomeMinor);
-    if (!typical || yourSharePercent === null || facts.monthlyRentMinor === 0) gaps.push('NO_HOUSING_BASELINE');
-    else housingBurden = rentBurden(facts.monthlyRentMinor, yourSharePercent, typical);
-  }
+  const housingBurden = hasIncome ? rentBurden(facts, statistics) : null;
+  if (hasIncome && !housingBurden) gaps.push('NO_HOUSING_BASELINE');
 
   let purchasingPower: PhaseBenchmarkDto['purchasingPower'] = null;
   const ppp = statistics?.purchasing ?? null;
@@ -322,12 +330,8 @@ function placeInContinent(facts: PhaseFacts): Placed & { readonly housing: Phase
   const income = statistics?.incomeDistribution;
   if (!statistics || !income) return { standing: null, gap: 'NO_CONTINENT_REFERENCE', housing: null };
 
-  const typical = facts.tenure === 'RENT' ? statistics.rentCostShare : null;
-  const yourSharePercent = housingShare(facts.monthlyRentMinor, facts.monthlyIncomeMinor);
-  const housing =
-    typical && yourSharePercent !== null && facts.monthlyRentMinor > 0
-      ? { ...rentBurden(facts.monthlyRentMinor, yourSharePercent, typical), areaCode: continent.area.code, areaName: continent.area.name }
-      : null;
+  const burden = rentBurden(facts, statistics);
+  const housing = burden ? { ...burden, areaCode: continent.area.code, areaName: continent.area.name } : null;
 
   const euros = convertAmountMinor(facts.monthlyIncomeMinor, facts.currency, income.currency, facts.rates);
   if (euros === null) return { standing: null, gap: 'CURRENCY_MISMATCH', housing };
@@ -371,13 +375,12 @@ function nationalityEquivalencesOf(
     if (equivalentMonthlyIncomeMinor === null) return [];
 
     const income = statistics.incomeDistribution;
-    const position = income && income.currency === currency ? incomePercentile(income.distribution, equivalentMonthlyIncomeMinor, household) : null;
     return [
       {
         countryCode,
         currency,
         equivalentMonthlyIncomeMinor,
-        incomePercentile: position && income ? { ...position, period: income.period, source: income.source, basis: income.distribution.basis } : null,
+        incomePercentile: income && income.currency === currency ? positionIn(income, equivalentMonthlyIncomeMinor, household) : null,
       },
     ];
   });

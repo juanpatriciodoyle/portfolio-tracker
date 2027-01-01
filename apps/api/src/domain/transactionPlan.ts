@@ -1,8 +1,9 @@
+import type { TransactionType } from '../contracts/transaction';
 import { costBasisOfSale } from './openPosition';
 
 /** A transaction the person asked to record, fully parsed. */
 export interface TransactionCommand {
-  readonly type: 'BOUGHT' | 'SOLD' | 'DEPOSIT' | 'WITHDRAWAL';
+  readonly type: TransactionType;
   /** Upper-case. */
   readonly symbol: string;
   readonly name: string;

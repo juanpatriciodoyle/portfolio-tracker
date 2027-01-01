@@ -15,8 +15,6 @@ import { PayloadVault } from './payloadVault';
 import type { BillFingerprinter, BillingRecordRepository, FieldCipher, StoredBillingRecord } from './ports';
 import { billingPayloadSchema, type BillingPayload } from './storedPayloads';
 
-const recordContext = billingRecordContext;
-
 export interface BillingRecordServiceDeps {
   readonly repository: BillingRecordRepository;
   readonly phases: LivingPhaseService;
@@ -64,7 +62,7 @@ export class BillingRecordService {
       cadence: request.cadence,
       periodStart: request.periodStart,
       periodEnd: request.periodEnd,
-      payload: this.vault.seal(payload, recordContext(userId, id)),
+      payload: this.vault.seal(payload, billingRecordContext(userId, id)),
       fingerprint,
     });
     if (created === 'phase-missing') throw new ResourceNotFoundError('living phase');
@@ -76,7 +74,7 @@ export class BillingRecordService {
     const stored = await this.repository.find(userId, recordId);
     if (!stored) throw new ResourceNotFoundError('bill');
 
-    const current = this.vault.open(billingPayloadSchema, stored.payload, recordContext(userId, recordId));
+    const current = this.vault.open(billingPayloadSchema, stored.payload, billingRecordContext(userId, recordId));
     const payload: BillingPayload = {
       vendor: change.vendor ?? current.vendor,
       amountMinor: change.amountMinor ?? current.amountMinor,
@@ -93,7 +91,7 @@ export class BillingRecordService {
     const fingerprint = this.fingerprintOf(userId, { ...fields, phaseId: stored.phaseId, amountMinor: payload.amountMinor, vendor: payload.vendor });
     const updated = await this.repository.update(userId, recordId, {
       ...fields,
-      payload: this.vault.seal(payload, recordContext(userId, recordId)),
+      payload: this.vault.seal(payload, billingRecordContext(userId, recordId)),
       fingerprint,
     });
     if (updated === 'missing') throw new ResourceNotFoundError('bill');
@@ -115,7 +113,7 @@ export class BillingRecordService {
   }
 
   private toDto(userId: string, stored: StoredBillingRecord, currency: string): BillingRecordDto {
-    const payload = this.vault.open(billingPayloadSchema, stored.payload, recordContext(userId, stored.id));
+    const payload = this.vault.open(billingPayloadSchema, stored.payload, billingRecordContext(userId, stored.id));
     return {
       id: stored.id,
       phaseId: stored.phaseId,

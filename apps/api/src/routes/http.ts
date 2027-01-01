@@ -26,28 +26,42 @@ export function parseRequest<Schema extends z.ZodType>(schema: Schema, value: un
   return result.data;
 }
 
+type Session = ReturnType<typeof verifyToken>;
+const sessions = new WeakMap<Request, Session | undefined>();
+
+/**
+ * The request's bearer token, read and verified the first time it is asked for: undefined without one, null when it
+ * does not verify.
+ */
+export function sessionOf(req: Request): Session | undefined {
+  if (!sessions.has(req)) {
+    const header = req.headers.authorization;
+    const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined;
+    sessions.set(req, token ? verifyToken(token) : undefined);
+  }
+  return sessions.get(req);
+}
+
 /**
  * Who is asking comes from the signed token and nowhere else: not from a `userId` in the query or
  * body, and not from a token in the URL (URLs end up in logs).
  */
 export function requireUser(req: Request, res: Response, next: NextFunction): void {
-  const header = req.headers.authorization;
-  const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined;
-  if (!token) {
+  const session = sessionOf(req);
+  if (session === undefined) {
     res.status(401).json({ error: 'You are signed out. Sign in again to continue.' } satisfies ApiErrorResponse);
     return;
   }
 
-  const decoded = verifyToken(token);
-  if (!decoded) {
+  if (session === null) {
     const expired = new SignInRejectedError('SESSION_EXPIRED');
     res.status(401).json({ error: expired.message, code: expired.code } satisfies ApiErrorResponse);
     return;
   }
 
-  (req as AuthenticatedRequest).userId = decoded.userId;
-  (req as AuthenticatedRequest).admin = decoded.admin;
-  (req as AuthenticatedRequest).guest = decoded.guest;
+  (req as AuthenticatedRequest).userId = session.userId;
+  (req as AuthenticatedRequest).admin = session.admin;
+  (req as AuthenticatedRequest).guest = session.guest;
   next();
 }
 

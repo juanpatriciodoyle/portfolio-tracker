@@ -70,11 +70,4 @@ describe('seeding a demo guest', () => {
     expect(await services.phases.listPhases('guest-2')).toHaveLength(2);
   });
 
-  it('still gives the portfolio when the server has no encryption key, and so no profile can be stored', async () => {
-    const portfolioFor: string[] = [];
-    const seeder = new DemoGuestSeeder({ portfolio: { write: async (userId) => void portfolioFor.push(userId) }, profile: null, today: () => TODAY });
-
-    await expect(seeder.seed('guest-1')).resolves.toBeUndefined();
-    expect(portfolioFor).toEqual(['guest-1']);
-  });
 });

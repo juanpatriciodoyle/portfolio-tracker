@@ -39,8 +39,8 @@ export class ConfigError extends Error {
 }
 
 const MIN_SECRET_LENGTH = 32;
-/** How many people this server is meant for, administrators included. */
-export const MAX_USERS = 10;
+/** How many people a guest list (ALLOWED_EMAILS) may name, administrators included. Open sign-up has no limit. */
+export const MAX_INVITED = 10;
 
 /** A copied .env.example has empty values: they mean "not set". */
 const nothingIfEmpty = (value: string | undefined): string | undefined => (value === undefined || value.trim() === '' ? undefined : value.trim());
@@ -109,7 +109,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
   const adminEmails = parseEmailList(raw.ADMIN_EMAILS);
   const allowedEmails = parseEmailList(raw.ALLOWED_EMAILS);
   const people = new Set([...adminEmails, ...allowedEmails].map((email) => email.toLowerCase()));
-  if (allowedEmails.length > 0 && people.size > MAX_USERS) problems.push(`ALLOWED_EMAILS: at most ${MAX_USERS} people, counting ADMIN_EMAILS`);
+  if (allowedEmails.length > 0 && people.size > MAX_INVITED) problems.push(`ALLOWED_EMAILS: at most ${MAX_INVITED} people, counting ADMIN_EMAILS`);
 
   const rpId = raw.RP_ID ?? (production ? '' : 'localhost');
   const origin = raw.ORIGIN ?? (production ? '' : 'http://localhost:5173');

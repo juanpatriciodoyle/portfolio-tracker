@@ -1,7 +1,10 @@
 import express from 'express';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { generateToken } from '../lib/auth';
 import { accountGate } from '../routes/accountGate';
+import { guestGate } from '../routes/guestGate';
+import { requireUser } from '../routes/http';
 
 function build(mayKeepSession: (userId: string) => Promise<boolean>) {
   const asked: string[] = [];
@@ -19,6 +22,18 @@ describe('the account gate', () => {
 
     expect((await request(app).get('/api/anything').set('Authorization', bearer('user-1'))).status).toBe(200);
     expect(asked).toEqual(['user-1']);
+  });
+
+  it('shares one reading of the token with the guest gate and the route', async () => {
+    const app = express();
+    app.use('/api', guestGate(async () => true), accountGate(async () => true));
+    app.get('/api/anything', requireUser, (_req, res) => void res.json({ ok: true }));
+    const authorization = bearer('user-1');
+    const verify = jest.spyOn(jwt, 'verify');
+
+    expect((await request(app).get('/api/anything').set('Authorization', authorization)).status).toBe(200);
+    expect(verify).toHaveBeenCalledTimes(1);
+    verify.mockRestore();
   });
 
   it('answers 401 SESSION_REVOKED once the account is gone or off the list, however long the token still had', async () => {

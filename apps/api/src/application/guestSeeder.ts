@@ -33,16 +33,15 @@ export interface DemoGuestSeederDeps {
   readonly portfolio: DemoPortfolioWriter;
   /** Absent: the guest gets no value history (it would start empty, like a new real account). */
   readonly history?: DemoHistorySeeding;
-  /** Null when the server has no encryption key: a profile cannot be stored then, and the guest gets the portfolio only. */
-  readonly profile: DemoProfileServices | null;
+  readonly profile: DemoProfileServices;
   readonly today: () => CalendarDate;
 }
 
-/** Fills a new guest account with the demo's portfolio and, where it can be stored, the demo's profile. */
+/** Fills a new guest account with the demo's portfolio and profile. */
 export class DemoGuestSeeder implements GuestSeeder {
   private readonly portfolio: DemoPortfolioWriter;
   private readonly history: DemoHistorySeeding | undefined;
-  private readonly profile: DemoProfileServices | null;
+  private readonly profile: DemoProfileServices;
   private readonly today: () => CalendarDate;
 
   constructor({ portfolio, history, profile, today }: DemoGuestSeederDeps) {
@@ -55,7 +54,7 @@ export class DemoGuestSeeder implements GuestSeeder {
   async seed(userId: string): Promise<void> {
     await this.portfolio.write(userId);
     if (this.history) await this.seedHistory(userId, this.history);
-    if (this.profile) await this.seedProfile(userId, this.profile);
+    await this.seedProfile(userId, this.profile);
   }
 
   private async seedProfile(userId: string, { phases, profiles, bills }: DemoProfileServices): Promise<void> {

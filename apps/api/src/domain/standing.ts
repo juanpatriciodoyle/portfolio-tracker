@@ -1,8 +1,6 @@
 import { AVERAGE_DAYS_PER_MONTH } from '../contracts/calendarDate';
 import { currencyExponent } from './documentExtraction/currencies';
-import { percentileAmong, type Household } from './benchmarks';
-
-export { percentileAmong };
+import type { Household } from './benchmarks';
 
 const isPositive = (value: number) => Number.isFinite(value) && value > 0;
 

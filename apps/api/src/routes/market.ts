@@ -3,17 +3,20 @@ import { z } from 'zod';
 import type { MarketSearchService } from '../application/marketSearchService';
 import type { ApiErrorResponse } from '../contracts';
 import { errorName, log } from '../lib/logger';
-import { parseRequest, RequestValidationError, respondWithError } from './http';
+import { parseRequest, requireUser, RequestValidationError, respondWithError } from './http';
 
 const SEARCH_UNAVAILABLE = 'Ticker search is unavailable right now. Try again in a moment, or type the symbol yourself.';
 
-const searchQuery = z.object({ q: z.string().default('') });
+/** Longer than any symbol or company name typed to find one. */
+const MAX_QUERY_LENGTH = 64;
 
-/** Autocomplete for the instrument a person is logging. */
+const searchQuery = z.object({ q: z.string().max(MAX_QUERY_LENGTH).default('') });
+
+/** Autocomplete for the instrument a person is logging. Signed-in people only: each search costs a call to the market. */
 export function createMarketRouter(market: MarketSearchService): Router {
   const router = Router();
 
-  router.get('/market/search', async (req, res) => {
+  router.get('/market/search', requireUser, async (req, res) => {
     try {
       const { q } = parseRequest(searchQuery, req.query);
       res.json(await market.search(q));

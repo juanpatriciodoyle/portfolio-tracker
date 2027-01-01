@@ -18,6 +18,7 @@ import { PrismaProfileRepository } from '../infrastructure/prismaProfileReposito
 import { PrismaUsageStatistics } from '../infrastructure/prismaUsageStatistics';
 import { PrismaUserRepository } from '../infrastructure/prismaUserRepository';
 import { generateToken } from '../lib/auth';
+import { noProfile } from './support/noProfile';
 
 /**
  * Runs against a real, disposable Postgres database (see prismaRepository.integration.test.ts).
@@ -90,7 +91,7 @@ if (!url) {
       const seeder = new DemoGuestSeeder({
         portfolio: new PrismaDemoPortfolio(prisma, seal),
         history: { snapshots: new PrismaSnapshotRepository(prisma, seal), prices: { pricesFor: async () => new Map() }, eurValue: REFERENCE_EUR_RATES, priceTimeoutMs: 100 },
-        profile: null,
+        profile: noProfile,
         today: () => '2026-11-23',
       });
 

@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import jwt from 'jsonwebtoken';
+import { GUEST_SESSION_MS } from '../domain/guestAccount';
 
 export interface AuthenticatedRequest extends Request {
   userId?: string;
@@ -23,8 +24,8 @@ function jwtSecret(): string {
 }
 
 const SESSION_LIFETIME = '30d';
-/** A demo guest's account is erased after an hour, so the session must not outlive it. Keep in step with GUEST_SESSION_MS. */
-const GUEST_SESSION_LIFETIME = '1h';
+/** A demo guest's session must not outlive the account, which is erased when its time is up. */
+const GUEST_SESSION_SECONDS = GUEST_SESSION_MS / 1000;
 
 /**
  * Generates a signed JWT session token for a pseudonymous userId. A claim is written only when it is true, so an
@@ -34,7 +35,7 @@ export function generateToken(userId: string, claims: { admin?: boolean; guest?:
   const guest = claims.guest === true;
   const admin = claims.admin === true && !guest;
   return jwt.sign({ userId, ...(admin ? { admin: true } : {}), ...(guest ? { guest: true } : {}) }, jwtSecret(), {
-    expiresIn: guest ? GUEST_SESSION_LIFETIME : SESSION_LIFETIME,
+    expiresIn: guest ? GUEST_SESSION_SECONDS : SESSION_LIFETIME,
   });
 }
 

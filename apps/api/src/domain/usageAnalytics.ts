@@ -1,7 +1,7 @@
 import type { UsageAnalyticsResponse } from '../contracts';
+import { calendarDateOf } from './calendarDate';
 
 const startOfUtcDay = (date: Date) => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
 /** The first moment that counts as recent: `months` calendar months before `asOf`, at the start of that day (UTC). */
 export function activeWindowStart(asOf: Date, months: number): Date {
@@ -25,7 +25,7 @@ export function usageSummary({ registered, active, asOf, windowStart }: UsageCou
     registered,
     active: activeCustomers,
     activePercent: registered === 0 ? 0 : Math.round((activeCustomers / registered) * 1000) / 10,
-    activeSince: isoDay(windowStart),
-    asOf: isoDay(asOf),
+    activeSince: calendarDateOf(windowStart),
+    asOf: calendarDateOf(asOf),
   };
 }

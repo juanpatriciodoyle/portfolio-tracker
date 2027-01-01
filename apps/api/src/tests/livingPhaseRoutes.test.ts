@@ -17,6 +17,7 @@ import {
 import { generateToken } from '../lib/auth';
 import { AesGcmFieldCipher, FieldCipherConfigError } from '../infrastructure/aesGcmFieldCipher';
 import { HmacBillFingerprinter } from '../infrastructure/hmacBillFingerprinter';
+import type { PortfolioService } from '../application/portfolioService';
 import { buildProfileFeature, mountProfileFeature } from '../routes/profileFeature';
 import type { FxRateProvider } from '../application/ports';
 import {
@@ -481,17 +482,18 @@ describe('the rest of the API', () => {
 describe('mounting the feature', () => {
   const key = Buffer.alloc(32, 1).toString('base64');
   const prisma = {} as PrismaClient;
+  const portfolio = {} as PortfolioService;
 
   it('refuses to start with a missing or malformed key', () => {
     for (const encryptionKey of ['', 'short']) {
-      expect(() => mountProfileFeature(express(), { encryptionKey, prisma })).toThrow(FieldCipherConfigError);
+      expect(() => mountProfileFeature(express(), { encryptionKey, prisma, portfolio })).toThrow(FieldCipherConfigError);
     }
   });
 
   it('mounts the real routes with the key', async () => {
     const app = express();
 
-    mountProfileFeature(app, { encryptionKey: key, prisma });
+    mountProfileFeature(app, { encryptionKey: key, prisma, portfolio });
 
     expect((await request(app).get('/api/profile')).status).toBe(401);
   });

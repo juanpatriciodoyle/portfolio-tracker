@@ -1,6 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { verifyToken } from '../lib/auth';
 import { refuse } from './auth';
+import { sessionOf } from './http';
 
 /**
  * A guest's session is only as good as the guest's account: once the account is erased (signed out, or its hour is
@@ -9,9 +9,7 @@ import { refuse } from './auth';
  */
 export function guestGate(isLive: (userId: string) => Promise<boolean>): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
-    const header = req.headers.authorization;
-    const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined;
-    const session = token ? verifyToken(token) : null;
+    const session = sessionOf(req);
     if (!session?.guest) return next();
     isLive(session.userId).then(
       (live) => (live ? next() : refuse(res, 'GUEST_SESSION_ENDED')),

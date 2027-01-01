@@ -376,10 +376,23 @@ describe('GET /api/market/search', () => {
   }
 
   it('answers the matches', async () => {
-    const response = await request(buildMarket(async () => [apple])).get('/api/market/search').query({ q: 'AAP' });
+    const response = await request(buildMarket(async () => [apple])).get('/api/market/search').set('Authorization', bearer('user-1')).query({ q: 'AAP' });
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual([apple]);
+  });
+
+  it('refuses a search without a session, or with a query too long, without asking the market', async () => {
+    let asked = 0;
+    const app = buildMarket(async () => {
+      asked += 1;
+      return [apple];
+    });
+
+    expect((await request(app).get('/api/market/search').query({ q: 'AAPL' })).status).toBe(401);
+    expect((await request(app).get('/api/market/search').set('Authorization', bearer('user-1')).query({ q: 'A'.repeat(65) })).status).toBe(400);
+    expect(asked).toBe(0);
+    expect((await request(app).get('/api/market/search').set('Authorization', bearer('user-1')).query({ q: 'A'.repeat(64) })).status).toBe(200);
   });
 
   it('answers an empty list for a short or missing query without asking the market', async () => {
@@ -390,7 +403,7 @@ describe('GET /api/market/search', () => {
     });
 
     for (const query of [{}, { q: '' }, { q: 'AA' }]) {
-      const response = await request(app).get('/api/market/search').query(query);
+      const response = await request(app).get('/api/market/search').set('Authorization', bearer('user-1')).query(query);
       expect(response.status).toBe(200);
       expect(response.body).toEqual([]);
     }
@@ -402,7 +415,7 @@ describe('GET /api/market/search', () => {
       throw new Error('offline');
     });
 
-    const response = await request(app).get('/api/market/search').query({ q: 'AAPL' });
+    const response = await request(app).get('/api/market/search').set('Authorization', bearer('user-1')).query({ q: 'AAPL' });
 
     expect(response.status).toBe(500);
     expect(response.body).toEqual({

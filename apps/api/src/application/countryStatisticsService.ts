@@ -42,7 +42,7 @@ export class CountryStatisticsService {
   /** The cached statistics, refreshed first when missing or old. Null when there are none and the providers cannot be reached. */
   async get(countryCode: string): Promise<StoredCountryStatistics | null> {
     const cached = await this.repository.find(countryCode);
-    if (cached && this.now() - Date.parse(cached.fetchedAt) < (isReferenceArea(countryCode) ? this.areaMaxAgeMs : this.maxAgeMs)) return cached;
+    if (cached && this.isFresh(cached, countryCode)) return cached;
 
     const failedAt = this.failedAt.get(countryCode);
     if (failedAt !== undefined && this.now() - failedAt < this.cooldownMs) return cached;
@@ -61,9 +61,12 @@ export class CountryStatisticsService {
    */
   async cached(countryCode: string): Promise<StoredCountryStatistics | null> {
     const cached = await this.repository.find(countryCode);
-    const maxAge = isReferenceArea(countryCode) ? this.areaMaxAgeMs : this.maxAgeMs;
-    if (!cached || this.now() - Date.parse(cached.fetchedAt) >= maxAge) void this.get(countryCode).catch(() => null);
+    if (!cached || !this.isFresh(cached, countryCode)) void this.get(countryCode).catch(() => null);
     return cached;
+  }
+
+  private isFresh({ fetchedAt }: StoredCountryStatistics, countryCode: string): boolean {
+    return this.now() - Date.parse(fetchedAt) < (isReferenceArea(countryCode) ? this.areaMaxAgeMs : this.maxAgeMs);
   }
 
   private async refresh(countryCode: string, previous: StoredCountryStatistics | null): Promise<StoredCountryStatistics | null> {

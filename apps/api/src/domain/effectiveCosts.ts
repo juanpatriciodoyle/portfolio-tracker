@@ -9,7 +9,7 @@ import {
   type CostBasis,
   type FixedCostCategory,
 } from '../contracts/vocabulary';
-import { MONTHS_PER_PAYMENT, isActiveOn, type FixedCost } from './fixedCosts';
+import { isActiveOn, twelfthsPerMonth, type FixedCost } from './fixedCosts';
 import { roundHalfAwayFromZero } from './money';
 
 /** A rate the person declared for a living phase, with the name they gave it. */
@@ -154,7 +154,7 @@ export function effectiveMonthlyCosts(input: {
 
     for (const cost of running) {
       if (cost.category !== category || isSupersededByBills(cost, ofCategory)) continue;
-      total.share = addShares(total.share, shareOf(cost.amountMinor * (MONTHS_PER_YEAR / MONTHS_PER_PAYMENT[cost.cadence]), MONTHS_PER_YEAR));
+      total.share = addShares(total.share, shareOf(twelfthsPerMonth(cost), MONTHS_PER_YEAR));
       total.declared = true;
     }
   }

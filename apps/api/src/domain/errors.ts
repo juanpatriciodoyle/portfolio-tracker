@@ -1,3 +1,5 @@
+import type { TransactionType } from '../contracts/transaction';
+
 /** Business-rule failures. Each carries a stable `code` so outer layers can map it without string matching. */
 export abstract class DomainError extends Error {
   abstract readonly code: string;
@@ -80,7 +82,7 @@ export class TransactionRequiredByLaterError extends DomainError {
   readonly code = 'TRANSACTION_REQUIRED_BY_LATER';
 
   constructor(
-    readonly dependent: { readonly id: string; readonly type: 'BOUGHT' | 'SOLD' | 'DEPOSIT' | 'WITHDRAWAL'; readonly symbol: string; readonly date: string }
+    readonly dependent: { readonly id: string; readonly type: TransactionType; readonly symbol: string; readonly date: string }
   ) {
     super(`Another transaction depends on this one (${dependent.type} ${dependent.symbol}, ${dependent.date}), so it cannot be changed this way.`);
   }

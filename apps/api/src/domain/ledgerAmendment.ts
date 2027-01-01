@@ -1,6 +1,7 @@
+import { calendarDateOf } from './calendarDate';
 import { cashEffect, HALF_CENT, type CashEntry } from './cashLedger';
 import { InsufficientCashError, InsufficientHoldingsError, TransactionRequiredByLaterError } from './errors';
-import { roundUnits } from './holdingLedger';
+import { isTrade, roundUnits } from './holdingLedger';
 import { planTransaction, totalAmountOf, type NewPosition, type NewRealizedGain, type PositionChange, type TransactionCommand } from './transactionPlan';
 
 /** One transaction of the ledger, as stored. */
@@ -29,7 +30,7 @@ export interface TransactionChange {
 
 /** The transaction with the correction applied; the total is recalculated, and a field that means nothing for its kind is left alone. */
 export function amendedRow(row: LedgerRow, change: TransactionChange): LedgerRow {
-  const tradesUnits = row.type === 'BOUGHT' || row.type === 'SOLD';
+  const tradesUnits = isTrade(row);
   const amount = change.amount ?? row.amount;
   const fee = change.fee ?? row.fee;
   return {
@@ -50,8 +51,6 @@ export const earliestAffectedDay = (before: LedgerRow, after: LedgerRow | null):
 
 const time = (row: LedgerRow) => row.date.getTime();
 const bySequence = (a: LedgerRow, b: LedgerRow) => a.createdAt.getTime() - b.createdAt.getTime();
-const isTrade = (row: LedgerRow) => row.type === 'BOUGHT' || row.type === 'SOLD';
-const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 /** On one instant a purchase comes before a sale: what is bought and sold the same day is in that order. */
 const buysFirst = (a: LedgerRow, b: LedgerRow) => Number(b.type === 'BOUGHT') - Number(a.type === 'BOUGHT');
 
@@ -121,7 +120,7 @@ export function assertAmendmentAllowed(before: readonly LedgerRow[], after: read
   if (own?.kind === 'CASH') throw new InsufficientCashError(own.currency, own.requested, own.available);
 
   const [dependent] = [...fresh].sort((a, b) => time(a.row) - time(b.row));
-  throw new TransactionRequiredByLaterError({ id: dependent.row.id, type: dependent.row.type, symbol: dependent.row.symbol, date: dayOf(dependent.row.date) });
+  throw new TransactionRequiredByLaterError({ id: dependent.row.id, type: dependent.row.type, symbol: dependent.row.symbol, date: calendarDateOf(dependent.row.date) });
 }
 
 /** What is left of one instrument once its whole history is replayed: the position still held and the profit each sale locked in. */

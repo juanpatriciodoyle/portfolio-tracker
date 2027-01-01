@@ -1,7 +1,7 @@
 import { dateRangesOverlap, type DateRange } from '../contracts/calendarDate';
 import { incomeReferenceDay } from '../contracts/incomeGaps';
 import type { CalendarDate, FixedCostCategory, PhaseStatus } from '../contracts/vocabulary';
-import { AVERAGE_DAYS_PER_MONTH, compareCalendarDates, daysInclusive } from './calendarDate';
+import { AVERAGE_DAYS_PER_MONTH, compareCalendarDates, daysInclusive, lastDayLived } from './calendarDate';
 import { InvalidLivingPhaseError } from './errors';
 import { effectiveMonthlyCosts, type BilledCost, type CategoryCost } from './effectiveCosts';
 import { baselineSavingsCapacity, endedCostsBurnedMinor, type FixedCost } from './fixedCosts';
@@ -62,8 +62,6 @@ export function createLivingPhase(input: LivingPhase): LivingPhase {
   return { ...input, fixedCosts: input.fixedCosts.map(createFixedCost) };
 }
 
-export type { DateRange };
-
 const byStartThenId = (a: DateRange & { id: string }, b: DateRange & { id: string }) =>
   compareCalendarDates(a.startDate, b.startDate) || compareCalendarDates(a.id, b.id);
 
@@ -100,8 +98,7 @@ export function phaseStatus(phase: DateRange, asOf: CalendarDate): PhaseStatus {
 /** Average months lived in a phase up to the as-of day, counting both ends; 0 before it starts. */
 export function phaseMonths(phase: DateRange, asOf: CalendarDate): number {
   if (asOf < phase.startDate) return 0;
-  const lastDay = phase.endDate !== null && phase.endDate < asOf ? phase.endDate : asOf;
-  return daysInclusive(phase.startDate, lastDay) / AVERAGE_DAYS_PER_MONTH;
+  return daysInclusive(phase.startDate, lastDayLived(phase, asOf)) / AVERAGE_DAYS_PER_MONTH;
 }
 
 export interface TimelineEntry {
@@ -139,6 +136,9 @@ function declaredCostsOf(phase: LivingPhase) {
   }));
 }
 
+const monthlyOf = (byCategory: Readonly<Record<FixedCostCategory, CategoryCost>>) =>
+  Object.fromEntries(Object.entries(byCategory).map(([category, { monthlyMinor }]) => [category, monthlyMinor])) as Record<FixedCostCategory, number>;
+
 /**
  * A phase's monthly picture: what comes in on the as-of day (the phase's own first or last day when it is
  * upcoming or past) and what each category costs per month, declared rates and bills together.
@@ -162,7 +162,7 @@ export function phaseSnapshot(
     monthlyFixedCostsMinor: costs.monthlyFixedCostsMinor,
     savingsCapacityMinor: capacityMinor,
     savingsRate,
-    fixedCostsByCategoryMinor: Object.fromEntries(byCategory.map(([category, cost]) => [category, cost.monthlyMinor])) as Record<FixedCostCategory, number>,
+    fixedCostsByCategoryMinor: monthlyOf(costs.byCategory),
     costBasisByCategory: Object.fromEntries(
       byCategory.map(([category, { basis, billCount }]) => [category, { basis, billCount }])
     ) as TimelineEntry['costBasisByCategory'],
@@ -171,8 +171,7 @@ export function phaseSnapshot(
 
 /** What each category costs per month when only the declared rates count and no bill has replaced them. */
 function declaredMonthlyByCategory(phase: LivingPhase, asOf: CalendarDate): Record<FixedCostCategory, number> {
-  const { byCategory } = effectiveMonthlyCosts({ declared: declaredCostsOf(phase), bills: [], asOf });
-  return Object.fromEntries(Object.entries(byCategory).map(([category, { monthlyMinor }]) => [category, monthlyMinor])) as Record<FixedCostCategory, number>;
+  return monthlyOf(effectiveMonthlyCosts({ declared: declaredCostsOf(phase), bills: [], asOf }).byCategory);
 }
 
 /** The chapters of a life, oldest first, each with its monthly burn, savings capacity and totals so far. */

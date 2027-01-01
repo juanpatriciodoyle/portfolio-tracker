@@ -1,4 +1,5 @@
 import type { LedgerRow } from './ledgerAmendment';
+import { toCents } from './money';
 import { rebuildInstrument } from './ledgerAmendment';
 import { totalAmountOf, type NewPosition, type NewRealizedGain, type TransactionCommand } from './transactionPlan';
 
@@ -34,8 +35,6 @@ export interface DemoTransaction extends Omit<TransactionCommand, 'paidWithCash'
   readonly notes?: string;
 }
 
-const cents = (value: number) => Math.round(value * 100) / 100;
-
 function entry(type: DemoTransaction['type'], day: string, instrument: Instrument, quantity: number, amount: number, fee: number, notes?: string): DemoTransaction {
   return { type, ...instrument, quantity, amount, fee, totalAmount: totalAmountOf(type, amount, fee), currency: DEMO_CURRENCY, date: new Date(`${day}T10:00:00.000Z`), ...(notes ? { notes } : {}) };
 }
@@ -45,8 +44,8 @@ const deposit = (day: string, amount: number, name = 'Monthly savings') => entry
 const withdrawal = (day: string, amount: number, name: string) => entry('WITHDRAWAL', day, cash(name), 1, amount, 0);
 /** A dividend is something the holdings earned, not money the person put in: the note is what tells them apart. */
 const dividend = (day: string, amount: number, from: string) => entry('DEPOSIT', day, cash(`${from} dividend`), 1, amount, 0, `Dividend from ${from}`);
-const buy = (day: string, instrument: Instrument, quantity: number, price: number, fee = 1) => entry('BOUGHT', day, instrument, quantity, cents(quantity * price), fee);
-const sell = (day: string, instrument: Instrument, quantity: number, price: number, fee = 2) => entry('SOLD', day, instrument, quantity, cents(quantity * price), fee);
+const buy = (day: string, instrument: Instrument, quantity: number, price: number, fee = 1) => entry('BOUGHT', day, instrument, quantity, toCents(quantity * price), fee);
+const sell = (day: string, instrument: Instrument, quantity: number, price: number, fee = 2) => entry('SOLD', day, instrument, quantity, toCents(quantity * price), fee);
 
 export const DEMO_TRANSACTIONS: readonly DemoTransaction[] = [
   // --- Residency in Zaragoza: a little each quarter ---

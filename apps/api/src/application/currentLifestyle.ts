@@ -1,10 +1,10 @@
-import type { CalendarDate } from '../contracts';
+import type { CalendarDate, CapitalHorizonGap } from '../contracts';
 import { phaseSnapshot, phaseStatus } from '../domain/livingPhase';
 import type { LoadedPhase } from './livingPhaseService';
 
 export type CurrentLifestyle =
   | { readonly gap: null; readonly snapshot: ReturnType<typeof phaseSnapshot> }
-  | { readonly gap: 'NO_CURRENT_PHASE' | 'CURRENCY_MISMATCH'; readonly snapshot: null };
+  | { readonly gap: CapitalHorizonGap; readonly snapshot: null };
 
 /**
  * The monthly picture of the living phase being lived on `asOf`, if it can be set against money held in

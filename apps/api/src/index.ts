@@ -83,15 +83,13 @@ app.use('/api', createHealthRouter({ checkDatabase: async () => void (await db.$
 // What the sign-in screen needs to know before anyone is signed in.
 app.use('/api', createAppConfigRouter({ demoEnabled: config.enableDemo, captchaSiteKey: config.hcaptcha?.siteKey ?? null, contactEmail: config.contactEmail }));
 
-// The sea game's crípticos, while the game is on trial: never in production. Their sites are asked one at a time, in this order.
-if (config.nodeEnv !== 'production') {
-  const cripticos = new CripticoService(
-    [new CripticoArSource(), new CripticoComArSource(), new CripticoOrgSource()],
-    () => new Date(),
-    (source, error) => log.warn('criptico_unread', { source, error: errorName(error) })
-  );
-  app.use('/api', createCripticoRouter(cripticos));
-}
+// The sea game's crípticos, public. Their sites are asked one at a time, in this order.
+const cripticos = new CripticoService(
+  [new CripticoArSource(), new CripticoComArSource(), new CripticoOrgSource()],
+  () => new Date(),
+  (source, error) => log.warn('criptico_unread', { source, error: errorName(error) })
+);
+app.use('/api', createCripticoRouter(cripticos, new SlidingWindowRateLimiter({ limit: 30, windowMs: 10 * 60 * 1000, now: Date.now })));
 
 // A demo guest's session is only as good as the guest's account: erased (signed out, or the hour is over) means the token stops working at once.
 const guestAccounts = new PrismaGuestAccounts(db);
@@ -117,17 +115,19 @@ const auth = new AuthService({
 // Deleting an account, or taking someone off a guest list, ends the sessions already open, not only the next sign-in.
 app.use('/api', accountGate((userId) => auth.mayKeepSession(userId)));
 
-// Profile, living phases and fixed costs (field-level encrypted; see routes/profileFeature.ts).
-const { benchmarkRefresher, profileServices } = mountProfileFeature(app, {
-  encryptionKey: config.profileEncryptionKey,
-  prisma: db,
-});
-
-// The original portfolio endpoints; every one acts for the bearer-token holder only.
 // Amounts, instruments and daily readings are sealed with the profile's key, which only the environment holds.
 const portfolioSeal = PortfolioSeal.fromKey(config.profileEncryptionKey);
 const inflation = createInflationService(db);
 const portfolio = createPortfolioService(db, portfolioSeal, marketPrices, inflation);
+
+// Profile, living phases and fixed costs (field-level encrypted; see routes/profileFeature.ts).
+const { benchmarkRefresher, profileServices } = mountProfileFeature(app, {
+  encryptionKey: config.profileEncryptionKey,
+  prisma: db,
+  portfolio,
+});
+
+// The original portfolio endpoints; every one acts for the bearer-token holder only.
 app.use('/api', createPortfolioRouter(createPrismaPortfolioDeps(db, portfolio, portfolioSeal, inflation)));
 
 // The human check before a Google sign-in (the way accounts are created): only where hCaptcha is configured. The demo is not guarded.

@@ -1,6 +1,9 @@
 import { cashBalances, moneyPutIn, totalCash, type CashEntry } from './cashLedger';
 import { DEMO_REFERENCE_INDEX } from './demoPortfolio';
 import type { PortfolioSnapshot } from './portfolioSnapshots';
+import { calendarDateOf, epochDay } from './calendarDate';
+import { isTrade } from './holdingLedger';
+import { toCents } from './money';
 
 /**
  * DEMO ONLY. Real accounts have a history only from the day they sign up, because only readings really taken are kept. A demo
@@ -37,14 +40,12 @@ const DAILY_DAYS = 60;
 const WEEK = 7;
 const MS_PER_DAY = 86_400_000;
 
-const dayNumber = (day: string): number => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / MS_PER_DAY;
-const dayOf = (number: number): string => new Date(number * MS_PER_DAY).toISOString().slice(0, 10);
-const cents = (value: number) => Math.round(value * 100) / 100;
+const dayOf = (number: number): string => calendarDateOf(new Date(number * MS_PER_DAY));
 
 /** The days the history has a reading for: weekly from the start, then every day for the last two months, always ending on `endDay`. */
 export function demoHistoryDays(startDay: string, endDay: string): string[] {
-  const start = dayNumber(startDay);
-  const end = dayNumber(endDay);
+  const start = epochDay(startDay);
+  const end = epochDay(endDay);
   if (start > end) return [];
   const days = new Set<number>([start, end]);
   const firstDaily = end - (DAILY_DAYS - 1);
@@ -102,7 +103,7 @@ const volatilityOf = (assetClass: string, sector: string): number => {
 
 const INDEX_VOLATILITY = 0.03;
 
-const dayOfEntry = (entry: DemoLedgerEntry): number => dayNumber(entry.date.toISOString().slice(0, 10));
+const dayOfEntry = (entry: DemoLedgerEntry): number => epochDay(calendarDateOf(entry.date));
 
 /**
  * The illustrative readings of one demo guest, oldest first. Pure: the end day, the end prices and the exchange table arrive as
@@ -110,14 +111,14 @@ const dayOfEntry = (entry: DemoLedgerEntry): number => dayNumber(entry.date.toIS
  * so the last reading agrees with the live ones when the end prices are today's.
  */
 export function demoSnapshotHistory(input: DemoHistoryInput): PortfolioSnapshot[] {
-  const endNumber = dayNumber(input.endDay);
+  const endNumber = epochDay(input.endDay);
   const ledger = input.ledger.filter((entry) => dayOfEntry(entry) <= endNumber).sort((a, b) => a.date.getTime() - b.date.getTime());
   if (ledger.length === 0) return [];
 
-  const startDay = ledger[0].date.toISOString().slice(0, 10);
+  const startDay = calendarDateOf(ledger[0].date);
   const paths = new Map<string, (day: number) => number>();
-  for (const symbol of new Set(ledger.filter((entry) => entry.type === 'BOUGHT' || entry.type === 'SOLD').map((entry) => entry.symbol))) {
-    const trades = ledger.filter((entry) => entry.symbol === symbol && (entry.type === 'BOUGHT' || entry.type === 'SOLD') && entry.quantity > 0);
+  for (const symbol of new Set(ledger.filter(isTrade).map((entry) => entry.symbol))) {
+    const trades = ledger.filter((entry) => entry.symbol === symbol && isTrade(entry) && entry.quantity > 0);
     const anchors: PriceAnchor[] = trades.map((entry) => ({ day: dayOfEntry(entry), price: entry.amount / entry.quantity }));
     const endPrice = input.endPrices[symbol];
     if (endPrice !== undefined && Number.isFinite(endPrice) && endPrice > 0) anchors.push({ day: endNumber, price: endPrice });
@@ -125,7 +126,7 @@ export function demoSnapshotHistory(input: DemoHistoryInput): PortfolioSnapshot[
   }
   const indexPath = demoPricePath(
     [
-      { day: dayNumber(startDay), price: DEMO_REFERENCE_INDEX.startPrice },
+      { day: epochDay(startDay), price: DEMO_REFERENCE_INDEX.startPrice },
       { day: endNumber, price: input.indexEndPrice },
     ],
     INDEX_VOLATILITY,
@@ -137,7 +138,7 @@ export function demoSnapshotHistory(input: DemoHistoryInput): PortfolioSnapshot[
   let next = 0;
 
   return demoHistoryDays(startDay, input.endDay).map((day): PortfolioSnapshot => {
-    const today = dayNumber(day);
+    const today = epochDay(day);
     while (next < ledger.length && dayOfEntry(ledger[next]) <= today) {
       const entry = ledger[next];
       applied.push(entry);
@@ -152,10 +153,10 @@ export function demoSnapshotHistory(input: DemoHistoryInput): PortfolioSnapshot[
     return {
       day,
       currency: input.currency,
-      totalValue: cents(cash + holdings),
-      holdingsValue: cents(holdings),
-      cash: cents(cash),
-      moneyPutIn: cents(moneyPutIn(applied)),
+      totalValue: toCents(cash + holdings),
+      holdingsValue: toCents(holdings),
+      cash: toCents(cash),
+      moneyPutIn: toCents(moneyPutIn(applied)),
       benchmarkPrice: Math.round(indexPath(today) * 10_000) / 10_000,
     };
   });

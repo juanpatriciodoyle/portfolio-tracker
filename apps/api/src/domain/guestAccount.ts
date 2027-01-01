@@ -10,6 +10,3 @@ export const MAX_LIVE_GUESTS = 50;
 
 /** When a guest session that began at `startedAt` ends. */
 export const guestSessionEnd = (startedAt: Date): Date => new Date(startedAt.getTime() + GUEST_SESSION_MS);
-
-/** An account that expires exactly at `now` has expired. */
-export const hasExpired = (expiresAt: Date, now: Date): boolean => expiresAt.getTime() <= now.getTime();

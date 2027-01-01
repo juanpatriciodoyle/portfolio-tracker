@@ -1,6 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { verifyToken } from '../lib/auth';
 import { refuse } from './auth';
+import { sessionOf } from './http';
 
 /**
  * A real account's session is only good while the account exists and, where there is a guest list, its owner is on it:
@@ -9,9 +9,7 @@ import { refuse } from './auth';
  */
 export function accountGate(mayKeepSession: (userId: string) => Promise<boolean>): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
-    const header = req.headers.authorization;
-    const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined;
-    const session = token ? verifyToken(token) : null;
+    const session = sessionOf(req);
     if (!session || session.guest) return next();
     mayKeepSession(session.userId).then(
       (allowed) => (allowed ? next() : refuse(res, 'SESSION_REVOKED')),

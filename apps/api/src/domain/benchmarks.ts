@@ -1,3 +1,4 @@
+import type { HousingBurdenDto, IncomePercentileDto } from '../contracts/benchmark';
 import { currencyExponent } from './documentExtraction/currencies';
 
 /** A published point of an income distribution: the value (minor units per period) at a percentile. */
@@ -13,7 +14,7 @@ export interface DistributionPoint {
  */
 export interface IncomeDistribution {
   readonly period: 'MONTH' | 'YEAR';
-  readonly basis: 'EQUIVALISED' | 'PER_CAPITA';
+  readonly basis: IncomePercentileDto['basis'];
   readonly points: readonly DistributionPoint[];
 }
 
@@ -31,7 +32,7 @@ export function incomePerPerson(householdIncomeMinor: number, household: Househo
 }
 
 /** 'EXACT' is a position between two published points; the others only say the income is beyond the published range. */
-export type PercentileBound = 'EXACT' | 'AT_MOST' | 'AT_LEAST';
+export type PercentileBound = IncomePercentileDto['bound'];
 
 export interface IncomePercentile {
   readonly percentile: number;
@@ -102,7 +103,7 @@ const SIMILAR_SHARE_POINTS = 2;
 
 export interface ShareComparison {
   readonly differencePoints: number;
-  readonly verdict: 'LOWER' | 'SIMILAR' | 'HIGHER';
+  readonly verdict: HousingBurdenDto['verdict'];
 }
 
 export function compareShare(yourShare: number, typicalShare: number): ShareComparison {

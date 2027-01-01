@@ -1,8 +1,9 @@
+import type { TransactionType } from '../contracts/transaction';
 import { InsufficientCashError } from './errors';
 
 /** The part of a transaction that moves cash or the money a person put in. */
 export interface CashEntry {
-  readonly type: 'BOUGHT' | 'SOLD' | 'DEPOSIT' | 'WITHDRAWAL';
+  readonly type: TransactionType;
   readonly amount: number;
   readonly fee: number;
   readonly currency: string;

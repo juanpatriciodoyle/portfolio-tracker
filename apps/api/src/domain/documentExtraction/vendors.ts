@@ -1,8 +1,6 @@
-import { KNOWN_VENDORS, type KnownVendor } from '../../contracts/vendorDictionary';
+import type { KnownVendor } from '../../contracts/vendorDictionary';
 import { knownVendorsIn } from '../../contracts/vendorMatching';
 import { cleanLines } from './text';
-
-export { KNOWN_VENDORS, type KnownVendor };
 
 /** Where, in lines from the top, the sender normally signs the bill. */
 const HEADER_LINES = 12;

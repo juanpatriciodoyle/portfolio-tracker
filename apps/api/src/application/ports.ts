@@ -1,6 +1,7 @@
 import type { BillingCadence, CalendarDate, CostCadence, FixedCostCategory, FxRateSource, HousingTenure } from '../contracts/vocabulary';
 import type { BenchmarkSource } from '../contracts/benchmark';
 import type { Criptico } from '../contracts/criptico';
+import type { TransactionType } from '../contracts/transaction';
 import type { InflationCountry, InflationReading } from '../contracts/inflation';
 import type { DistributionPoint, IncomeDistribution } from '../domain/benchmarks';
 import type { FxRates } from '../domain/phaseComparison';
@@ -337,7 +338,7 @@ export interface TickerSearch {
 /** A transaction as persisted. Amounts are in `currency`; cash and money put in are replayed from these, never stored. */
 export interface StoredTransaction {
   readonly id: string;
-  readonly type: 'BOUGHT' | 'SOLD' | 'DEPOSIT' | 'WITHDRAWAL';
+  readonly type: TransactionType;
   readonly symbol: string;
   readonly name: string | null;
   readonly assetClass: string;

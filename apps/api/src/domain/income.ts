@@ -1,5 +1,6 @@
 import type { CalendarDate } from '../contracts/vocabulary';
-import { addDays, AVERAGE_DAYS_PER_MONTH, daysInclusive } from '../contracts/calendarDate';
+import type { IncomeEndReason, IncomeStreamDto } from '../contracts/livingPhase';
+import { addDays, AVERAGE_DAYS_PER_MONTH, daysInclusive, lastDayLived } from './calendarDate';
 import { roundHalfAwayFromZero } from './money';
 
 /**
@@ -14,9 +15,9 @@ export interface IncomeStream {
   /** null means the stream is still paying. */
   readonly endDate: CalendarDate | null;
   /** A one-time deposit (a benefit) is paid on `startDate` only; absent means it pays every month. */
-  readonly kind?: 'MONTHLY' | 'ONE_TIME';
+  readonly kind?: IncomeStreamDto['kind'];
   /** Why the job ended: a label for the person, never used in a calculation. */
-  readonly endReason?: 'LAID_OFF' | 'QUIT' | 'CONTRACT_FINISHED' | 'OTHER';
+  readonly endReason?: IncomeEndReason;
 }
 
 /** The days a phase was lived, which is where income is counted. */
@@ -36,8 +37,17 @@ export function monthlyIncomeOn(streams: readonly IncomeStream[], day: CalendarD
   return streams.filter((stream) => isActiveOn(stream, day)).reduce((total, { amountMinor }) => total + amountMinor, 0);
 }
 
-/** The last day counted for a phase: the day it ended, or the as-of day while it lasts. */
-const lastDayCounted = (span: IncomeSpan, asOf: CalendarDate) => (span.endDate !== null && span.endDate < asOf ? span.endDate : asOf);
+/** The days from `from` to `until` on which what is earned can change: where a dated range begins, and the day after one ends. */
+function stretchStarts(from: CalendarDate, ranges: readonly { startDate: CalendarDate; endDate: CalendarDate | null }[], until: CalendarDate = NEVER): CalendarDate[] {
+  const starts = new Set<CalendarDate>([from]);
+  for (const { startDate, endDate } of ranges) {
+    if (startDate > from && startDate <= until) starts.add(startDate);
+    if (endDate === null) continue;
+    const dayAfter = addDays(endDate, 1);
+    if (dayAfter > from && dayAfter <= until) starts.add(dayAfter);
+  }
+  return [...starts].sort();
+}
 
 /**
  * What was earned from the first day of the phase up to the as-of day (or the day it ended): each stretch of
@@ -45,19 +55,14 @@ const lastDayCounted = (span: IncomeSpan, asOf: CalendarDate) => (span.endDate !
  * deposit paid inside the stay, once.
  */
 export function earnedIncomeMinor(span: IncomeSpan & { readonly streams: readonly IncomeStream[] }, asOf: CalendarDate): number {
-  const lastDay = lastDayCounted(span, asOf);
+  const lastDay = lastDayLived(span, asOf);
   if (lastDay < span.startDate) return 0;
 
   const monthly = span.streams.filter((stream) => !isOneTime(stream));
   const oneTime = span.streams.filter(isOneTime).filter(({ startDate }) => startDate >= span.startDate && startDate <= lastDay);
   const deposited = oneTime.reduce((total, { amountMinor }) => total + amountMinor, 0);
 
-  const breaks = new Set<CalendarDate>([span.startDate]);
-  for (const { startDate, endDate } of monthly) {
-    if (startDate > span.startDate && startDate <= lastDay) breaks.add(startDate);
-    if (endDate !== null && addDays(endDate, 1) > span.startDate && addDays(endDate, 1) <= lastDay) breaks.add(addDays(endDate, 1));
-  }
-  const starts = [...breaks].sort();
+  const starts = stretchStarts(span.startDate, monthly, lastDay);
 
   const monthFractions = starts.reduce((total, start, index) => {
     const end = index + 1 < starts.length ? addDays(starts[index + 1], -1) : lastDay;
@@ -68,7 +73,7 @@ export function earnedIncomeMinor(span: IncomeSpan & { readonly streams: readonl
 
 /** What was earned in an average month of the stay: the total over the months lived, gaps included. 0 before the phase starts. */
 export function averageMonthlyIncomeMinor(span: IncomeSpan & { readonly streams: readonly IncomeStream[] }, asOf: CalendarDate): number {
-  const lastDay = lastDayCounted(span, asOf);
+  const lastDay = lastDayLived(span, asOf);
   if (lastDay < span.startDate) return 0;
   const months = daysInclusive(span.startDate, lastDay) / AVERAGE_DAYS_PER_MONTH;
   return roundHalfAwayFromZero(earnedIncomeMinor(span, asOf) / months);
@@ -92,12 +97,7 @@ export function streamsFromLegacyIncome(legacy: LegacyIncome): IncomeStream[] {
       .reduce<(typeof legacy.changes)[number] | undefined>((latest, change) => (latest === undefined || change.startDate > latest.startDate ? change : latest), undefined);
   const amountOn = (day: CalendarDate) => changeOn(day)?.amountMinor ?? legacy.baseMinor;
 
-  const breaks = new Set<CalendarDate>([legacy.startDate]);
-  for (const { startDate, endDate } of legacy.changes) {
-    if (startDate > legacy.startDate) breaks.add(startDate);
-    if (endDate !== null && addDays(endDate, 1) > legacy.startDate) breaks.add(addDays(endDate, 1));
-  }
-  const starts = [...breaks].sort();
+  const starts = stretchStarts(legacy.startDate, legacy.changes);
 
   const segments = starts.map((start, index) => ({
     startDate: start,
