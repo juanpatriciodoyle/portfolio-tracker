@@ -10,6 +10,7 @@ import { PRIVACY_PATH } from '../lib/privacyPath';
 import LanguageSelector from '../i18n/LanguageSelector';
 import { useTranslation } from '../i18n/useTranslation';
 import type { SignedInUserDto } from '../contracts';
+import DownloadBoundary from './DownloadBoundary';
 import GoogleSignIn from './GoogleSignIn';
 import HumanCheck from './HumanCheck';
 import type { SeaScreen } from './login/sea/SeaGame';
@@ -19,8 +20,8 @@ import './login/login.css';
 
 /** Decoration: it arrives after the way in is on screen, and a signed-in visit never downloads it. */
 const LoginBackdrop = lazy(() => import('./login/LoginBackdrop'));
-/** The background on trial. Only a development build can switch it on, so a production build does not carry it. */
-const SeaBackdrop = import.meta.env.DEV ? lazy(() => import('./login/sea/SeaBackdrop')) : null;
+/** The background on trial: nothing of it is fetched until it is switched on. */
+const SeaBackdrop = lazy(() => import('./login/sea/SeaBackdrop'));
 
 interface LoginModalProps {
   onSuccess: (user: SignedInUserDto) => void;
@@ -34,9 +35,8 @@ interface LoginModalProps {
 export default function LoginModal({ onSuccess }: LoginModalProps) {
   const { t } = useTranslation();
   const { pending: isLoading, error, notice, setError, withGoogleToken, withPasskey, asGuest } = useSignIn(onSuccess);
-  const { canChoose, background, toggle: toggleBackground } = useLoginBackground();
-  // The build sees that production can never have it, and drops what only it needs.
-  const Sea = import.meta.env.DEV && background === 'sea' ? SeaBackdrop : null;
+  const { background, toggle: toggleBackground } = useLoginBackground();
+  const Sea = background === 'sea' ? SeaBackdrop : null;
   // The scene on trial lifts the words and the card to invite, and takes the whole window to be played.
   const [screen, setScreen] = useState<SeaScreen>('rest');
   const playing = Sea !== null && screen === 'playing';
@@ -57,12 +57,14 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
   return (
     <div className={['login', Sea && 'login--sea', Sea && screen === 'invited' && 'is-invited', playing && 'is-playing'].filter(Boolean).join(' ')}>
       {!Sea && (
-        <Suspense fallback={null}>
-          <LoginBackdrop />
-        </Suspense>
+        <DownloadBoundary fallback={null}>
+          <Suspense fallback={null}>
+            <LoginBackdrop />
+          </Suspense>
+        </DownloadBoundary>
       )}
       <div className="login__language" inert={playing}>
-        {canChoose && <Switch checked={background === 'sea'} label={t('login.newBackground')} onChange={toggleBackground} />}
+        <Switch checked={background === 'sea'} label={t('login.newBackground')} onChange={toggleBackground} />
         <LanguageSelector />
       </div>
 
@@ -167,9 +169,11 @@ export default function LoginModal({ onSuccess }: LoginModalProps) {
 
       {/* After the way in, so that Tab reaches the sign-in first. */}
       {Sea && (
-        <Suspense fallback={null}>
-          <Sea onScreen={setScreen} />
-        </Suspense>
+        <DownloadBoundary fallback={null}>
+          <Suspense fallback={null}>
+            <Sea onScreen={setScreen} />
+          </Suspense>
+        </DownloadBoundary>
       )}
     </div>
   );

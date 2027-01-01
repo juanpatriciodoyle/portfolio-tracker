@@ -42,6 +42,10 @@ vi.mock('../login/sea/stage', () => ({
   },
 }));
 
+/** The clay the people are made of: fetched with the game. A test can keep it on the way. */
+const clay = vi.hoisted(() => ({ arrived: Promise.resolve() }));
+vi.mock('../login/sea/models/clay', () => ({ loadClay: () => clay.arrived }));
+
 /** A screen for which exactly these media queries match. */
 const screenWith = (...matching: string[]) =>
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: matching.includes(query), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
@@ -108,6 +112,21 @@ describe('where it cannot be played', () => {
     expect(container.querySelector('.sea-still__moon path')?.getAttribute('d')).toMatch(/^M 0 -25 A/);
     expect(container.querySelector('canvas')).toBeNull();
     expect(stage.made).toBe(0);
+  });
+});
+
+// First of the game's tests: it is loaded once, and this is the load.
+describe('the game on its way', () => {
+  it('stays a picture until the clay has arrived, and builds no stage before', async () => {
+    let arrive = () => {};
+    clay.arrived = new Promise((done) => (arrive = done));
+    const { container } = render(<SeaBackdrop />);
+    await wait(500);
+    expect(container.querySelector('.sea-still')).not.toBeNull();
+    expect(stage.made).toBe(0);
+    await act(async () => arrive());
+    await waitFor(() => expect(container.querySelector('canvas')).not.toBeNull(), { timeout: 5000 });
+    expect(stage.made).toBe(1);
   });
 });
 

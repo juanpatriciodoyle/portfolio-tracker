@@ -53,17 +53,21 @@ vi.mock('@simplewebauthn/browser', () => ({
   startRegistration: vi.fn(),
 }));
 
-// The sea says what it needs of the screen; what it draws is tested with it.
+// The sea says what it needs of the screen; what it draws is tested with it. `lost` stands for a download that fails.
+const sea = vi.hoisted(() => ({ lost: false }));
 vi.mock('../login/sea/SeaBackdrop', () => ({
-  default: ({ onScreen }: { onScreen: (screen: string) => void }) => (
-    <>
-      {['rest', 'invited', 'playing'].map((screen) => (
-        <button key={screen} type="button" onClick={() => onScreen(screen)}>
-          sea {screen}
-        </button>
-      ))}
-    </>
-  ),
+  default: ({ onScreen }: { onScreen: (screen: string) => void }) => {
+    if (sea.lost) throw new Error('Failed to fetch dynamically imported module');
+    return (
+      <>
+        {['rest', 'invited', 'playing'].map((screen) => (
+          <button key={screen} type="button" onClick={() => onScreen(screen)}>
+            sea {screen}
+          </button>
+        ))}
+      </>
+    );
+  },
 }));
 
 const ANA = { id: 'u1', email: 'ana@example.com', name: 'Ana', country: 'Spain', isAdmin: false, hasPasskey: false, isGuest: false };
@@ -442,7 +446,11 @@ describe('LoginModal: the human check', () => {
 describe('the background on trial', () => {
   const trial = () => screen.queryByRole('switch', { name: 'New background' });
 
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    sea.lost = false;
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
 
   it('starts on the current background, switches to the new one and remembers it', () => {
     const { container, unmount } = render(<LoginModal onSuccess={() => undefined} />);
@@ -497,12 +505,26 @@ describe('the background on trial', () => {
     expect(container.querySelector('.login__content')!.compareDocumentPosition(sea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('cannot be reached outside development, whatever was remembered', () => {
-    localStorage.setItem('login.background', 'sea');
+  it('is offered in a production build too', async () => {
     vi.stubEnv('DEV', false);
+    localStorage.setItem('login.background', 'sea');
     const { container } = render(<LoginModal onSuccess={() => undefined} />);
 
-    expect(trial()).toBeNull();
-    expect(container.querySelector('.login')).not.toHaveClass('login--sea');
+    expect(trial()).toHaveAttribute('aria-checked', 'true');
+    expect(container.querySelector('.login')).toHaveClass('login--sea');
+    expect(await screen.findByRole('button', { name: 'sea rest' })).toBeInTheDocument();
+  });
+
+  it('keeps the way in, over a plain background, when it cannot be downloaded', async () => {
+    sea.lost = true;
+    localStorage.setItem('login.background', 'sea');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(<LoginModal onSuccess={() => undefined} />);
+
+    await waitFor(() => expect(errors).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'sea rest' })).toBeNull();
+    expect(screen.getByRole('button', { name: /google/i })).toBeEnabled();
+    fireEvent.click(trial()!);
+    expect(trial()).toHaveAttribute('aria-checked', 'false');
   });
 });

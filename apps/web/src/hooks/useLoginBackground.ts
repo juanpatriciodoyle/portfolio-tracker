@@ -12,12 +12,8 @@ function remembered(): LoginBackground {
   }
 }
 
-/**
- * Which background the sign-in screen draws, while the new one is on trial. Only a development build can choose it:
- * visitors get the current one.
- */
+/** Which background the sign-in screen draws, while the new one is on trial: the current one until it is switched. */
 export function useLoginBackground() {
-  const canChoose = import.meta.env.DEV;
   const [choice, setChoice] = useState(remembered);
 
   const toggle = () => {
@@ -30,5 +26,5 @@ export function useLoginBackground() {
     }
   };
 
-  return { canChoose, background: canChoose ? choice : 'current', toggle };
+  return { background: choice, toggle };
 }

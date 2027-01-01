@@ -13,6 +13,7 @@ import type { PersonModel } from '../models/person';
 import { makeSeaBed } from '../models/seabed';
 import { rockShape } from '../models/stone';
 import { worn } from '../models/timber';
+import './openClay';
 
 vi.mock('../models/materials', async (original) => {
   const actual = await original<typeof import('../models/materials')>();

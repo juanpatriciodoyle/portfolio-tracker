@@ -8,6 +8,7 @@ import { makeCue } from '../models/cue';
 import { makeFriends } from '../models/friends';
 import { palette } from '../models/materials';
 import { GHOST_LAMP_SPOTS, makeSights, WHALE_BACK } from '../models/sights';
+import './openClay';
 
 vi.mock('../models/materials', async (original) => {
   const actual = await original<typeof import('../models/materials')>();

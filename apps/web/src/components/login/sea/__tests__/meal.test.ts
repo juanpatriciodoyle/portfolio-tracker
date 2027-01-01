@@ -12,6 +12,7 @@ import { makeHome } from '../models/home';
 import { palette } from '../models/materials';
 import { makeMeal } from '../models/meal';
 import { makePerson } from '../models/person';
+import './openClay';
 
 vi.mock('../models/materials', async (original) => {
   const actual = await original<typeof import('../models/materials')>();

@@ -12,6 +12,7 @@ import { makePerson } from '../models/person';
 import { palette } from '../models/materials';
 import { makeLowTide } from '../models/reef';
 import { waveUniforms } from '../water';
+import './openClay';
 
 vi.mock('../models/materials', async (original) => {
   const actual = await original<typeof import('../models/materials')>();

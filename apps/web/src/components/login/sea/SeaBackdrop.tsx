@@ -8,8 +8,15 @@ import still from './still.webp';
 import './still.css';
 import { tonight } from './tonight';
 
-/** The game and its 3D engine: fetched only where it can be played. */
-const SeaGame = lazy(() => import('./SeaGame'));
+/**
+ * The game and its 3D engine: fetched only where it can be played. The clay its people are made of comes with it, so
+ * that it is there before the stage is built.
+ */
+const SeaGame = lazy(async () => {
+  const [game, { loadClay }] = await Promise.all([import('./SeaGame'), import('./models/clay')]);
+  await loadClay();
+  return game;
+});
 
 function canDraw3d(): boolean {
   try {

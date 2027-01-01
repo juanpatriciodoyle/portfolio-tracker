@@ -3,18 +3,28 @@
  * dully shining material they are drawn with.
  */
 import * as THREE from 'three';
-import file from './clay.bin?inline';
+import url from './clay.bin?url';
 import { CLAY, UNIT, type Clay, type ClayHeader, type ClayPart, type Sculpted } from './clayShape';
 
 let opened: { header: ClayHeader; data: ArrayBuffer } | null = null;
 
 /** The file is our own and built with the game: it is read once and trusted. */
+export function openClay(file: ArrayBuffer): void {
+  const long = new DataView(file).getUint32(4, true);
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 8, long))) as ClayHeader;
+  opened = { header, data: file.slice(8 + long + ((4 - (long % 4)) % 4)) };
+}
+
+/** Fetches the clay, once. Nobody can be made of it before this settles. */
+export async function loadClay(): Promise<void> {
+  if (opened) return;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`The clay did not arrive: ${response.status}`);
+  openClay(await response.arrayBuffer());
+}
+
 function open(): { header: ClayHeader; data: ArrayBuffer } {
-  if (opened) return opened;
-  const bytes = Uint8Array.from(atob(file.slice(file.indexOf(',') + 1)), (letter) => letter.charCodeAt(0));
-  const long = new DataView(bytes.buffer).getUint32(4, true);
-  const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + long))) as ClayHeader;
-  opened = { header, data: bytes.buffer.slice(8 + long + ((4 - (long % 4)) % 4)) };
+  if (!opened) throw new Error('The clay has not been loaded');
   return opened;
 }
 
