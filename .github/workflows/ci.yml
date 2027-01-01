@@ -55,19 +55,15 @@ jobs:
           cd apps/api
           npm run typecheck
 
-      - name: Run Backend Tests (Jest)
-        run: |
-          cd apps/api
-          npm test
-        env:
-          JWT_SECRET: "ci_jwt_secret_key"
-          USER_HASH_SALT: "ci_hash_salt"
-
-      - name: Apply the migrations to a real database, then run the integration tests
+      # Unit and integration tests in one run, so coverage counts both; the run fails below the limits.
+      - name: Apply the migrations to a real database, then run every test with coverage
         run: |
           cd apps/api
           npx prisma migrate deploy
-          npm run test:integration
+          npm run test:coverage
+        env:
+          JWT_SECRET: "ci_jwt_secret_key"
+          USER_HASH_SALT: "ci_hash_salt"
 
       - name: Build Backend TypeScript
         run: |
@@ -108,10 +104,15 @@ jobs:
           cd apps/web
           npm ci
 
-      - name: Run Frontend Tests (Vitest)
+      - name: Lint
         run: |
           cd apps/web
-          npm test
+          npm run lint
+
+      - name: Run Frontend Tests (Vitest) with coverage
+        run: |
+          cd apps/web
+          npm run test:coverage
 
       - name: Build Frontend Vite App
         run: |

@@ -475,3 +475,14 @@ describe('the figures worked out for the screens', () => {
     expect(await repository.transactions(ALICE)).toEqual([]);
   });
 });
+
+describe('the last transaction an account can hold', () => {
+  it('is still taken', async () => {
+    const { service, repository } = build();
+    jest.spyOn(repository, 'transactionCount').mockResolvedValue(4999);
+
+    await service.recordTransaction(deposit(1));
+
+    expect(await repository.transactions(ALICE)).toHaveLength(1);
+  });
+});

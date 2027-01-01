@@ -397,3 +397,46 @@ describe('input the portfolio does not know', () => {
     expect(response.body).toEqual({ code: 'ACCOUNT_LIMIT_REACHED', error: 'One account holds at most 5,000 transactions. Delete one you no longer need to add another.' });
   });
 });
+
+describe('input that is too much', () => {
+  const trade = { type: 'BOUGHT', symbol: 'AAPL', quantity: 1, amount: 5 };
+  const send = (app: express.Express, method: 'post' | 'patch', path: string, body: object) => request(app)[method](path).set('Authorization', bearer(ALICE)).send(body);
+
+  it.each<[string, object]>([
+    ['a symbol over 40 characters', { symbol: 'A'.repeat(41) }],
+    ['a name over 200', { name: 'n'.repeat(201) }],
+    ['an asset class over 60', { assetClass: 'c'.repeat(61) }],
+    ['a region over 60', { region: 'r'.repeat(61) }],
+    ['a sector over 60', { sector: 's'.repeat(61) }],
+    ['notes over 2,000', { notes: 'n'.repeat(2001) }],
+    ['an amount no account could hold', { amount: 1e15 }],
+    ['a negative fee', { fee: -1 }],
+  ])('refuses %s when recording', async (_label, change) => {
+    const { app, calls } = build();
+
+    expect((await send(app, 'post', '/api/transactions', { ...trade, ...change })).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it.each<[string, object]>([
+    ['nothing to change', {}],
+    ['notes over 2,000', { notes: 'n'.repeat(2001) }],
+    ['an amount of zero', { amount: 0 }],
+  ])('refuses %s when correcting', async (_label, body) => {
+    const { app, calls } = build();
+
+    expect((await send(app, 'patch', '/api/transactions/t1', body)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('gives a page of 100 at most, and searches for 64 characters at most', async () => {
+    const { app, calls } = build();
+    const list = (query: string) => request(app).get(`/api/transactions?${query}`).set('Authorization', bearer(ALICE));
+
+    expect((await list('pageSize=100')).status).toBe(200);
+    expect((await list(`q=${'a'.repeat(64)}`)).status).toBe(200);
+    expect((await list(`q=${'a'.repeat(65)}`)).status).toBe(400);
+    expect((await list('page=1.5')).status).toBe(400);
+    expect(calls).toHaveLength(2);
+  });
+});

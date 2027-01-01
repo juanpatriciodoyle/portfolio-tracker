@@ -2,6 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { GuestService } from '../application/guestService';
 import { SlidingWindowRateLimiter } from '../application/limits';
+import { MAX_LIVE_GUESTS } from '../domain/guestAccount';
 import { generateToken, verifyToken } from '../lib/auth';
 import { createDemoRouter, createDisabledDemoRouter } from '../routes/demo';
 import { InMemoryGuestAccounts } from './support/inMemoryGuestAccounts';
@@ -55,6 +56,17 @@ describe('"Try the demo"', () => {
     expect(accounts.size).toBe(0);
   });
 
+  it('answers 503 DEMO_BUSY once as many guests as can be are inside', async () => {
+    const { app, accounts } = build();
+    jest.spyOn(accounts, 'countLive').mockResolvedValue(MAX_LIVE_GUESTS);
+
+    const response = await request(app).post('/api/auth/demo');
+
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({ code: 'DEMO_BUSY' });
+    expect(accounts.size).toBe(0);
+  });
+
   it('shares the sign-in limit, so the demo cannot be used to fill the database', async () => {
     const { app, accounts } = build({ attemptsAllowed: 2 });
 
@@ -70,6 +82,17 @@ describe('"Try the demo"', () => {
 });
 
 describe('leaving the demo', () => {
+  it('answers a plain 500 when the account cannot be erased', async () => {
+    const { app, accounts } = build();
+    const { body } = await request(app).post('/api/auth/demo');
+    jest.spyOn(accounts, 'erase').mockRejectedValue(new Error('db down'));
+
+    const response = await request(app).post('/api/auth/demo/end').set('Authorization', bearer(body.token));
+
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(response.body)).not.toContain('db down');
+  });
+
   it('erases the guest’s account when the guest signs out', async () => {
     const { app, accounts } = build();
     const { body } = await request(app).post('/api/auth/demo');

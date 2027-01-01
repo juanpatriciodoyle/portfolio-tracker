@@ -131,3 +131,25 @@ describe('InflationService', () => {
     expect(onFailure).toHaveBeenCalled();
   });
 });
+
+describe('InflationService and the yearly series', () => {
+  it('reads both series when it is synced', async () => {
+    const { service, since, annualRates } = build();
+
+    await service.sync('Spain');
+
+    expect(since).toHaveBeenCalledTimes(1);
+    expect(annualRates).toHaveBeenCalledWith('Spain');
+  });
+
+  it('carries on without a yearly series that cannot be read, and asks for it again next time', async () => {
+    const annualRates = jest.fn(async (): Promise<Record<number, number>> => Promise.reject(new TypeError('offline')));
+    const { service, onFailure } = build({ annualRates });
+
+    await service.sync('Spain');
+    await service.sync('Spain');
+
+    expect(annualRates).toHaveBeenCalledTimes(2);
+    expect(onFailure).toHaveBeenCalledWith(expect.any(TypeError));
+  });
+});

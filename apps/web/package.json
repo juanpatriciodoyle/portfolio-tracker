@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "test:coverage": "vitest run --coverage",
     "test": "vitest run"
   },
   "dependencies": {

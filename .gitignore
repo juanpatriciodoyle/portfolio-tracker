@@ -22,3 +22,6 @@ dist
 /ux-shots/
 /.playwright-mcp/
 /.impeccable/
+
+# Test coverage reports
+coverage/

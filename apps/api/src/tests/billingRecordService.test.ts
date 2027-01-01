@@ -237,6 +237,17 @@ describe('changing and removing bills', () => {
 });
 
 describe('how many bills an account holds', () => {
+  it('still takes the 1,000th', async () => {
+    const { service, billRepository, phaseId } = await withMadrid();
+    await service.createRecord(USER, electricity(phaseId));
+    const [row] = await billRepository.list(USER);
+    const held = jest.spyOn(billRepository, 'list').mockResolvedValue(Array(999).fill(row));
+
+    await expect(service.createRecord(USER, electricity(phaseId, { vendor: 'Another', periodStart: '2026-01-01', periodEnd: '2026-02-28' }))).resolves.toBeDefined();
+    held.mockRestore();
+    expect(await billRepository.list(USER)).toHaveLength(2);
+  });
+
   it('refuses one more than the limit', async () => {
     const { service, billRepository, phaseId } = await withMadrid();
     await service.createRecord(USER, electricity(phaseId));
