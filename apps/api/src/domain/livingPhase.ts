@@ -8,6 +8,8 @@ import { baselineSavingsCapacity, endedCostsBurnedMinor, type FixedCost } from '
 import { averageMonthlyIncomeMinor, earnedIncomeMinor, monthlyIncomeOn, type IncomeStream } from './income';
 import { roundHalfAwayFromZero } from './money';
 import type { PhaseSnapshot } from './phaseComparison';
+import { costTrend, housingBurden, savingsTrend } from './phaseTrend';
+import type { CostTrend, SavingsTrend } from '../contracts/timeline';
 
 export interface FixedCostItem extends FixedCost {
   readonly id: string;
@@ -123,6 +125,14 @@ export interface TimelineEntry {
   readonly months: number;
   readonly totalIncomeMinor: number;
   readonly totalFixedCostsMinor: number;
+  /** Rent plus utilities over income, today's and over the average month. */
+  readonly housingBurden: number | null;
+  readonly averageHousingBurden: number | null;
+  /** What the bills of the last three complete months did against the three before. */
+  readonly costTrend: CostTrend | null;
+  /** The share of income kept against the home before this one. */
+  readonly savingsTrend: SavingsTrend | null;
+  readonly averageSavingsTrend: SavingsTrend | null;
 }
 
 /** The rates the person declared for a phase, as the cost maths reads them. */
@@ -176,7 +186,7 @@ function declaredMonthlyByCategory(phase: LivingPhase, asOf: CalendarDate): Reco
 
 /** The chapters of a life, oldest first, each with its monthly burn, savings capacity and totals so far. */
 export function buildTimeline(phases: readonly LivingPhase[], asOf: CalendarDate): TimelineEntry[] {
-  return [...phases].sort(byStartThenId).map((phase) => {
+  const entries = [...phases].sort(byStartThenId).map((phase) => {
     const snapshot = phaseSnapshot(phase, asOf);
     const months = phaseMonths(phase, asOf);
     const span = { streams: phase.incomeStreams, startDate: phase.startDate, endDate: phase.endDate };
@@ -199,6 +209,19 @@ export function buildTimeline(phases: readonly LivingPhase[], asOf: CalendarDate
       totalIncomeMinor: earnedIncomeMinor(span, asOf),
       ...average,
       totalFixedCostsMinor: roundHalfAwayFromZero(snapshot.monthlyFixedCostsMinor * months) + endedCostsBurnedMinor(phase.fixedCosts, phase, asOf),
+      housingBurden: housingBurden(snapshot.monthlyIncomeMinor, snapshot.fixedCostsByCategoryMinor),
+      averageHousingBurden: housingBurden(averageMonthlyIncome, snapshot.fixedCostsByCategoryMinor),
+      costTrend: costTrend(phase.bills ?? [], asOf, phase.currency),
+    };
+  });
+
+  return entries.map((entry) => {
+    // The home lived in before: the latest one that started earlier.
+    const previous = entries.filter((other) => other.startDate < entry.startDate).at(-1);
+    return {
+      ...entry,
+      savingsTrend: savingsTrend(entry.savingsRate, previous?.savingsRate ?? null),
+      averageSavingsTrend: savingsTrend(entry.averageSavingsRate, previous?.averageSavingsRate ?? null),
     };
   });
 }

@@ -1,12 +1,13 @@
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import TransactionHistoryTable, { type TransactionLog } from '../TransactionHistoryTable';
+import TransactionHistoryTable from '../TransactionHistoryTable';
+import type { TransactionDto } from '../../contracts';
+import { transactionPage } from '../../test/fixtures';
 
-vi.mock('../../lib/authorizedFetch', () => ({ authorizedFetch: vi.fn() }));
-import { authorizedFetch } from '../../lib/authorizedFetch';
+const server = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 
-const row = (n: number, extra: Partial<TransactionLog> = {}): TransactionLog => ({
+const row = (n: number, extra: Partial<TransactionDto> = {}): TransactionDto => ({
   id: `t${n}`,
   type: 'BOUGHT',
   symbol: `SYM${n}`,
@@ -20,11 +21,12 @@ const row = (n: number, extra: Partial<TransactionLog> = {}): TransactionLog => 
   totalAmount: 1802,
   currency: 'EUR',
   date: new Date(Date.UTC(2024, 0, n)).toISOString(),
+  notes: null,
   paidWithCash: false,
   ...extra,
 });
 
-let rows: TransactionLog[] = [];
+let rows: TransactionDto[] = [];
 type Handler = (path: string, init?: RequestInit) => Promise<Response> | undefined;
 let handler: Handler = () => undefined;
 const reply = (status: number, body?: unknown) => Promise.resolve({ ok: status >= 200 && status < 300, status, json: async () => body } as Response);
@@ -32,8 +34,9 @@ const reply = (status: number, body?: unknown) => Promise.resolve({ ok: status >
 beforeEach(() => {
   rows = [row(1), row(2), row(3)];
   handler = () => undefined;
-  vi.mocked(authorizedFetch).mockReset();
-  vi.mocked(authorizedFetch).mockImplementation(async (path: string, init?: RequestInit) => {
+  server.mockReset();
+  vi.stubGlobal('fetch', server);
+  server.mockImplementation(async (path: string, init?: RequestInit) => {
     const custom = handler(path, init);
     if (custom) return custom;
     if (init?.method === 'DELETE') {
@@ -41,13 +44,13 @@ beforeEach(() => {
       return reply(204);
     }
     if (init?.method === 'PATCH') return reply(204);
-    return reply(200, rows);
+    return reply(200, transactionPage(rows, path));
   });
 });
 
 afterEach(() => vi.useRealTimers());
 
-const calls = (method: string) => vi.mocked(authorizedFetch).mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method);
+const calls = (method: string) => server.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method);
 const open = async (id: number) => {
   const trigger = await screen.findByRole('button', { name: `Delete Buy SYM${id}, Jan ${id}, 2024` });
   fireEvent.click(trigger);

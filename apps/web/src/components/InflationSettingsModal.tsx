@@ -1,16 +1,13 @@
 import { useEffect, useId, useState } from 'react';
 import { Percent, Globe, Check, RefreshCw } from 'lucide-react';
-import { INFLATION_COUNTRIES, INFLATION_COUNTRY_NAMES, publishedInflationResponse, syncInflationResponse, type InflationCountry, type InflationReading } from '../contracts';
-import { authorizedFetch } from '../lib/authorizedFetch';
+import { INFLATION_COUNTRIES, INFLATION_COUNTRY_NAMES, OTHER_COUNTRY, publishedInflationResponse, syncInflationResponse, type InflationCountry, type InflationReading } from '../contracts';
+import { ApiError, apiCommand, apiRequest } from '../lib/apiClient';
 import { useSubmitOnce } from '../hooks/useSubmitOnce';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
 import { flagEmoji } from '../lib/countries';
 import { formatMonthYear, formatUpTo } from '../lib/money';
 import Modal from './Modal';
-
-/** The choice for somewhere whose prices are not followed: the person types their own rate. */
-const OTHER = 'Custom';
 
 const isFollowed = (country: string): country is InflationCountry => Object.hasOwn(INFLATION_COUNTRIES, country);
 
@@ -53,9 +50,7 @@ export default function InflationSettingsModal({
     let cancelled = false;
     void (async () => {
       try {
-        const res = await authorizedFetch('/api/user/inflation');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const { countries } = publishedInflationResponse.parse(await res.json());
+        const { countries } = await apiRequest('/api/user/inflation', publishedInflationResponse);
         if (!cancelled) setReadings((known) => new Map([...known, ...countries.map(({ country, ...reading }) => [country, reading] as const)]));
       } catch {
         // No published figure to show: the person can still type their own.
@@ -77,13 +72,7 @@ export default function InflationSettingsModal({
   const handleSync = () =>
     runSync(async () => {
       try {
-        const res = await authorizedFetch('/api/user/sync-inflation', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ country }),
-        });
-        if (!res.ok) return;
-        const { publishedInflation } = syncInflationResponse.parse(await res.json());
+        const { publishedInflation } = await apiRequest('/api/user/sync-inflation', syncInflationResponse, { method: 'POST', body: { country } });
         if (publishedInflation) setReadings((known) => new Map(known).set(country, publishedInflation));
       } catch {
         // The figure already on screen stays.
@@ -95,18 +84,14 @@ export default function InflationSettingsModal({
 
     await runSave(async () => {
       try {
-        await authorizedFetch('/api/user/config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          // Null goes back to following the published figure.
-          body: JSON.stringify({ country, annualInflationRate: isOwn ? typed : null }),
-        });
-
-        onUpdate(country, isOwn ? typed : reading?.percent);
-        onClose();
-      } catch {
-        // Not saved: the dialog stays open with what was typed.
+        // Null goes back to following the published figure.
+        await apiCommand('/api/user/config', { method: 'POST', body: { country, annualInflationRate: isOwn ? typed : null } });
+      } catch (error) {
+        // No answer at all: the dialog stays open with what was typed. An answer that refuses still closes it.
+        if (!(error instanceof ApiError)) return;
       }
+      onUpdate(country, isOwn ? typed : reading?.percent);
+      onClose();
     });
   };
 
@@ -154,7 +139,7 @@ export default function InflationSettingsModal({
                   </option>
                 );
               })}
-              <option value={OTHER}>{t('inflation.customCountry')}</option>
+              <option value={OTHER_COUNTRY}>{t('inflation.customCountry')}</option>
             </select>
           </label>
 

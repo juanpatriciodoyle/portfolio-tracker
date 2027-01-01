@@ -20,6 +20,9 @@ export const phaseOverlapErrorResponse = apiErrorResponse.extend({
 });
 export type PhaseOverlapErrorResponse = z.infer<typeof phaseOverlapErrorResponse>;
 
+/** 409 with this code: the account already holds as many transactions, bills or homes as one account can. */
+export const ACCOUNT_LIMIT_REACHED = 'ACCOUNT_LIMIT_REACHED';
+
 /** 500: what the person sees when the server failed in a way it cannot explain. Says what happened and what to do. */
 export const INTERNAL_ERROR_MESSAGE =
   'Something went wrong on our side, and your change was not saved. Try again in a moment. If it keeps happening, reload the page.';

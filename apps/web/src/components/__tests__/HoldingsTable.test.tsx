@@ -5,7 +5,9 @@ import { LocaleProvider } from '../../i18n/LocaleProvider';
 import { setActiveLocale } from '../../i18n/activeLocale';
 import { createMemoryStorage } from '../../test/memoryStorage';
 import { GlideContext } from '../../hooks/useGlide';
-import HoldingsTable, { type PositionItem, type SoldAssetItem } from '../HoldingsTable';
+import HoldingsTable from '../HoldingsTable';
+import type { OpenHolding, SoldHolding } from '../../contracts';
+import { makePosition, makeSoldHolding } from '../../test/fixtures';
 
 /** Makes the browser report a narrow (or wide) screen to every media query. */
 function setNarrowScreen(narrow: boolean) {
@@ -35,8 +37,8 @@ const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Custo
 const chooseColumn = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }));
 const headerNames = () => screen.getAllByRole('columnheader').map((header) => header.textContent);
 
-const mockPositions: PositionItem[] = [
-  {
+const mockPositions: OpenHolding[] = [
+  makePosition({
     id: 'pos-1',
     symbol: 'AAPL',
     name: 'Apple Inc.',
@@ -49,8 +51,8 @@ const mockPositions: PositionItem[] = [
     currentPrice: 220,
     currentValue: 2200,
     holdingDays: 120,
-  },
-  {
+  }),
+  makePosition({
     id: 'pos-2',
     symbol: 'BTC',
     name: 'Bitcoin',
@@ -63,11 +65,12 @@ const mockPositions: PositionItem[] = [
     currentPrice: 65000,
     currentValue: 32500,
     holdingDays: 800,
-  },
+    annualisedReturnPercent: 3.72,
+  }),
 ];
 
-const mockSoldAssets: SoldAssetItem[] = [
-  {
+const mockSoldAssets: SoldHolding[] = [
+  makeSoldHolding({
     id: 'sold-1',
     symbol: 'SAN.MC',
     assetClass: 'Stock',
@@ -79,9 +82,8 @@ const mockSoldAssets: SoldAssetItem[] = [
     soldProfitPercent: 25,
     holdingInflationPercent: 2.5,
     realProfitEuros: 225,
-    holdingDays: 45,
     date: '2024-05-01T00:00:00.000Z',
-  },
+  }),
 ];
 
 const netWorth = 34700;
@@ -288,7 +290,7 @@ describe('HoldingsTable: the "?" explanations', () => {
 
 describe('HoldingsTable: asset classes', () => {
   it('lists one asset class for what older holdings called Equity', () => {
-    const positions: PositionItem[] = [
+    const positions: OpenHolding[] = [
       { ...mockPositions[0], id: 'a', assetClass: 'Stock' },
       { ...mockPositions[0], id: 'b', symbol: 'MSFT', name: 'Microsoft', assetClass: 'Equity' },
       { ...mockPositions[1], id: 'c', assetClass: 'Cryptocurrency' },
@@ -399,9 +401,9 @@ describe('HoldingsTable in Argentine Spanish', () => {
 });
 
 describe('HoldingsTable omnibox search', () => {
-  const positions: PositionItem[] = [
-    { id: 'a', symbol: 'AAPL', name: 'Apple Inc.', assetClass: 'Stock', region: 'North America', sector: 'Technology', quantity: 1, investedAmount: 100, currentValue: 120 },
-    { id: 'b', symbol: 'SAN.MC', name: 'Banco Santander', assetClass: 'Stock', region: 'Europe', sector: 'Financials', quantity: 1, investedAmount: 100, currentValue: 110 },
+  const positions: OpenHolding[] = [
+    makePosition({ id: 'a', symbol: 'AAPL', name: 'Apple Inc.', assetClass: 'Stock', region: 'North America', sector: 'Technology', quantity: 1, investedAmount: 100, currentValue: 120 }),
+    makePosition({ id: 'b', symbol: 'SAN.MC', name: 'Banco Santander', assetClass: 'Stock', region: 'Europe', sector: 'Financials', quantity: 1, investedAmount: 100, currentValue: 110 }),
   ];
   const renderSearchTable = () => render(<HoldingsTable positions={positions} soldAssets={[]} netWorth={230} />);
   const search = (value: string) => fireEvent.change(screen.getByRole('searchbox', { name: /search holdings/i }), { target: { value } });
@@ -432,9 +434,9 @@ describe('HoldingsTable omnibox search', () => {
 });
 
 describe('HoldingsTable toolbar', () => {
-  const positions: PositionItem[] = [
-    { id: 'a', symbol: 'AAPL', name: 'Apple Inc.', assetClass: 'Stock', region: 'North America', sector: 'Technology', quantity: 1, investedAmount: 100, currentValue: 120 },
-    { id: 'b', symbol: 'SAN.MC', name: 'Banco Santander', assetClass: 'Stock', region: 'Europe', sector: 'Financials', quantity: 1, investedAmount: 100, currentValue: 110 },
+  const positions: OpenHolding[] = [
+    makePosition({ id: 'a', symbol: 'AAPL', name: 'Apple Inc.', assetClass: 'Stock', region: 'North America', sector: 'Technology', quantity: 1, investedAmount: 100, currentValue: 120 }),
+    makePosition({ id: 'b', symbol: 'SAN.MC', name: 'Banco Santander', assetClass: 'Stock', region: 'Europe', sector: 'Financials', quantity: 1, investedAmount: 100, currentValue: 110 }),
   ];
 
   it('puts search, filter and columns on one row, with a tooltip on the columns button', () => {
@@ -491,7 +493,7 @@ describe('HoldingsTable: column widths', () => {
   });
 
   it('keeps them in every order and view, whatever the rows say', () => {
-    const many: PositionItem[] = Array.from({ length: 8 }, (_, index) => ({ ...mockPositions[0], id: `w-${index}`, symbol: `W${index}`, name: `Company ${index}` }));
+    const many: OpenHolding[] = Array.from({ length: 8 }, (_, index) => ({ ...mockPositions[0], id: `w-${index}`, symbol: `W${index}`, name: `Company ${index}` }));
     render(<HoldingsTable positions={many} soldAssets={mockSoldAssets} netWorth={netWorth} />);
     const opened = shares();
     expect(opened).toHaveLength(4);
@@ -514,7 +516,7 @@ describe('HoldingsTable: column widths', () => {
 });
 
 describe('a long list of holdings', () => {
-  const many: PositionItem[] = Array.from({ length: 10 }, (_, index) => ({
+  const many: OpenHolding[] = Array.from({ length: 10 }, (_, index) => ({
     ...mockPositions[0],
     id: `many-${index}`,
     symbol: `SYM${index}`,

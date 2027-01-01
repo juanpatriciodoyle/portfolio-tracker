@@ -22,6 +22,15 @@ export class InvalidProfileError extends DomainError {
   readonly code = 'INVALID_PROFILE';
 }
 
+/** The account already holds as many of something as one account can. */
+export class AccountLimitError extends DomainError {
+  readonly code = 'ACCOUNT_LIMIT_REACHED';
+
+  constructor(limit: number, what: 'transactions' | 'bills' | 'homes') {
+    super(`One account holds at most ${limit.toLocaleString('en-US')} ${what}. Delete one you no longer need to add another.`);
+  }
+}
+
 /** The dates of a living phase overlap other phases of the same person. */
 export class PhaseOverlapError extends DomainError {
   readonly code = 'PHASE_OVERLAP';

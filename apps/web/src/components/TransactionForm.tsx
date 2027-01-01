@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
-import { authorizedFetch } from '../lib/authorizedFetch';
+import { INSUFFICIENT_CASH, type RecordTransactionRequest, type TickerMatchDto, type TransactionType } from '../contracts';
+import { ApiError, apiCommand } from '../lib/apiClient';
 import { intlLocale } from '../i18n/locale';
 import { currencyExponent, formatMinor } from '../lib/money';
 import { correctionOf, type EditableTransaction } from '../lib/transactionRows';
@@ -16,7 +17,7 @@ import LockedTransaction from './transactionForm/LockedTransaction';
 import PayWithCash from './transactionForm/PayWithCash';
 import { AssetFactsFields, FeeField, FoldedDetails, HoldingFacts } from './transactionForm/TradeDetails';
 import TypeTabs from './transactionForm/TypeTabs';
-import { useInstrumentSearch, type SearchItem } from './transactionForm/useInstrumentSearch';
+import { useInstrumentSearch } from './transactionForm/useInstrumentSearch';
 import './transactionForm/transactionForm.css';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
@@ -27,7 +28,7 @@ import { localDay } from '../lib/localDay';
 
 /** What a saved transaction was, for whoever wants to name it. */
 export interface RecordedTransaction {
-  type: 'BOUGHT' | 'SOLD' | 'DEPOSIT' | 'WITHDRAWAL';
+  type: TransactionType;
   /** What it was called; null for cash. */
   name: string | null;
 }
@@ -56,7 +57,7 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
   const isEditing = editing !== undefined;
   const isShort = first !== undefined;
   const currency = editing?.currency ?? currencyProp;
-  const [type, setType] = useState<'BOUGHT' | 'SOLD' | 'DEPOSIT' | 'WITHDRAWAL'>(editing?.type ?? first ?? 'BOUGHT');
+  const [type, setType] = useState<TransactionType>(editing?.type ?? first ?? 'BOUGHT');
   const [symbol, setSymbol] = useState(editing?.symbol ?? '');
   const [name, setName] = useState(editing?.name ?? '');
   const [quantity, setQuantity] = useState(editing ? String(editing.quantity ?? 1) : '1');
@@ -132,7 +133,7 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
     setQuantity('');
   };
 
-  const handleSelectSearchResult = (item: SearchItem) => {
+  const handleSelectSearchResult = (item: TickerMatchDto) => {
     setSymbol(item.symbol);
     setName(item.name);
     if (item.assetClass) setAssetClass(normalizeAssetClass(item.assetClass));
@@ -156,24 +157,17 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
     if (!editing) return;
     await run(async () => {
       try {
-        const response = await authorizedFetch(`/api/transactions/${encodeURIComponent(editing.id)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(correction),
-        });
-        if (response.ok) {
-          onSuccess?.();
-          return;
-        }
-        const data = await response.json().catch(() => ({}));
-        if (response.status === 404) {
+        await apiCommand(`/api/transactions/${encodeURIComponent(editing.id)}`, { method: 'PATCH', body: correction });
+        onSuccess?.();
+      } catch (error) {
+        if (!(error instanceof ApiError)) {
+          setStatus({ type: 'error', message: t('history.changeNetwork') });
+        } else if (error.status === 404) {
           setStatus({ type: 'error', message: t('history.gone') });
           onStale?.();
-          return;
+        } else {
+          setStatus({ type: 'error', message: knownServerMessage(error.body, t, words.locale) ?? serverMessage(error.body, words, 'history.changeFailed') });
         }
-        setStatus({ type: 'error', message: knownServerMessage(data, t, words.locale) ?? serverMessage(data, words, 'history.changeFailed') });
-      } catch {
-        setStatus({ type: 'error', message: t('history.changeNetwork') });
       }
     });
   };
@@ -185,50 +179,44 @@ export default function TransactionForm({ onSuccess, first, positions = [], curr
     if (isEditing) return submitCorrection();
 
     await run(async () => {
+      const recorded: RecordTransactionRequest = {
+        type,
+        symbol: isCashOp ? 'CASH' : symbol.toUpperCase(),
+        name: name || (isCashOp ? 'Cash Operation' : symbol.toUpperCase()),
+        quantity: isCashOp ? 1.0 : parseFloat(quantity || '1'),
+        amount: parseFloat(amount),
+        fee: parseFloat(fee || '0'),
+        date: date ? new Date(date).toISOString() : new Date().toISOString(),
+        assetClass: isCashOp ? 'Cash' : assetClass,
+        sector: isCashOp ? 'Financials' : sectorToSend,
+        region: isCashOp ? 'Global' : region,
+        currency: currency as RecordTransactionRequest['currency'],
+        paidWithCash: type === 'BOUGHT' && paidWithCash,
+      };
       try {
-        const response = await authorizedFetch('/api/transactions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            type,
-            symbol: isCashOp ? 'CASH' : symbol.toUpperCase(),
-            name: name || (isCashOp ? 'Cash Operation' : symbol.toUpperCase()),
-            quantity: isCashOp ? 1.0 : parseFloat(quantity || '1'),
-            amount: parseFloat(amount),
-            fee: parseFloat(fee || '0'),
-            date: date ? new Date(date).toISOString() : new Date().toISOString(),
-            assetClass: isCashOp ? 'Cash' : assetClass,
-            sector: isCashOp ? 'Financials' : sectorToSend,
-            region: isCashOp ? 'Global' : region,
-            currency,
-            paidWithCash: type === 'BOUGHT' && paidWithCash,
-          }),
+        await apiCommand('/api/transactions', { method: 'POST', body: recorded });
+        setStatus({
+          type: 'success',
+          message: t('tx.recorded'),
         });
-
-        const data = await response.json().catch(() => ({}) as { error?: string });
-
-        if (response.ok) {
-          setStatus({
-            type: 'success',
-            message: t('tx.recorded'),
-          });
-          setSymbol('');
-          search.clear();
-          setName('');
-          setQuantity(isSale ? '' : '1');
-          setSellingHolding(null);
-          setRegion('');
-          setAmount('');
-          setFee('0');
-          setPaidWithCash(false);
-          onSuccess?.({ type, name: isCashOp ? null : name || symbol.toUpperCase() });
-        } else {
-          // Our own sentence for a cash purchase that cannot be paid with cash: it says what to do instead, in any language.
-          const notEnoughCash = (data as { code?: unknown }).code === 'INSUFFICIENT_CASH' ? knownServerMessage(data, t, words.locale) : null;
-          setStatus({ type: 'error', message: notEnoughCash ?? serverMessage(data, words, 'tx.notRecorded') });
+        setSymbol('');
+        search.clear();
+        setName('');
+        setQuantity(isSale ? '' : '1');
+        setSellingHolding(null);
+        setRegion('');
+        setAmount('');
+        setFee('0');
+        setPaidWithCash(false);
+        onSuccess?.({ type, name: isCashOp ? null : name || symbol.toUpperCase() });
+      } catch (error) {
+        if (!(error instanceof ApiError)) {
+          setStatus({ type: 'error', message: t('tx.notRecordedNetwork') });
+          return;
         }
-      } catch {
-        setStatus({ type: 'error', message: t('tx.notRecordedNetwork') });
+        // Our own sentence for a cash purchase that cannot be paid with cash: it says what to do instead, in any language.
+        const notEnoughCash = (error.body as { code?: unknown } | null)?.code === INSUFFICIENT_CASH ? knownServerMessage(error.body, t, words.locale) : null;
+        setStatus({ type: 'error', message: notEnoughCash ?? serverMessage(error.body, words, 'tx.notRecorded') });
       }
     });
   };

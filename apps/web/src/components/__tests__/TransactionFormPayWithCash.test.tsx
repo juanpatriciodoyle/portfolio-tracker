@@ -1,17 +1,15 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import * as http from '../../lib/authorizedFetch';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TransactionForm from '../TransactionForm';
 
-vi.mock('../../lib/authorizedFetch', () => ({ authorizedFetch: vi.fn(), readAuthToken: vi.fn() }));
+const server = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 
-const authorizedFetch = http.authorizedFetch as unknown as Mock<(path: string, init?: RequestInit) => Promise<Response>>;
 
 const answer = (body: unknown, ok = true) => Promise.resolve({ ok, json: async () => body } as Response);
 
 /** The body the form posted, parsed. */
-const posted = () => JSON.parse(String(authorizedFetch.mock.calls[0][1]?.body));
+const posted = () => JSON.parse(String(server.mock.calls[0][1]?.body));
 
 function fillBuy() {
   fireEvent.change(screen.getByPlaceholderText(/SAN.MC, AAPL, NVDA/i), { target: { value: 'AAPL' } });
@@ -20,8 +18,8 @@ function fillBuy() {
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  authorizedFetch.mockReset();
-  globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
+  server.mockReset();
+  vi.stubGlobal('fetch', server);
 });
 
 describe('TransactionForm: paying with cash', () => {
@@ -63,25 +61,25 @@ describe('TransactionForm: paying with cash', () => {
   });
 
   it('sends a buy as new money when the box is not ticked', async () => {
-    authorizedFetch.mockImplementation(() => answer({ success: true }));
+    server.mockImplementation(() => answer({ success: true }));
     render(<TransactionForm cashAvailable={5000} />);
     fillBuy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
 
-    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1));
     expect(posted()).toMatchObject({ type: 'BOUGHT', symbol: 'AAPL', amount: 1800, paidWithCash: false });
   });
 
   it('sends a buy as paid with cash when the box is ticked', async () => {
-    authorizedFetch.mockImplementation(() => answer({ success: true }));
+    server.mockImplementation(() => answer({ success: true }));
     render(<TransactionForm cashAvailable={5000} />);
     fillBuy();
     fireEvent.click(screen.getByRole('checkbox', { name: /Paid with cash/ }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
 
-    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1));
     expect(posted()).toMatchObject({ type: 'BOUGHT', paidWithCash: true });
   });
 
@@ -96,7 +94,7 @@ describe('TransactionForm: paying with cash', () => {
   });
 
   it('says how much cash there is, and what to do instead, when the cash is not enough', async () => {
-    authorizedFetch.mockImplementation(() =>
+    server.mockImplementation(() =>
       answer({ error: 'You hold 250.50 EUR in cash and this purchase needs 1800.00 EUR.', code: 'INSUFFICIENT_CASH', currency: 'EUR', availableMinor: 25050 }, false),
     );
     render(<TransactionForm cashAvailable={5000} />);
@@ -109,7 +107,7 @@ describe('TransactionForm: paying with cash', () => {
   });
 
   it('says there is no cash at all when the balance is zero', async () => {
-    authorizedFetch.mockImplementation(() => answer({ error: 'x', code: 'INSUFFICIENT_CASH', currency: 'EUR', availableMinor: 0 }, false));
+    server.mockImplementation(() => answer({ error: 'x', code: 'INSUFFICIENT_CASH', currency: 'EUR', availableMinor: 0 }, false));
     render(<TransactionForm cashAvailable={5000} />);
     fillBuy();
     fireEvent.click(screen.getByRole('checkbox', { name: /Paid with cash/ }));

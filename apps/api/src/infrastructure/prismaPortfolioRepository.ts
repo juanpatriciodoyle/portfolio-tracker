@@ -24,6 +24,10 @@ export class PrismaPortfolioRepository implements PortfolioRepository {
     return rows.map((row) => this.seal.open(SEALED_TRANSACTION, row, userId) as StoredTransaction);
   }
 
+  transactionCount(userId: string): Promise<number> {
+    return this.prisma.transaction.count({ where: { userId } });
+  }
+
   positions(userId: string): Promise<StoredPosition[]> {
     return openPositions(this.prisma, this.seal, userId);
   }

@@ -1,21 +1,19 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TransactionForm from '../TransactionForm';
 
-// The market search goes to `fetch`, which `search` below answers, so the calls counted here are the saves alone.
-const api = vi.hoisted(() => vi.fn());
-vi.mock('../../lib/authorizedFetch', () => ({
-  authorizedFetch: (path: string, init?: RequestInit) => (path.startsWith('/api/market/') ? fetch(path) : api(path, init)),
-  readAuthToken: vi.fn(),
-}));
-
-const authorizedFetch = api as unknown as Mock<(path: string, init?: RequestInit) => Promise<Response>>;
+// The market search is answered by `search` below, so the calls counted here are the saves alone.
+const server = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
+let found: unknown[] = [];
+const route = (path: string, init?: RequestInit) =>
+  path.startsWith('/api/market/') ? Promise.resolve({ ok: true, json: async () => found } as Response) : server(path, init);
 const answer = (body: unknown, ok = true, status = 201) => Promise.resolve({ ok, status, json: async () => body } as Response);
-const sent = () => JSON.parse(String(authorizedFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+const sent = () => JSON.parse(String(server.mock.calls[0][1]?.body)) as Record<string, unknown>;
 
 const search = (items: unknown[]) => {
-  globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => items });
+  found = items;
+  vi.stubGlobal('fetch', route);
 };
 const pick = async (symbol: string) => {
   fireEvent.change(screen.getByLabelText(/Stock, fund or crypto/), { target: { value: symbol.slice(0, 3) } });
@@ -25,8 +23,9 @@ const details = () => screen.getByRole('button', { name: /Details/ });
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
 
 beforeEach(() => {
-  authorizedFetch.mockReset();
-  authorizedFetch.mockImplementation(() => answer({ success: true }));
+  server.mockReset();
+  search([]);
+  server.mockImplementation(() => answer({ success: true }));
 });
 
 describe('TransactionForm: the short form for a first investment', () => {

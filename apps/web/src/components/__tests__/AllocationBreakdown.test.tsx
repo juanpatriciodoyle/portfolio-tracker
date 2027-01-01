@@ -5,7 +5,8 @@ import AllocationBreakdown from '../AllocationBreakdown';
 import { LocaleProvider } from '../../i18n/LocaleProvider';
 import { setActiveLocale } from '../../i18n/activeLocale';
 import { GlideContext } from '../../hooks/useGlide';
-import { type PositionItem } from '../HoldingsTable';
+import type { OpenHolding } from '../../contracts';
+import { makePosition } from '../../test/fixtures';
 
 describe('AllocationBreakdown Component', () => {
   afterEach(() => setActiveLocale(null));
@@ -25,37 +26,29 @@ describe('AllocationBreakdown Component', () => {
     ],
   };
 
-  const mockPositions: PositionItem[] = [
-    {
-      id: 'pos-1',
-      symbol: 'AAPL',
-      name: 'Apple Inc.',
-      assetClass: 'Equity',
-      region: 'North America',
-      sector: 'Technology',
-      quantity: 500,
-      investedAmount: 75000,
-      currentPrice: 200,
-      currentValue: 100000,
-    },
-    {
-      id: 'pos-2',
-      symbol: 'VUAA.DE',
-      name: 'Vanguard S&P 500 UCITS ETF',
-      assetClass: 'Equity',
-      region: 'Global',
-      sector: 'Diversified',
-      quantity: 1000,
-      investedAmount: 75000,
-      currentPrice: 90,
-      currentValue: 90000,
-    },
+  const mockPositions: OpenHolding[] = [
+    makePosition({ id: 'pos-1', assetClass: 'Equity', quantity: 500, investedAmount: 75000, currentValue: 100000 }),
+    makePosition({ id: 'pos-2', symbol: 'VUAA.DE', name: 'Vanguard S&P 500 UCITS ETF', assetClass: 'Equity', region: 'Global', sector: 'Diversified', quantity: 1000, investedAmount: 75000, currentValue: 90000 }),
   ];
+  /** What the server finds in the holdings above. */
+  const found = {
+    concentration: [
+      { kind: 'company' as const, name: 'Apple Inc.', percent: 50 },
+      { kind: 'sector' as const, sector: 'Technology', percent: 50 },
+      { kind: 'topHoldings' as const, count: 3, percent: 95 },
+    ],
+    sectorShares: [
+      { kind: 'sector' as const, sector: 'Technology', percent: 50 },
+      { kind: 'sector' as const, sector: 'Diversified', percent: 45 },
+      { kind: 'cash' as const, sector: '', percent: 5 },
+    ],
+  };
 
   const renderPanel = (over: Partial<React.ComponentProps<typeof AllocationBreakdown>> = {}) =>
     render(
       <AllocationBreakdown
         breakdowns={mockBreakdowns}
+        {...found}
         positions={mockPositions}
         cashBalance={10000}
         netWorth={200000}
@@ -75,17 +68,17 @@ describe('AllocationBreakdown Component', () => {
 
   it('says in plain words what is worth knowing, and that it is not a problem by itself', () => {
     renderPanel();
-    // Apple is 100000 of the 200000 owned, cash included: the share the table shows. The fund is spread out by design and is never named.
     expect(screen.getByText('Apple Inc. alone is 50% of what you own.')).toBeInTheDocument();
     expect(screen.getByText('Technology is 50% of what you own.')).toBeInTheDocument();
     expect(screen.getByText('Worth knowing, not a problem by itself.')).toBeInTheDocument();
-    expect(screen.queryByText(/Vanguard.*alone/)).not.toBeInTheDocument();
+    // Two sentences at most.
+    expect(screen.queryByText(/95%/)).not.toBeInTheDocument();
   });
 
   it('says it in Argentine Spanish, never as advice', () => {
     render(
       <LocaleProvider initial="es-AR">
-        <AllocationBreakdown breakdowns={mockBreakdowns} positions={mockPositions} cashBalance={10000} netWorth={200000} currency="EUR" />
+        <AllocationBreakdown {...found} breakdowns={mockBreakdowns} positions={mockPositions} cashBalance={10000} netWorth={200000} currency="EUR" />
       </LocaleProvider>
     );
     expect(screen.getByText('Tecnología es el 50% de lo que tenés.')).toBeInTheDocument();
@@ -102,28 +95,11 @@ describe('AllocationBreakdown Component', () => {
     expect(screen.getByText(/Cash 5%/)).toBeInTheDocument();
   });
 
-  it('says nothing about concentration with a single holding', () => {
-    renderPanel({ positions: [mockPositions[0]] });
+  it('says nothing about concentration when there is nothing to say, and still draws the bar', () => {
+    renderPanel({ concentration: [] });
     expect(screen.queryByText(/of what you own\./)).not.toBeInTheDocument();
     expect(screen.queryByText('Worth knowing, not a problem by itself.')).not.toBeInTheDocument();
-    // The bar is still there.
     expect(screen.getByRole('img', { name: 'What you own, by sector' })).toBeInTheDocument();
-  });
-
-  it('says nothing when nothing is concentrated', () => {
-    const spread: PositionItem[] = ['Technology', 'Financials', 'Energy', 'Healthcare', 'Utilities', 'Consumer'].map((sector, i) => ({
-      id: `p${i}`,
-      symbol: `S${i}`,
-      name: `Company ${i}`,
-      assetClass: 'Stock',
-      region: 'Europe',
-      sector,
-      quantity: 1,
-      investedAmount: 100,
-      currentValue: 100,
-    }));
-    renderPanel({ positions: spread });
-    expect(screen.queryByText(/of what you own\./)).not.toBeInTheDocument();
   });
 
   it('keeps the four views one tap away under Explore', () => {
@@ -221,7 +197,7 @@ describe('AllocationBreakdown Component', () => {
   it('calls the asset classes "Clases" in Argentine Spanish, so the four tabs fit a phone', () => {
     render(
       <LocaleProvider initial="es-AR">
-        <AllocationBreakdown breakdowns={mockBreakdowns} positions={mockPositions} cashBalance={10000} netWorth={200000} currency="EUR" />
+        <AllocationBreakdown {...found} breakdowns={mockBreakdowns} positions={mockPositions} cashBalance={10000} netWorth={200000} currency="EUR" />
       </LocaleProvider>
     );
     fireEvent.click(screen.getByRole('button', { name: 'Explorar' }));
@@ -244,7 +220,7 @@ describe('AllocationBreakdown Component', () => {
     const sectors = [...mockBreakdowns.sectors, { name: 'Cash', amount: 10000, percentage: 5 }];
     render(
       <LocaleProvider initial="es-AR">
-        <AllocationBreakdown breakdowns={{ ...mockBreakdowns, sectors }} positions={mockPositions} cashBalance={10000} netWorth={200000} currency="EUR" />
+        <AllocationBreakdown {...found} breakdowns={{ ...mockBreakdowns, sectors }} positions={mockPositions} cashBalance={10000} netWorth={200000} currency="EUR" />
       </LocaleProvider>
     );
     fireEvent.click(screen.getByRole('button', { name: 'Explorar' }));
@@ -255,7 +231,7 @@ describe('AllocationBreakdown Component', () => {
     const glide = vi.fn();
     render(
       <GlideContext.Provider value={{ glide, gliding: false, asked: 0 }}>
-        <AllocationBreakdown breakdowns={mockBreakdowns} positions={mockPositions} cashBalance={10000} netWorth={200000} currency="EUR" />
+        <AllocationBreakdown {...found} breakdowns={mockBreakdowns} positions={mockPositions} cashBalance={10000} netWorth={200000} currency="EUR" />
       </GlideContext.Provider>
     );
     explore();
@@ -279,7 +255,7 @@ describe('AllocationBreakdown Component', () => {
   });
 
   it('should render empty state when no breakdown data exists', () => {
-    renderPanel({ breakdowns: { sectors: [], regions: [], assetClasses: [] }, positions: [], cashBalance: 0, netWorth: 0 });
+    renderPanel({ breakdowns: { sectors: [], regions: [], assetClasses: [] }, concentration: [], sectorShares: [], positions: [], cashBalance: 0, netWorth: 0 });
     expect(screen.getByText(/No allocation data recorded yet/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Explore' })).not.toBeInTheDocument();
   });

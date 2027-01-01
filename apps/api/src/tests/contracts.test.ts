@@ -230,6 +230,11 @@ describe('response shapes', () => {
       months: 14.2,
       totalIncomeMinor: 4544000,
       totalFixedCostsMinor: 2130000,
+      housingBurden: 0.43,
+      averageHousingBurden: null,
+      costTrend: null,
+      savingsTrend: null,
+      averageSavingsTrend: null,
     };
 
     expect(timelineResponse.safeParse({ asOf: '2026-10-31', entries: [entry] }).success).toBe(true);

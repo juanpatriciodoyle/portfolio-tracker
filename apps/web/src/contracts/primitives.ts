@@ -26,6 +26,11 @@ export const countryCodeSchema = z.string().regex(/^[A-Z]{2}$/, 'Expected an ISO
 /** A non-negative whole number of minor units (cents) in some currency. */
 export const amountMinorSchema = z.number().int().min(0).max(MAX_AMOUNT_MINOR);
 
+/** The currencies a transaction can be in: the ones the portfolio has a rate to convert. */
+export const PORTFOLIO_CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD', 'AUD'] as const;
+export type PortfolioCurrency = (typeof PORTFOLIO_CURRENCIES)[number];
+export const portfolioCurrencySchema = z.enum(PORTFOLIO_CURRENCIES);
+
 /** Optional free text: absent or null clears it, otherwise 1..max characters once trimmed. */
 export const optionalTextSchema = (max: number) => z.string().trim().min(1).max(max).nullish();
 

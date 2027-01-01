@@ -6,6 +6,7 @@ export class SlidingWindowRateLimiter {
   private readonly limit: number;
   private readonly windowMs: number;
   private readonly now: () => number;
+  private sweptAt = -Infinity;
 
   constructor({ limit, windowMs, now }: { limit: number; windowMs: number; now: () => number }) {
     this.limit = limit;
@@ -15,9 +16,10 @@ export class SlidingWindowRateLimiter {
 
   tryAcquire(key: string): RateDecision {
     const now = this.now();
-    this.forgetExpired(now);
+    // Going through everybody costs as much as there are keys, so it is done once a window, not on every request.
+    if (now - this.sweptAt >= this.windowMs) this.forgetExpired(now);
 
-    const recent = this.attempts.get(key) ?? [];
+    const recent = (this.attempts.get(key) ?? []).filter((time) => time + this.windowMs > now);
     if (recent.length >= this.limit) {
       return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((recent[0] + this.windowMs - now) / 1000)) };
     }
@@ -30,10 +32,9 @@ export class SlidingWindowRateLimiter {
   }
 
   private forgetExpired(now: number): void {
+    this.sweptAt = now;
     for (const [key, times] of this.attempts) {
-      const live = times.filter((time) => time + this.windowMs > now);
-      if (live.length === 0) this.attempts.delete(key);
-      else if (live.length !== times.length) this.attempts.set(key, live);
+      if (times.every((time) => time + this.windowMs <= now)) this.attempts.delete(key);
     }
   }
 }

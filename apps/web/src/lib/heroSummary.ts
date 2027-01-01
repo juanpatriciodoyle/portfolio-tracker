@@ -1,7 +1,17 @@
 import type { ReportingPeriod } from './period';
 import type { MessageKey } from '../i18n/catalogs';
 import { translateEnglish, type Translate } from '../i18n/translate';
-import { periodPhrase } from './returnForPeriod';
+
+const PHRASES: Record<ReportingPeriod, MessageKey> = {
+  All: 'period.phrase.all',
+  YTD: 'period.phrase.ytd',
+  '1Y': 'period.phrase.1y',
+  '3M': 'period.phrase.3m',
+  '1M': 'period.phrase.1m',
+  Custom: 'period.phrase.custom',
+};
+
+export const periodPhrase = (period: ReportingPeriod, t: Translate = translateEnglish): string => t(PHRASES[period]);
 
 export interface HeroFigures {
   netWorth: number;

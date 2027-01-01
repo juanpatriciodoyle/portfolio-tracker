@@ -9,7 +9,8 @@ import type {
   UpdateFixedCostRequest,
   UpdateLivingPhaseRequest,
 } from '../contracts';
-import { PhaseOverlapError } from '../domain/errors';
+import { MAX_HOMES_PER_ACCOUNT } from '../domain/accountLimits';
+import { AccountLimitError, PhaseOverlapError } from '../domain/errors';
 import {
   buildTimeline,
   createFixedCost,
@@ -282,6 +283,7 @@ export class LivingPhaseService {
   /** Checks the new phases against each other and against what exists, then seals them for storage. */
   private async prepareNewPhases(userId: string, requests: readonly CreateLivingPhaseRequest[]): Promise<StoredLivingPhase[]> {
     const existing = await this.repository.list(userId);
+    if (existing.length + requests.length > MAX_HOMES_PER_ACCOUNT) throw new AccountLimitError(MAX_HOMES_PER_ACCOUNT, 'homes');
     const drafts = requests.map((request) => ({
       request,
       id: this.newId(),

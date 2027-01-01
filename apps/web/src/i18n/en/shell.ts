@@ -119,6 +119,8 @@ export const shell = {
   'error.captchaFailed': 'The security check was not completed. Try again.',
   'error.captchaUnavailable': 'The security check could not be confirmed right now. Try again in a moment.',
   'error.passkeyFailed': 'The passkey could not be verified. Try again, or sign in with Google.',
+  'error.accountLimit': 'Your account has reached the most it can hold. Delete one you no longer need to add another.',
+  'error.tooManyRequests': 'Too many requests. Wait a moment and try again.',
   'error.duplicateBill': 'This bill is already recorded',
   'error.notPdf': 'The file is not a PDF document.',
   'error.pdfTooLarge': 'The PDF is larger than the 5 MB limit.',

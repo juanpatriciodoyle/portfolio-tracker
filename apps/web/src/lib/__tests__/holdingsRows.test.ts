@@ -1,21 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { buildHoldingRows, sortHoldingRows, type PositionItem, type SoldAssetItem } from '../holdingsRows';
+import { buildHoldingRows, sortHoldingRows } from '../holdingsRows';
+import { makePosition, makeSoldHolding } from '../../test/fixtures';
 
-const apple: PositionItem = {
-  id: 'p1',
-  symbol: 'AAPL',
-  name: 'Apple Inc.',
-  assetClass: 'Equity',
-  region: 'North America',
-  sector: 'Technology',
-  quantity: 10,
-  investedAmount: 1800,
-  costPerShare: 180,
-  currentPrice: 220,
-  currentValue: 2200,
-  holdingDays: 120,
-};
-const bitcoin: PositionItem = {
+const apple = makePosition({ id: 'p1', assetClass: 'Equity', costPerShare: 180, currentPrice: 220 });
+const bitcoin = makePosition({
   id: 'p2',
   symbol: 'BTC',
   name: 'Bitcoin',
@@ -28,22 +16,9 @@ const bitcoin: PositionItem = {
   currentPrice: 65000,
   currentValue: 32500,
   holdingDays: 800,
-};
-const tesla: SoldAssetItem = {
-  id: 's1',
-  symbol: 'TSLA',
-  assetClass: 'Stock',
-  region: 'North America',
-  sector: 'Consumer',
-  investedAmount: 1000,
-  returnedAmount: 1250,
-  soldProfit: 250,
-  soldProfitPercent: 25,
-  holdingInflationPercent: 2.5,
-  realProfitEuros: 225,
-  holdingDays: 1,
-  date: '2024-05-01T00:00:00.000Z',
-};
+  annualisedReturnPercent: 3.72,
+});
+const tesla = makeSoldHolding();
 const netWorth = 34700;
 const build = (over: Partial<Parameters<typeof buildHoldingRows>[0]> = {}) =>
   buildHoldingRows({ positions: [apple, bitcoin], soldAssets: [tesla], netWorth, showClosed: false, isRealInflationMode: false, ...over });
@@ -75,13 +50,8 @@ describe('buildHoldingRows', () => {
     expect(btc.sector).toBe('');
   });
 
-  it('has no yearly return before a year is held, and compounds it after', () => {
-    const [aaple, btc] = build();
-    expect(aaple.yearlyReturn).toBeNull();
-    // +8.33% over 800 days: a year's worth is smaller than the total.
-    expect(btc.profitPercent).toBeCloseTo(8.33, 2);
-    expect(btc.yearlyReturn).toBeGreaterThan(0);
-    expect(btc.yearlyReturn).toBeLessThan(btc.profitPercent);
+  it('shows the yearly return the server gives, and none where it gives none', () => {
+    expect(build().map((row) => row.yearlyReturn)).toEqual([null, 3.72]);
   });
 
   it('holds back sold holdings until they are asked for', () => {
@@ -100,16 +70,8 @@ describe('buildHoldingRows', () => {
     expect(sold.profitPercent).toBeCloseTo(22.5, 6);
   });
 
-  it('counts a missing holding period as one day, and cost as the value when there is no price', () => {
-    const [row] = build({ positions: [{ ...apple, holdingDays: undefined, currentValue: undefined, currentPrice: undefined }] });
-    expect(row.heldDays).toBe(1);
-    expect(row.value).toBe(1800);
-    expect(row.profit).toBe(0);
-    expect(row.pricePerShare).toBe(180);
-  });
-
   it('has no share of a portfolio worth nothing, and no percent of nothing paid', () => {
-    const [row] = build({ netWorth: 0, positions: [{ ...apple, investedAmount: 0, quantity: 0, costPerShare: undefined }] });
+    const [row] = build({ netWorth: 0, positions: [{ ...apple, investedAmount: 0, quantity: 0, costPerShare: 0 }] });
     expect(row.share).toBe(0);
     expect(row.profitPercent).toBe(0);
     expect(row.paidPerShare).toBe(0);

@@ -52,6 +52,8 @@ import { guestGate } from './routes/guestGate';
 import { createHealthRouter } from './routes/health';
 import { createMarketRouter } from './routes/market';
 import { createPortfolioRouter } from './routes/portfolio';
+import { createApiRateLimits } from './routes/rateLimit';
+import { RATE_LIMITS } from './application/rateLimits';
 import { mountProfileFeature } from './routes/profileFeature';
 import { requestLogger } from './routes/requestLogger';
 import { calendarDateOf } from './contracts';
@@ -80,6 +82,9 @@ app.use(express.json({ limit: JSON_BODY_LIMIT }));
 // Liveness and readiness: what Docker and any monitor ask.
 app.use('/api', createHealthRouter({ checkDatabase: async () => void (await db.$queryRaw`SELECT 1`) }));
 
+// Everything after this line is counted; the health checks above are not.
+app.use('/api', createApiRateLimits());
+
 // What the sign-in screen needs to know before anyone is signed in.
 app.use('/api', createAppConfigRouter({ demoEnabled: config.enableDemo, captchaSiteKey: config.hcaptcha?.siteKey ?? null, contactEmail: config.contactEmail }));
 
@@ -89,7 +94,7 @@ const cripticos = new CripticoService(
   () => new Date(),
   (source, error) => log.warn('criptico_unread', { source, error: errorName(error) })
 );
-app.use('/api', createCripticoRouter(cripticos, new SlidingWindowRateLimiter({ limit: 30, windowMs: 10 * 60 * 1000, now: Date.now })));
+app.use('/api', createCripticoRouter(cripticos, new SlidingWindowRateLimiter({ ...RATE_LIMITS.cripticos, now: Date.now })));
 
 // A demo guest's session is only as good as the guest's account: erased (signed out, or the hour is over) means the token stops working at once.
 const guestAccounts = new PrismaGuestAccounts(db);
@@ -128,11 +133,11 @@ const { benchmarkRefresher, profileServices } = mountProfileFeature(app, {
 });
 
 // The original portfolio endpoints; every one acts for the bearer-token holder only.
-app.use('/api', createPortfolioRouter(createPrismaPortfolioDeps(db, portfolio, portfolioSeal, inflation)));
+app.use('/api', createPortfolioRouter(createPrismaPortfolioDeps(db, portfolio, inflation)));
 
 // The human check before a Google sign-in (the way accounts are created): only where hCaptcha is configured. The demo is not guarded.
 const captcha = config.hcaptcha ? new HCaptchaVerifier(config.hcaptcha.secret, config.hcaptcha.siteKey) : undefined;
-const signInAttempts = new SlidingWindowRateLimiter({ limit: 20, windowMs: 10 * 60 * 1000, now: Date.now });
+const signInAttempts = new SlidingWindowRateLimiter({ ...RATE_LIMITS.signIn, now: Date.now });
 app.use('/api', createAuthRouter(auth, { limiter: signInAttempts, captcha }));
 
 // How many customers use the app: the administrator only.

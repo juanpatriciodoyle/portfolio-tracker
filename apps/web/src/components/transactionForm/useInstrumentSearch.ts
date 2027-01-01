@@ -1,16 +1,10 @@
 import { useEffect, useState } from 'react';
-import { authorizedFetch } from '../../lib/authorizedFetch';
-
-export interface SearchItem {
-  symbol: string;
-  name: string;
-  assetClass: string;
-  sector: string;
-}
+import { marketSearchResponse, type TickerMatchDto } from '../../contracts';
+import { apiRequest } from '../../lib/apiClient';
 
 /** The market suggestions for what is typed as a symbol. Once an instrument is chosen (`picked`), nothing is searched. */
 export function useInstrumentSearch(symbol: string, picked: boolean) {
-  const [results, setResults] = useState<SearchItem[]>([]);
+  const [results, setResults] = useState<TickerMatchDto[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [highlighted, setHighlighted] = useState(-1);
@@ -22,13 +16,10 @@ export function useInstrumentSearch(symbol: string, picked: boolean) {
     const timer = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const res = await authorizedFetch(`/api/market/search?q=${encodeURIComponent(symbol)}`);
-        if (res.ok) {
-          const data = await res.json();
-          setResults(data);
-          setShowDropdown(data.length > 0);
-          setHighlighted(data.length > 0 ? 0 : -1);
-        }
+        const data = await apiRequest(`/api/market/search?q=${encodeURIComponent(symbol)}`, marketSearchResponse);
+        setResults(data);
+        setShowDropdown(data.length > 0);
+        setHighlighted(data.length > 0 ? 0 : -1);
       } catch {
         // No suggestions: the symbol can still be typed by hand.
       } finally {

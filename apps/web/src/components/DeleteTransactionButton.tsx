@@ -4,7 +4,7 @@ import { Trash2 } from 'lucide-react';
 import { useSubmitOnce } from '../hooks/useSubmitOnce';
 import { intlLocale } from '../i18n/locale';
 import { useTranslation } from '../i18n/useTranslation';
-import { authorizedFetch } from '../lib/authorizedFetch';
+import { ApiError, apiCommand } from '../lib/apiClient';
 import { placePopover, placeVertically } from '../lib/popoverPlacement';
 import { knownServerMessage, serverMessage } from '../lib/serverMessages';
 import { deleteConsequence, describeRow, type EditableTransaction } from '../lib/transactionRows';
@@ -104,21 +104,18 @@ export default function DeleteTransactionButton({ tx, onDeleted, onStale }: Dele
     void run(async () => {
       setError(null);
       try {
-        const response = await authorizedFetch(`/api/transactions/${encodeURIComponent(tx.id)}`, { method: 'DELETE' });
-        if (response.ok) {
-          close(false);
-          onDeleted();
-          return;
-        }
-        if (response.status === 404) {
+        await apiCommand(`/api/transactions/${encodeURIComponent(tx.id)}`, { method: 'DELETE' });
+        close(false);
+        onDeleted();
+      } catch (error) {
+        if (!(error instanceof ApiError)) {
+          setError(t('history.changeNetwork'));
+        } else if (error.status === 404) {
           close(false);
           onStale();
-          return;
+        } else {
+          setError(knownServerMessage(error.body, t, locale) ?? serverMessage(error.body, { t, locale }, 'history.changeFailed'));
         }
-        const data = await response.json().catch(() => ({}));
-        setError(knownServerMessage(data, t, locale) ?? serverMessage(data, { t, locale }, 'history.changeFailed'));
-      } catch {
-        setError(t('history.changeNetwork'));
       }
     });
 

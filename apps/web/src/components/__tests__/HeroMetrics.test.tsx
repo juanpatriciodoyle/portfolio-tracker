@@ -254,3 +254,11 @@ describe('HeroMetrics: states', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 });
+
+describe('HeroMetrics: dates still being asked about', () => {
+  it('holds the place of their profit without showing a stand-in figure', () => {
+    render(<HeroMetrics {...props} period="Custom" periodPending />);
+    expect(screen.getByText('in this period')).toBeInTheDocument();
+    expect(document.querySelector('.hero__figure--profit .hero__amount')).not.toBeVisible();
+  });
+});

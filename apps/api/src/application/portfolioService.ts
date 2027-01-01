@@ -2,6 +2,16 @@ import { ResourceNotFoundError } from './errors';
 import type { InflationRates, PortfolioOwner, PortfolioRepository, PriceProvider, SnapshotRepository, StoredPosition, StoredRealizedGain, StoredTransaction } from './ports';
 import { assertCashCovers, cashBalances, dividendsReceived, moneyPutIn, moneyPutInEffect, totalCash } from '../domain/cashLedger';
 import { assertSaleCovered, isTrade } from '../domain/holdingLedger';
+import { MAX_TRANSACTIONS_PER_ACCOUNT } from '../domain/accountLimits';
+import { annualisedReturnPercent } from '../domain/annualisedReturn';
+import { concentrationFindings, sectorShares } from '../domain/concentration';
+import { AccountLimitError } from '../domain/errors';
+import { idleCashNote } from '../domain/idleCash';
+import { periodReturns, returnBetween } from '../domain/periodReturn';
+import { profitStory, storyHoldings, worldIndexComparison } from '../domain/profitStory';
+import { transactionPage, type TransactionFilter } from '../domain/transactionPage';
+import { SECTOR_BAR_SEGMENTS, type PortfolioOverviewResponse } from '../contracts/portfolio';
+import type { PeriodReturnResponse, PortfolioHistoryResponse } from '../contracts/portfolioHistory';
 import { amendedRow, assertAmendmentAllowed, earliestAffectedDay, rebuildInstrument, type LedgerRow } from '../domain/ledgerAmendment';
 import { contributionsInflationLoss, inflationLossAmount } from '../domain/inflation';
 import { valueOpenPosition, type PositionValue } from '../domain/openPosition';
@@ -77,6 +87,8 @@ export interface OpenHolding {
   readonly priced: boolean;
   readonly holdingDays: number;
   readonly createdAt: Date;
+  /** What it earns in a typical year; null before a full year. */
+  readonly annualisedReturnPercent: number | null;
 }
 
 export interface SoldHolding {
@@ -123,6 +135,18 @@ export interface PortfolioOverview {
   readonly breakdowns: { readonly regions: BreakdownLine[]; readonly sectors: BreakdownLine[]; readonly assetClasses: BreakdownLine[] };
   readonly positions: readonly OpenHolding[];
   readonly soldAssets: readonly SoldHolding[];
+  readonly insights: PortfolioOverviewResponse['insights'];
+}
+
+/** The note on idle cash needs the person's inflation rate, which is only known where their settings are read. */
+export function withIdleCash(overview: PortfolioOverview, inflationRatePercent: number | undefined): PortfolioOverview {
+  const idleCash = idleCashNote({
+    cash: overview.cashBalance,
+    total: overview.netWorth,
+    inflationRatePercent,
+    hasForeignCash: overview.cashBalances.some((line) => line.currency.toUpperCase() !== overview.baseCurrency.toUpperCase() && line.balance !== 0),
+  });
+  return { ...overview, insights: { ...overview.insights, idleCash } };
 }
 
 export interface PortfolioServiceDeps {
@@ -164,6 +188,9 @@ export class PortfolioService {
   async recordTransaction(request: RecordTransactionCommand): Promise<StoredTransaction> {
     const command = this.toCommand(request);
     const { repository } = this.deps;
+    if ((await repository.transactionCount(request.userId)) >= MAX_TRANSACTIONS_PER_ACCOUNT) {
+      throw new AccountLimitError(MAX_TRANSACTIONS_PER_ACCOUNT, 'transactions');
+    }
 
     if (command.type === 'SOLD' || (command.type === 'BOUGHT' && command.paidWithCash)) {
       const ledger = await repository.transactions(request.userId);
@@ -195,7 +222,7 @@ export class PortfolioService {
 
   private find(ledger: readonly LedgerRow[], id: string): LedgerRow {
     const found = ledger.find((row) => row.id === id);
-    if (!found) throw new ResourceNotFoundError('Transaction not found');
+    if (!found) throw new ResourceNotFoundError('Transaction');
     return found;
   }
 
@@ -216,7 +243,7 @@ export class PortfolioService {
           }
         : { kind: 'delete', id: current.id, instrument }
     );
-    if (!amended) throw new ResourceNotFoundError('Transaction not found');
+    if (!amended) throw new ResourceNotFoundError('Transaction');
 
     // The readings taken since describe a ledger that no longer exists. They go, today's included (it is filed again on the next read):
     // an honest gap is better than a line drawn from figures that were never true.
@@ -231,7 +258,7 @@ export class PortfolioService {
     const { owner, transactions, valued, summary, gains } = state;
     await inflation.sync(owner.country);
     const today = now();
-    if (transactions.length > 0) await this.fileToday(userId, state, await this.readingOf(state, today));
+    const history = await this.growth(userId, state, today);
 
     // What each holding lost to inflation while it was held.
     let openInflationLoss = 0;
@@ -286,6 +313,9 @@ export class PortfolioService {
       .map((line) => ({ ...line, percentage: cashTotal > 0 ? Math.round((line.balanceInReportingCurrency / cashTotal) * 10000) / 100 : 0 }))
       .sort((a, b) => b.balanceInReportingCurrency - a.balanceInReportingCurrency);
 
+    const positions = valued.map(({ position, value }) => holdingOf(position, value, today));
+    const held = positions.map((position) => ({ ...position, value: position.currentValue }));
+
     return {
       netWorth: state.netWorth,
       realNetWorth,
@@ -310,17 +340,40 @@ export class PortfolioService {
       country: owner.country,
       baseCurrency: reportingCurrency,
       breakdowns: breakdownsOf(state),
-      positions: valued.map(({ position, value }) => holdingOf(position, value, today)),
+      positions,
       soldAssets,
+      insights: {
+        concentration: concentrationFindings(held, state.cash),
+        sectorShares: sectorShares(held, SECTOR_BAR_SEGMENTS, state.cash),
+        idleCash: null,
+        profitStory: profitStory({
+          holdings: storyHoldings(positions, soldAssets),
+          totalProfit: summary.totalReturn,
+          pricesAvailable: summary.allPriced,
+          indexComparison: worldIndexComparison(history, today),
+        }),
+      },
     };
   }
 
   /** The value over time: real daily readings plus right now. Empty until the person has a transaction. */
-  async history(userId: string): Promise<GrowthHistory> {
-    const state = await this.load(userId);
-    if (state.transactions.length === 0) return { realFrom: null, points: [] };
+  async history(userId: string): Promise<PortfolioHistoryResponse> {
+    const growth = await this.growth(userId, await this.load(userId), this.deps.now());
+    return { ...growth, returns: periodReturns(growth.points) };
+  }
 
-    const at = this.deps.now();
+  /** The return between two calendar days the person chose, both included. */
+  async periodReturn(userId: string, from: string, to: string): Promise<PeriodReturnResponse> {
+    return returnBetween((await this.history(userId)).points, from, to);
+  }
+
+  /** One page of the transactions, newest first. Rows are sealed, so they are filtered once opened. */
+  async transactionPage(userId: string, filter: TransactionFilter) {
+    return transactionPage((await this.deps.repository.transactions(userId)).reverse(), filter);
+  }
+
+  private async growth(userId: string, state: PortfolioState, at: Date): Promise<GrowthHistory> {
+    if (state.transactions.length === 0) return { realFrom: null, points: [] };
     const live = await this.readingOf(state, at);
     await this.fileToday(userId, state, live);
     return buildGrowthHistory(await this.deps.snapshots.list(userId), { at, snapshot: live });
@@ -421,6 +474,7 @@ function holdingOf(position: StoredPosition, value: PositionValue, today: Date):
     priced: value.priced,
     holdingDays,
     createdAt: position.createdAt,
+    annualisedReturnPercent: annualisedReturnPercent(position.investedAmount > 0 ? ((value.marketValue - position.investedAmount) / position.investedAmount) * 100 : 0, holdingDays),
   };
 }
 

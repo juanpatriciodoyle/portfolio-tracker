@@ -1,58 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { CashBalanceItem } from '../components/CashBalancesTable';
-import type { PositionItem, SoldAssetItem } from '../components/HoldingsTable';
-import { portfolioHistoryResponse, type InflationReading, type PortfolioHistoryResponse } from '../contracts';
-import { authorizedFetch, readAuthToken } from '../lib/authorizedFetch';
+import {
+  periodReturnResponse,
+  portfolioHistoryResponse,
+  portfolioOverviewResponse,
+  type PeriodReturnResponse,
+  type PortfolioHistoryResponse,
+  type PortfolioOverviewResponse,
+} from '../contracts';
+import { apiRequest } from '../lib/apiClient';
+import { readAuthToken } from '../lib/authorizedFetch';
+import type { DateRange, ReportingPeriod } from '../lib/period';
 import { createPortfolioCache } from '../lib/portfolioCache';
 
-export interface BreakdownItem {
-  name: string;
-  amount: number;
-  percentage: number;
-}
-
-/** What `GET /api/portfolio/stats` answers: the figures of the whole portfolio, already computed by the API. */
-export interface StatsData {
-  netWorth: number;
-  realNetWorth: number;
-  /** All the cash the person holds, as one figure; the cash pills below add up to it. */
-  cashBalance: number;
-  /** Money put in minus money taken out. Dividends and cash a purchase drew on are not counted. */
-  moneyPutIn: number;
-  openInvestedValue: number;
-  openMarketValue: number;
-  soldProfit: number;
-  openProfit: number;
-  realSoldProfit: number;
-  realOpenProfit: number;
-  dividends: number;
-  pricesAvailable: boolean;
-  totalProfit: number;
-  totalFees?: number;
-  allTimeRoiPercent: number;
-  realProfitEuros: number;
-  realRoiPercent: number;
-  /** The person's own rate, or the published one; absent while neither is known. */
-  annualInflationRate?: number;
-  inflationRateTyped?: boolean;
-  publishedInflation?: InflationReading | null;
-  country: string;
-  baseCurrency: string;
-  breakdowns: {
-    regions: BreakdownItem[];
-    sectors: BreakdownItem[];
-    assetClasses: BreakdownItem[];
-  };
-  positions: PositionItem[];
-  soldAssets: SoldAssetItem[];
-  cashBalances?: CashBalanceItem[];
-}
-
 /** What an account with nothing in it shows, and what stays on screen if the server cannot be reached. */
-const EMPTY_STATS: StatsData = {
+const EMPTY_STATS: PortfolioOverviewResponse = {
   netWorth: 0,
   realNetWorth: 0,
   cashBalance: 0,
+  cashBalances: [],
   moneyPutIn: 0,
   openInvestedValue: 0,
   openMarketValue: 0,
@@ -63,6 +28,7 @@ const EMPTY_STATS: StatsData = {
   pricesAvailable: true,
   soldProfit: 0,
   totalProfit: 0,
+  totalFees: 0,
   allTimeRoiPercent: 0,
   realProfitEuros: 0,
   realRoiPercent: 0,
@@ -71,36 +37,34 @@ const EMPTY_STATS: StatsData = {
   breakdowns: { regions: [], sectors: [], assetClasses: [] },
   positions: [],
   soldAssets: [],
+  insights: { concentration: [], sectorShares: [], idleCash: null, profitStory: null },
 };
 
+const NO_RETURN: PeriodReturnResponse = { gain: 0, percent: 0 };
+
 /** What an account with no readings shows: the chart says its line starts today. */
-const NO_HISTORY: PortfolioHistoryResponse = { realFrom: null, points: [] };
+const NO_HISTORY: PortfolioHistoryResponse = {
+  realFrom: null,
+  points: [],
+  returns: { All: NO_RETURN, YTD: NO_RETURN, '1Y': NO_RETURN, '3M': NO_RETURN, '1M': NO_RETURN },
+};
 
 interface PortfolioAnswer {
-  stats: StatsData | null;
+  stats: PortfolioOverviewResponse | null;
   history: PortfolioHistoryResponse | null;
 }
 
-/** Both reads together; what the server refused or could not deliver comes back as null so the old figures stay. */
+/** Both reads together; what the server refused, could not deliver or sent outside its contract comes back as null so the old figures stay. */
 async function loadPortfolio(): Promise<PortfolioAnswer> {
-  try {
-    const [statsResponse, historyResponse] = await Promise.all([
-      authorizedFetch('/api/portfolio/stats'),
-      authorizedFetch('/api/portfolio/history'),
-    ]);
-    // The history crosses the boundary through its contract; an answer that does not match it is treated as no answer.
-    const history = historyResponse.ok ? portfolioHistoryResponse.safeParse(await historyResponse.json()) : null;
-    return {
-      stats: statsResponse.ok ? ((await statsResponse.json()) as StatsData) : null,
-      history: history?.success ? history.data : null,
-    };
-  } catch {
-    return { stats: null, history: null };
-  }
+  const [stats, history] = await Promise.all([
+    apiRequest('/api/portfolio/stats', portfolioOverviewResponse).catch(() => null),
+    apiRequest('/api/portfolio/history', portfolioHistoryResponse).catch(() => null),
+  ]);
+  return { stats, history };
 }
 
 /** The last good answer of this session, so coming back to the dashboard shows figures at once while fresh ones load. */
-const remembered = createPortfolioCache<{ stats: StatsData; history: PortfolioHistoryResponse }>();
+const remembered = createPortfolioCache<{ stats: PortfolioOverviewResponse; history: PortfolioHistoryResponse }>();
 
 /** Forget every remembered answer: signing out must leave no one's figures behind. */
 export function clearPortfolioCache(): void {
@@ -122,7 +86,7 @@ export type PortfolioStatus = 'loading' | 'ready' | 'failed';
  */
 export function usePortfolio(enabled: boolean) {
   const [initial] = useState(() => (enabled ? remembered.read(readAuthToken(), Date.now()) : null));
-  const [stats, setStats] = useState<StatsData>(initial?.stats ?? EMPTY_STATS);
+  const [stats, setStats] = useState<PortfolioOverviewResponse>(initial?.stats ?? EMPTY_STATS);
   const [history, setHistory] = useState<PortfolioHistoryResponse>(initial?.history ?? NO_HISTORY);
   const [status, setStatus] = useState<PortfolioStatus>(initial !== null ? 'ready' : 'loading');
   const [reloadKey, setReloadKey] = useState(0);
@@ -153,11 +117,43 @@ export function usePortfolio(enabled: boolean) {
   /** Shows the country and rate just chosen straight away, then loads what the server computed with them. */
   const applyCountry = useCallback(
     (country: string, annualInflationRate: number | undefined) => {
-      setStats((previous) => ({ ...previous, country, annualInflationRate }));
+      setStats((previous) => {
+        // The sentence about idle cash was worked out with the old rate: it waits for the server's new one.
+        const unchanged = previous.country === country && previous.annualInflationRate === annualInflationRate;
+        return { ...previous, country, annualInflationRate, insights: unchanged ? previous.insights : { ...previous.insights, idleCash: null } };
+      });
       refresh();
     },
     [refresh],
   );
 
   return { stats, history, status, fromMemory: initial !== null, refresh, applyCountry };
+}
+
+/**
+ * What the chosen period gained or lost. The fixed periods come with the history; dates the person picked are asked for, and
+ * until the answer for those dates arrives (or if it cannot) this is null, so no other figure stands in for it.
+ */
+export function usePeriodReturn(history: PortfolioHistoryResponse, period: ReportingPeriod, range: DateRange | undefined): PeriodReturnResponse | null {
+  const [custom, setCustom] = useState<{ range: DateRange; answer: PeriodReturnResponse } | null>(null);
+
+  useEffect(() => {
+    if (period !== 'Custom' || !range) return;
+    let cancelled = false;
+    const dates = new URLSearchParams({ from: range.fromDate, to: range.toDate });
+    apiRequest(`/api/portfolio/return?${dates.toString()}`, periodReturnResponse).then(
+      (answer) => {
+        if (!cancelled) setCustom({ range, answer });
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+    // A new history means something was recorded: the same dates are asked again.
+  }, [period, range, history]);
+
+  if (period !== 'Custom') return history.returns[period];
+  const sameDates = custom !== null && custom.range.fromDate === range?.fromDate && custom.range.toDate === range?.toDate;
+  return sameDates ? custom.answer : null;
 }

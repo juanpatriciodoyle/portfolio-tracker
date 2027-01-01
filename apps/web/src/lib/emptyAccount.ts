@@ -1,7 +1,8 @@
-import type { PortfolioStatus, StatsData } from '../hooks/usePortfolio';
+import type { PortfolioOverviewResponse } from '../contracts';
+import type { PortfolioStatus } from '../hooks/usePortfolio';
 
 /** An account where nothing was ever logged: home asks for a first transaction instead of drawing figures of zero. */
-export function isEmptyAccount(stats: Pick<StatsData, 'positions' | 'soldAssets' | 'cashBalance' | 'netWorth' | 'moneyPutIn'>): boolean {
+export function isEmptyAccount(stats: Pick<PortfolioOverviewResponse, 'positions' | 'soldAssets' | 'cashBalance' | 'netWorth' | 'moneyPutIn'>): boolean {
   return stats.positions.length === 0 && stats.soldAssets.length === 0 && stats.cashBalance === 0 && stats.netWorth === 0 && stats.moneyPutIn === 0;
 }
 

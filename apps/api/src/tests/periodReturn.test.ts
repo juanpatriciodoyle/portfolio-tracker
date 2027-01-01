@@ -1,8 +1,7 @@
-import { describe, it, expect } from 'vitest';
-import { periodReturn } from '../periodReturn';
-import type { ChartDataPoint } from '../period';
+import { periodReturn, periodReturns, returnBetween } from '../domain/periodReturn';
+import type { HistoryPoint } from '../domain/portfolioSnapshots';
 
-const point = (date: string, value: number, cashflow = 0): ChartDataPoint => ({
+const point = (date: string, value: number, cashflow = 0): HistoryPoint => ({
   date_time: `${date}T00:00:00.000Z`,
   portfolio_value_in_reporting_currency: value,
   cumulative_cost_in_reporting_currency: 0,
@@ -53,5 +52,26 @@ describe('periodReturn', () => {
 
   it('never divides by zero when nothing was ever invested', () => {
     expect(periodReturn([point('2024-01-01', 0)], null, to)).toEqual({ gain: 0, percent: 0 });
+  });
+});
+
+describe('periodReturns', () => {
+  const HISTORY = [point('2024-01-01', 1000, 1000), point('2024-12-01', 1200), point('2025-01-01', 1300)];
+
+  it('measures since the first deposit for "All", and back from the newest reading for the rest', () => {
+    const returns = periodReturns(HISTORY);
+
+    expect(returns.All.gain).toBe(300);
+    expect(returns['1M'].gain).toBe(100);
+    expect(returns.YTD.gain).toBe(0);
+  });
+
+  it('is zero for every window without history', () => {
+    expect(Object.values(periodReturns([]))).toEqual(Array(5).fill({ gain: 0, percent: 0 }));
+  });
+
+  it('takes both chosen days whole', () => {
+    expect(returnBetween(HISTORY, '2024-12-01', '2025-01-01').gain).toBe(100);
+    expect(returnBetween(HISTORY, '2024-01-02', '2024-12-01').gain).toBe(200);
   });
 });

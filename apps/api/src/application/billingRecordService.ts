@@ -5,9 +5,10 @@ import type {
   ListBillingRecordsResponse,
   UpdateBillingRecordRequest,
 } from '../contracts';
+import { MAX_BILLS_PER_ACCOUNT } from '../domain/accountLimits';
 import { createBillingRecord } from '../domain/billing';
 import { billIdentity } from '../domain/billIdentity';
-import { DuplicateBillingRecordError } from '../domain/errors';
+import { AccountLimitError, DuplicateBillingRecordError } from '../domain/errors';
 import { billingRecordContext } from './billedCosts';
 import { ResourceNotFoundError } from './errors';
 import type { LivingPhaseService } from './livingPhaseService';
@@ -52,6 +53,7 @@ export class BillingRecordService {
   async createRecord(userId: string, request: CreateBillingRecordRequest): Promise<{ id: string }> {
     const id = this.newId();
     createBillingRecord({ id, ...pickBillingFields(request) });
+    if ((await this.repository.list(userId)).length >= MAX_BILLS_PER_ACCOUNT) throw new AccountLimitError(MAX_BILLS_PER_ACCOUNT, 'bills');
     const payload: BillingPayload = { vendor: request.vendor, amountMinor: request.amountMinor, notes: request.notes ?? null };
 
     const fingerprint = this.fingerprintOf(userId, { ...pickBillingFields(request), vendor: request.vendor });

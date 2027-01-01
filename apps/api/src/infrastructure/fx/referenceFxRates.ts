@@ -1,4 +1,5 @@
 import type { FxQuote, FxRateProvider } from '../../application/ports';
+import type { PortfolioCurrency } from '../../contracts/primitives';
 import type { CalendarDate } from '../../contracts/vocabulary';
 
 /**
@@ -13,7 +14,7 @@ export const REFERENCE_EUR_RATES = {
   JPY: 0.0061,
   CAD: 0.68,
   AUD: 0.61,
-} as const;
+} as const satisfies Record<PortfolioCurrency, number>;
 
 export class ReferenceFxRateProvider implements FxRateProvider {
   async ratesFor(currencies: readonly string[], _on?: CalendarDate): Promise<FxQuote> {

@@ -1,40 +1,6 @@
-import { annualisedReturnPercent } from './annualisedReturn';
+import type { OpenHolding, SoldHolding } from '../contracts';
 import { normalizeAssetClass, sectorOf } from './assetClasses';
 import type { ColumnKey } from './holdingsColumns';
-
-/** An open position, as `GET /api/portfolio/stats` answers it. */
-export interface PositionItem {
-  id: string;
-  symbol: string;
-  name: string;
-  assetClass: string;
-  region: string;
-  sector: string;
-  quantity: number;
-  investedAmount: number;
-  costPerShare?: number;
-  currentPrice?: number;
-  currentValue?: number;
-  holdingDays?: number;
-  createdAt?: string;
-}
-
-/** A holding that was sold, as `GET /api/portfolio/stats` answers it. */
-export interface SoldAssetItem {
-  id: string;
-  symbol: string;
-  assetClass: string;
-  region: string;
-  sector: string;
-  investedAmount: number;
-  returnedAmount: number;
-  soldProfit: number;
-  soldProfitPercent: number;
-  holdingInflationPercent: number;
-  realProfitEuros: number;
-  holdingDays?: number;
-  date: string;
-}
 
 /** One line of the holdings table or one card: every figure ready to show. */
 export interface HoldingRow {
@@ -66,8 +32,8 @@ export type SortDirection = 'asc' | 'desc';
 const MIN_HELD_DAYS = 1;
 
 interface RowsInput {
-  positions: readonly PositionItem[];
-  soldAssets: readonly SoldAssetItem[];
+  positions: readonly OpenHolding[];
+  soldAssets: readonly SoldHolding[];
   netWorth: number;
   showClosed: boolean;
   isRealInflationMode: boolean;
@@ -75,60 +41,55 @@ interface RowsInput {
 
 const percentOf = (part: number, whole: number): number => (whole > 0 ? (part / whole) * 100 : 0);
 
-/** What a holding is worth today; what was paid for it while there is no price. */
-export const holdingValue = (position: PositionItem): number => position.currentValue ?? position.investedAmount ?? 0;
-
-function openRow(position: PositionItem, netWorth: number): HoldingRow {
-  const units = position.quantity || 0;
-  const paid = position.investedAmount || 0;
+function openRow(position: OpenHolding, netWorth: number): HoldingRow {
+  const units = position.quantity;
+  const paid = position.investedAmount;
   const paidPerShare = position.costPerShare || (units > 0 ? paid / units : 0);
-  const value = holdingValue(position);
+  const value = position.currentValue;
   const profit = value - paid;
-  const heldDays = Math.max(MIN_HELD_DAYS, position.holdingDays ?? MIN_HELD_DAYS);
-  const profitPercent = percentOf(profit, paid);
   return {
     id: `pos-${position.id}`,
     name: position.name || position.symbol,
     symbol: position.symbol,
     assetClass: normalizeAssetClass(position.assetClass),
-    sector: sectorOf(position.sector || ''),
-    region: position.region || '',
+    sector: sectorOf(position.sector),
+    region: position.region,
     isOpen: true,
     units,
-    heldDays,
+    heldDays: Math.max(MIN_HELD_DAYS, position.holdingDays),
     paid,
     paidPerShare,
     value,
     pricePerShare: position.currentPrice || paidPerShare,
     profit,
-    profitPercent,
-    yearlyReturn: annualisedReturnPercent(profitPercent, heldDays),
+    profitPercent: percentOf(profit, paid),
+    yearlyReturn: position.annualisedReturnPercent,
     share: percentOf(value, netWorth),
   };
 }
 
-function soldRow(sold: SoldAssetItem, isRealInflationMode: boolean): HoldingRow {
-  const paid = sold.investedAmount || 0;
+function soldRow(sold: SoldHolding, isRealInflationMode: boolean): HoldingRow {
+  const paid = sold.investedAmount;
   const profit = isRealInflationMode ? sold.realProfitEuros : sold.soldProfit;
   const profitPercent = isRealInflationMode ? percentOf(sold.realProfitEuros, paid) : sold.soldProfitPercent;
-  const heldDays = Math.max(MIN_HELD_DAYS, sold.holdingDays ?? MIN_HELD_DAYS);
   return {
     id: `sold-${sold.id}`,
     name: sold.symbol,
     symbol: sold.symbol,
     assetClass: normalizeAssetClass(sold.assetClass),
-    sector: sectorOf(sold.sector || ''),
-    region: sold.region || '',
+    sector: sectorOf(sold.sector),
+    region: sold.region,
     isOpen: false,
     units: 0,
-    heldDays,
+    // The server keeps no holding period for a sale, so it has no yearly figure either.
+    heldDays: MIN_HELD_DAYS,
     paid,
     paidPerShare: 0,
-    value: sold.returnedAmount || 0,
+    value: sold.returnedAmount,
     pricePerShare: 0,
     profit,
     profitPercent,
-    yearlyReturn: annualisedReturnPercent(profitPercent, heldDays),
+    yearlyReturn: null,
     share: 0,
   };
 }

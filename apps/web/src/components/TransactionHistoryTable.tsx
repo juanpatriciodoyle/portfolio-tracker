@@ -1,6 +1,7 @@
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useState, useEffect, useRef } from 'react';
-import { authorizedFetch } from '../lib/authorizedFetch';
+import { transactionPageResponse, type TransactionPageResponse, type TransactionType } from '../contracts';
+import { apiRequest } from '../lib/apiClient';
 import { useTranslation } from '../i18n/useTranslation';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { HISTORY_CARDS_QUERY } from '../lib/breakpoints';
@@ -11,28 +12,10 @@ import HistoryCards from './history/HistoryCards';
 import HistoryRows from './history/HistoryRows';
 import HistoryToolbar from './history/HistoryToolbar';
 import './history/history.css';
-import { paginate } from '../lib/pagination';
 
 const PAGE_SIZE = 5;
-
-export interface TransactionLog {
-  id: string;
-  type: 'BOUGHT' | 'SOLD' | 'DEPOSIT' | 'WITHDRAWAL';
-  symbol: string;
-  name?: string;
-  assetClass: string;
-  region: string;
-  sector: string;
-  /** Units bought or sold; a deposit or withdrawal has one. */
-  quantity?: number;
-  amount: number;
-  fee: number;
-  totalAmount: number;
-  currency: string;
-  date: string;
-  /** A buy that drew on the cash the person holds instead of bringing new money. */
-  paidWithCash?: boolean;
-}
+/** The search waits for this long a pause in typing before asking the server. */
+const SEARCH_PAUSE_MS = 300;
 
 interface TransactionHistoryTableProps {
   userId?: string;
@@ -44,10 +27,14 @@ interface TransactionHistoryTableProps {
 
 export default function TransactionHistoryTable({ userId, cashBalances, onChanged }: TransactionHistoryTableProps) {
   const { t } = useTranslation();
-  const [transactions, setTransactions] = useState<TransactionLog[]>([]);
+  /** The last page the server answered. It stays on screen while the next one is on its way. */
+  const [shown, setShown] = useState<TransactionPageResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  /** What is in the search box, and what has been searched for: they meet after a pause in typing. */
   const [search, setSearch] = useState('');
-  const [filterType, setFilterType] = useState<string>('ALL');
+  const [query, setQuery] = useState('');
+  const [filterType, setFilterType] = useState<TransactionType | 'ALL'>('ALL');
+  /** The page asked for, from 0. */
   const [pageIndex, setPageIndex] = useState(0);
   const asCards = useMediaQuery(HISTORY_CARDS_QUERY);
   const [reloadKey, setReloadKey] = useState(0);
@@ -74,39 +61,48 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
   };
 
   useEffect(() => {
+    const next = search.trim();
+    if (next === query) return;
+    const timer = setTimeout(() => {
+      setQuery(next);
+      setPageIndex(0);
+    }, SEARCH_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [search, query]);
+
+  useEffect(() => {
+    // An answer that arrives after something newer was asked for is ignored.
     let cancelled = false;
+    const params = new URLSearchParams({ page: String(pageIndex + 1), pageSize: String(PAGE_SIZE) });
+    if (filterType !== 'ALL') params.set('type', filterType);
+    if (query !== '') params.set('q', query);
     void (async () => {
       try {
-        const res = await authorizedFetch('/api/transactions');
-        if (res.ok) {
-          const data = await res.json();
-          if (!cancelled) setTransactions(data);
-        }
+        const answer = await apiRequest(`/api/transactions?${params.toString()}`, transactionPageResponse);
+        // A page past the end (its last row was removed) is answered with the last one, and `page` says which.
+        if (!cancelled) setShown(answer);
       } catch {
         // The table stays as it was.
-      } finally {
-        if (!cancelled) setLoading(false);
       }
+      if (!cancelled) setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [userId, reloadKey]);
+  }, [userId, reloadKey, pageIndex, filterType, query]);
 
-  const filtered = [...transactions]
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-    .filter((tx) => {
-    const matchesSearch =
-      tx.symbol.toLowerCase().includes(search.toLowerCase()) ||
-      tx.region.toLowerCase().includes(search.toLowerCase()) ||
-      tx.sector.toLowerCase().includes(search.toLowerCase());
-    const matchesType = filterType === 'ALL' || tx.type === filterType;
-    return matchesSearch && matchesType;
-  });
-  const page = paginate(filtered, pageIndex, PAGE_SIZE);
+  const items = shown?.items ?? [];
+  const total = shown?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const shownPage = shown?.page ?? 1;
+  /** Asks again even when that page was the last one asked for and did not arrive. `page` counts from 0. */
+  const goTo = (page: number) => {
+    setPageIndex(page);
+    reload();
+  };
   /** Which rows are shown, and in what order: rows are measured (and travel) only when this changes. */
-  const order = page.items.map((tx) => tx.id).join(' ');
-  const rows = { items: page.items, order, onEdit: setEditing, onDeleted: deleted, onStale: stale };
+  const order = items.map((tx) => tx.id).join(' ');
+  const rows = { items, order, onEdit: setEditing, onDeleted: deleted, onStale: stale };
 
   return (
     <div className="home-section history">
@@ -120,10 +116,7 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
 
         <HistoryToolbar
           search={search}
-          onSearch={(value) => {
-            setSearch(value);
-            setPageIndex(0);
-          }}
+          onSearch={setSearch}
           filter={filterType}
           onFilter={(value) => {
             setFilterType(value);
@@ -138,7 +131,7 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
 
       {loading ? (
         <div className="history-loading">{t('history.loading')}</div>
-      ) : filtered.length === 0 ? (
+      ) : total === 0 ? (
         <div className="history-empty">
           {t('history.emptyBefore')}
           <strong>{t('header.logTransaction')}</strong>
@@ -150,15 +143,15 @@ export default function TransactionHistoryTable({ userId, cashBalances, onChange
         <HistoryRows {...rows} />
       )}
 
-      {!loading && page.pageCount > 1 && (
+      {!loading && pageCount > 1 && (
         <nav aria-label={t('history.pages')} className="history-pager">
-          <button type="button" className="dashboard-flat-button" disabled={!page.hasPrevious} onClick={() => setPageIndex(page.page - 1)}>
+          <button type="button" className="dashboard-flat-button" disabled={shownPage <= 1} onClick={() => goTo(shownPage - 2)}>
             {t('history.previous')}
           </button>
           <span className="history-pager__status">
-            {t('history.pageOf', { page: page.page + 1, total: page.pageCount })}
+            {t('history.pageOf', { page: shownPage, total: pageCount })}
           </span>
-          <button type="button" className="dashboard-flat-button" disabled={!page.hasNext} onClick={() => setPageIndex(page.page + 1)}>
+          <button type="button" className="dashboard-flat-button" disabled={shownPage >= pageCount} onClick={() => goTo(shownPage)}>
             {t('history.next')}
           </button>
         </nav>

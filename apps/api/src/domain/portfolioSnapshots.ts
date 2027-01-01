@@ -36,6 +36,15 @@ export interface GrowthHistory {
 
 export const snapshotDay: (date: Date) => string = calendarDateOf;
 
+/** The history reaches back at most this far from the live reading; older readings are left out. */
+export const MAX_HISTORY_YEARS = 10;
+
+function oldestShownDay(at: Date): string {
+  const oldest = new Date(at);
+  oldest.setUTCFullYear(oldest.getUTCFullYear() - MAX_HISTORY_YEARS);
+  return snapshotDay(oldest);
+}
+
 /**
  * The value-over-time line, built only from readings that were really taken (one a day) plus the live reading of right now.
  * Nothing is replayed or estimated: a day nobody measured is simply not there. `live` replaces the stored reading of its own day.
@@ -45,7 +54,8 @@ export const snapshotDay: (date: Date) => string = calendarDateOf;
  * first day the index price is known, follows the index from there, and invests each later deposit at that day's price.
  */
 export function buildGrowthHistory(snapshots: readonly PortfolioSnapshot[], live: { readonly at: Date; readonly snapshot: PortfolioSnapshot } | null): GrowthHistory {
-  const stored = [...snapshots].sort((a, b) => a.day.localeCompare(b.day));
+  const oldest = live ? oldestShownDay(live.at) : '';
+  const stored = snapshots.filter((snapshot) => snapshot.day >= oldest).sort((a, b) => a.day.localeCompare(b.day));
   const readings = stored
     .filter((snapshot) => !live || snapshot.day !== live.snapshot.day)
     .map((snapshot) => ({ at: `${snapshot.day}T00:00:00.000Z`, snapshot }));

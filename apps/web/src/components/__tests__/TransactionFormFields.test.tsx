@@ -1,27 +1,25 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDetails } from '../../test/formHelpers';
 import TransactionForm from '../TransactionForm';
 
-// The market search goes to `fetch`, which `search` below answers, so the calls counted here are the saves alone.
-const api = vi.hoisted(() => vi.fn());
-vi.mock('../../lib/authorizedFetch', () => ({
-  authorizedFetch: (path: string, init?: RequestInit) => (path.startsWith('/api/market/') ? fetch(path) : api(path, init)),
-  readAuthToken: vi.fn(),
-}));
-
-const authorizedFetch = api as unknown as Mock<(path: string, init?: RequestInit) => Promise<Response>>;
+// The market search is answered by `search` below, so the calls counted here are the saves alone.
+const server = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
+let found: unknown[] = [];
+const route = (path: string, init?: RequestInit) =>
+  path.startsWith('/api/market/') ? Promise.resolve({ ok: true, json: async () => found } as Response) : server(path, init);
 const answer = (body: unknown, ok = true) => Promise.resolve({ ok, json: async () => body } as Response);
-const posted = () => JSON.parse(String(authorizedFetch.mock.calls[0][1]?.body));
+const posted = () => JSON.parse(String(server.mock.calls[0][1]?.body));
 
 const search = (results: unknown[]) => {
-  globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => results });
+  found = results;
+  vi.stubGlobal('fetch', route);
 };
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  authorizedFetch.mockReset();
+  server.mockReset();
   search([]);
 });
 
@@ -72,7 +70,7 @@ describe('TransactionForm: crypto is an asset class, never a sector', () => {
   });
 
   it('takes a search result that names crypto as its sector as a crypto holding with no sector', async () => {
-    authorizedFetch.mockImplementation(() => answer({ success: true }));
+    server.mockImplementation(() => answer({ success: true }));
     search([{ symbol: 'BTC-USD', name: 'Bitcoin', assetClass: 'Cryptocurrency', sector: 'Crypto' }]);
     render(<TransactionForm />);
 
@@ -85,7 +83,7 @@ describe('TransactionForm: crypto is an asset class, never a sector', () => {
     expect(screen.queryByLabelText('Sector')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
-    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1));
     expect(posted()).toMatchObject({ assetClass: 'Crypto' });
     expect(posted().sector).toBeUndefined();
   });
@@ -93,26 +91,26 @@ describe('TransactionForm: crypto is an asset class, never a sector', () => {
 
 describe('TransactionForm: the person\'s own currency', () => {
   it('records the transaction in the currency it was given', async () => {
-    authorizedFetch.mockImplementation(() => answer({ success: true }));
+    server.mockImplementation(() => answer({ success: true }));
     render(<TransactionForm currency="USD" />);
 
     fireEvent.change(screen.getByPlaceholderText(/SAN.MC, AAPL, NVDA/i), { target: { value: 'AAPL' } });
     fireEvent.change(screen.getByLabelText('Total amount paid'), { target: { value: '1800' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
 
-    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1));
     expect(posted().currency).toBe('USD');
   });
 
   it('keeps euros when nothing else is said', async () => {
-    authorizedFetch.mockImplementation(() => answer({ success: true }));
+    server.mockImplementation(() => answer({ success: true }));
     render(<TransactionForm />);
 
     fireEvent.change(screen.getByPlaceholderText(/SAN.MC, AAPL, NVDA/i), { target: { value: 'AAPL' } });
     fireEvent.change(screen.getByLabelText('Total amount paid'), { target: { value: '1800' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save transaction' }));
 
-    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1));
     expect(posted().currency).toBe('EUR');
   });
 });
@@ -142,7 +140,7 @@ describe('TransactionForm: Escape closes the list before it closes the dialog', 
 
 describe('TransactionForm: what the asset search fills in', () => {
   const pick = async (result: { symbol: string; name: string; assetClass: string; sector: string }) => {
-    authorizedFetch.mockImplementation(() => answer({ success: true }));
+    server.mockImplementation(() => answer({ success: true }));
     search([result]);
     render(<TransactionForm />);
     fireEvent.change(screen.getByPlaceholderText(/SAN.MC, AAPL, NVDA/i), { target: { value: result.symbol } });
@@ -157,7 +155,7 @@ describe('TransactionForm: what the asset search fills in', () => {
 
     expect(screen.getByLabelText('Region / Geography')).toHaveValue('North America');
     save();
-    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1));
     expect(posted().region).toBe('North America');
   });
 
@@ -167,7 +165,7 @@ describe('TransactionForm: what the asset search fills in', () => {
 
     expect(screen.getByLabelText('Sector')).toHaveValue('Other');
     save();
-    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1));
     expect(posted().sector).toBe('Other');
   });
 
@@ -179,11 +177,11 @@ describe('TransactionForm: what the asset search fills in', () => {
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAccessibleDescription('To save, choose the region this is in.');
     fireEvent.submit(button.closest('form')!);
-    expect(authorizedFetch).not.toHaveBeenCalled();
+    expect(server).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText('Region / Geography'), { target: { value: 'North America' } });
     save();
-    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1));
     expect(posted().region).toBe('North America');
   });
 });

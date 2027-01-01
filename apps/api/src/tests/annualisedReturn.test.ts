@@ -1,5 +1,4 @@
-import { describe, it, expect } from 'vitest';
-import { annualisedReturnPercent, MIN_DAYS_FOR_YEARLY_RETURN } from '../annualisedReturn';
+import { annualisedReturnPercent, MIN_DAYS_FOR_YEARLY_RETURN } from '../domain/annualisedReturn';
 
 describe('annualisedReturnPercent', () => {
   it('is empty before a full year: a short period would only exaggerate', () => {

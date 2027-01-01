@@ -12,6 +12,7 @@ import { DocumentExtractionService } from '../application/documentExtractionServ
 import type { DemoProfileServices } from '../application/guestSeeder';
 import type { PortfolioService } from '../application/portfolioService';
 import { ConcurrencyGate, SlidingWindowRateLimiter } from '../application/limits';
+import { RATE_LIMITS } from '../application/rateLimits';
 import type { BillFingerprinter, BillingRecordRepository, FieldCipher, FxRateProvider, LivingPhaseRepository, PdfTextExtractor, PortfolioValueReader, ProfileRepository } from '../application/ports';
 import type { CalendarDate } from '../contracts';
 import { calendarDateOf } from '../domain/calendarDate';
@@ -85,7 +86,7 @@ export function buildProfileFeature(deps: ProfileFeatureDeps): Router[] {
           service: new DocumentExtractionService({
             extractor: deps.pdfTextExtractor,
             phases,
-            limiter: new SlidingWindowRateLimiter({ limit: limits.limit ?? 10, windowMs: limits.windowMs ?? 60_000, now: limits.now ?? Date.now }),
+            limiter: new SlidingWindowRateLimiter({ limit: limits.limit ?? RATE_LIMITS.documents.limit, windowMs: limits.windowMs ?? RATE_LIMITS.documents.windowMs, now: limits.now ?? Date.now }),
             gate: new ConcurrencyGate(limits.maxConcurrent ?? 2),
           }),
           today,

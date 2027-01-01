@@ -1,5 +1,4 @@
-import { describe, it, expect } from 'vitest';
-import { IDLE_CASH_MIN_AMOUNT, IDLE_CASH_SHARE_LIMIT, idleCashNote } from '../idleCash';
+import { IDLE_CASH_MIN_AMOUNT, IDLE_CASH_SHARE_LIMIT, idleCashNote } from '../domain/idleCash';
 
 const base = { cash: 24500, total: 490000, inflationRatePercent: 2.9, hasForeignCash: false };
 

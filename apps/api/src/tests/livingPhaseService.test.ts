@@ -3,7 +3,7 @@ import { ResourceNotFoundError } from '../application/errors';
 import type { FxQuote, FxRateProvider } from '../application/ports';
 import { LivingPhaseService } from '../application/livingPhaseService';
 import { createLivingPhaseRequest, FIXED_COST_CATEGORIES, type CreateLivingPhaseInput } from '../contracts';
-import { InvalidLivingPhaseError, PhaseOverlapError } from '../domain/errors';
+import { AccountLimitError, InvalidLivingPhaseError, PhaseOverlapError } from '../domain/errors';
 import { AesGcmFieldCipher, FieldCipherError } from '../infrastructure/aesGcmFieldCipher';
 import { InMemoryLivingPhaseRepository } from './support/inMemoryRepositories';
 
@@ -633,5 +633,19 @@ describe('phases saved before income streams', () => {
     const [phase] = await service.listPhases(USER);
     expect(phase.city).toBe('Getafe');
     expect(phase.incomeStreams).toHaveLength(2);
+  });
+});
+
+describe('how many homes an account holds', () => {
+  const year = (index: number) => request(madridInput, { startDate: `${1950 + index}-01-01`, endDate: `${1950 + index}-12-31` });
+
+  it('takes 50 and refuses the next one, alone or in a backfill', async () => {
+    const { service } = build();
+    await service.backfillPhases(USER, Array.from({ length: 49 }, (_, index) => year(index)));
+
+    await expect(service.backfillPhases(USER, [year(49), year(50)])).rejects.toBeInstanceOf(AccountLimitError);
+    await service.createPhase(USER, year(49));
+    await expect(service.createPhase(USER, year(50))).rejects.toBeInstanceOf(AccountLimitError);
+    expect(await service.listPhases(USER)).toHaveLength(50);
   });
 });

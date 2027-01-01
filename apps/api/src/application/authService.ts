@@ -119,7 +119,7 @@ export class AuthService {
 
   /** The person erases their account, and everything recorded in it goes with it. A demo account leaves by signing out. */
   async deleteAccount(userId: string): Promise<void> {
-    if (!(await this.users.erase(userId))) throw new ResourceNotFoundError('Account not found');
+    if (!(await this.users.erase(userId))) throw new ResourceNotFoundError('Account');
   }
 
   private async accountFor(email: string): Promise<AuthUser> {

@@ -6,7 +6,7 @@ import App from '../App';
 import MotionRoot from '../components/MotionRoot';
 import { clearPortfolioCache } from '../hooks/usePortfolio';
 import { writeStoredUser } from '../lib/storedUser';
-import { makeEntry, makePhase, makeProfile, makeSecondSalary } from '../test/fixtures';
+import { makeEntry, makeHistory, makeOverview, makePhase, makeProfile, makeSecondSalary, transactionPage } from '../test/fixtures';
 import { createMemoryStorage } from '../test/memoryStorage';
 import { chooseCountry, clickContinue } from '../test/wizardHelpers';
 
@@ -32,29 +32,7 @@ vi.mock('../components/profile/ProfilePage', () => ({
 /** What the stand-in server holds: whether a deposit was recorded and whether a home is lived in. */
 const server = { cash: 0, home: false, requests: [] as string[] };
 
-const statsOf = (cash: number) => ({
-  netWorth: cash,
-  realNetWorth: cash,
-  cashBalance: cash,
-  moneyPutIn: cash,
-  openInvestedValue: 0,
-  openMarketValue: 0,
-  soldProfit: 0,
-  openProfit: 0,
-  realSoldProfit: 0,
-  realOpenProfit: 0,
-  dividends: 0,
-  pricesAvailable: true,
-  totalProfit: 0,
-  allTimeRoiPercent: 0,
-  realProfitEuros: 0,
-  realRoiPercent: 0,
-  country: 'Spain',
-  baseCurrency: 'EUR',
-  breakdowns: { regions: [], sectors: [], assetClasses: [] },
-  positions: [],
-  soldAssets: [],
-});
+const statsOf = (cash: number) => makeOverview({ netWorth: cash, realNetWorth: cash, cashBalance: cash, moneyPutIn: cash });
 
 async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const path = new URL(String(input), 'http://localhost').pathname;
@@ -66,12 +44,12 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     case 'GET /api/portfolio/stats':
       return json(statsOf(server.cash));
     case 'GET /api/portfolio/history':
-      return json({ realFrom: null, points: [] });
+      return json(makeHistory());
     case 'POST /api/transactions':
       server.cash = 500;
       return json({ success: true }, 201);
     case 'GET /api/transactions':
-      return json([]);
+      return json(transactionPage([], String(input)));
     case 'GET /api/living-phases/timeline':
       return json({ asOf: '2026-12-26', entries: server.home ? [makeEntry()] : [] });
     case 'GET /api/living-phases':

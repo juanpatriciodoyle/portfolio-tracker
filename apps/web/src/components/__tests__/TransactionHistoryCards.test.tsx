@@ -1,10 +1,11 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import TransactionHistoryTable, { type TransactionLog } from '../TransactionHistoryTable';
+import TransactionHistoryTable from '../TransactionHistoryTable';
+import type { TransactionDto } from '../../contracts';
+import { makeTransaction, transactionPage } from '../../test/fixtures';
 
-vi.mock('../../lib/authorizedFetch', () => ({ authorizedFetch: vi.fn() }));
-import { authorizedFetch } from '../../lib/authorizedFetch';
+const server = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 
 const PHONE = 390;
 const TABLET = 768;
@@ -24,24 +25,15 @@ function setScreenWidth(width: number) {
   })) as unknown as typeof window.matchMedia;
 }
 
-const tx = (overrides: Partial<TransactionLog>): TransactionLog => ({
-  id: 't1',
-  type: 'BOUGHT',
-  symbol: 'AAPL',
-  assetClass: 'Stock',
-  region: 'North America',
-  sector: 'Technology',
-  amount: 1800,
-  fee: 0,
-  totalAmount: 1800,
-  currency: 'EUR',
-  date: '2026-03-12T10:00:00.000Z',
-  ...overrides,
+const tx = (overrides: Partial<TransactionDto>): TransactionDto => makeTransaction({ region: 'North America', ...overrides });
+
+const respondWith = (rows: TransactionDto[]) =>
+  server.mockImplementation((path) => Promise.resolve({ ok: true, status: 200, json: async () => transactionPage(rows, path) } as Response));
+
+beforeEach(() => {
+  server.mockReset();
+  vi.stubGlobal('fetch', server);
 });
-
-const respondWith = (rows: TransactionLog[]) => vi.mocked(authorizedFetch).mockResolvedValue({ ok: true, json: async () => rows } as Response);
-
-beforeEach(() => vi.mocked(authorizedFetch).mockReset());
 afterEach(() => setScreenWidth(DESKTOP));
 
 describe('TransactionHistoryTable on a narrow screen', () => {
@@ -78,7 +70,7 @@ describe('TransactionHistoryTable on a narrow screen', () => {
 
     fireEvent.change(screen.getByPlaceholderText(/search symbol/i), { target: { value: 'nvda' } });
 
-    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
     expect(screen.getByText('NVDA')).toBeInTheDocument();
   });
 });

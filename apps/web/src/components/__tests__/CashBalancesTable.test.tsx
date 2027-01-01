@@ -4,22 +4,19 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { LocaleProvider } from '../../i18n/LocaleProvider';
 import { setActiveLocale } from '../../i18n/activeLocale';
 import { GlideContext } from '../../hooks/useGlide';
-import CashBalancesTable, { type CashBalanceItem } from '../CashBalancesTable';
+import CashBalancesTable from '../CashBalancesTable';
+import type { CashBalanceLine } from '../../contracts';
 
 describe('CashBalancesTable Component', () => {
-  const mockCashBalances: CashBalanceItem[] = [
+  const mockCashBalances: CashBalanceLine[] = [
     {
       currency: 'USD',
-      name: 'US Dollar',
-      currencySymbol: '$',
       balance: 3141.05,
       balanceInReportingCurrency: 2708.73,
       percentage: 73.32,
     },
     {
       currency: 'EUR',
-      name: 'Euro',
-      currencySymbol: '€',
       balance: 985.86,
       balanceInReportingCurrency: 985.86,
       percentage: 26.68,
@@ -74,15 +71,15 @@ describe('CashBalancesTable Component', () => {
   });
 
   describe('when cash sits idle', () => {
-    const eurOnly: CashBalanceItem[] = [{ currency: 'EUR', name: 'Euro', currencySymbol: '€', balance: 24500, balanceInReportingCurrency: 24500, percentage: 100 }];
+    const eurOnly: CashBalanceLine[] = [{ currency: 'EUR', balance: 24500, balanceInReportingCurrency: 24500, percentage: 100 }];
+    const note = { cash: 24500, sharePercent: 12, annualLoss: 710, inflationRatePercent: 2.9, hasForeignCash: false };
     const idle = (over: Partial<React.ComponentProps<typeof CashBalancesTable>> = {}) =>
       render(
         <CashBalancesTable
           cashBalances={eurOnly}
           cashBalance={24500}
           reportingCurrency="EUR"
-          netWorth={200000}
-          inflationRatePercent={2.9}
+          idleCash={note}
           country="Spain"
           {...over}
         />
@@ -116,7 +113,7 @@ describe('CashBalancesTable Component', () => {
       const glide = vi.fn();
       render(
         <GlideContext.Provider value={{ glide, gliding: false, asked: 0 }}>
-          <CashBalancesTable cashBalances={eurOnly} cashBalance={24500} reportingCurrency="EUR" netWorth={200000} inflationRatePercent={2.9} country="Spain" />
+          <CashBalancesTable cashBalances={eurOnly} cashBalance={24500} reportingCurrency="EUR" idleCash={note} country="Spain" />
         </GlideContext.Provider>
       );
       fireEvent.click(screen.getByRole('button', { name: 'By currency' }));
@@ -128,9 +125,10 @@ describe('CashBalancesTable Component', () => {
 
     it('adds "plus currency moves" when some of the cash is in another currency', () => {
       idle({
+        idleCash: { ...note, hasForeignCash: true },
         cashBalances: [
-          { currency: 'EUR', name: 'Euro', balance: 10000, balanceInReportingCurrency: 10000, percentage: 41 },
-          { currency: 'USD', name: 'US Dollar', balance: 15800, balanceInReportingCurrency: 14500, percentage: 59 },
+          { currency: 'EUR', balance: 10000, balanceInReportingCurrency: 10000, percentage: 41 },
+          { currency: 'USD', balance: 15800, balanceInReportingCurrency: 14500, percentage: 59 },
         ],
       });
       expect(screen.getByText(/of buying power a year, plus currency moves\./)).toBeInTheDocument();
@@ -141,12 +139,8 @@ describe('CashBalancesTable Component', () => {
       expect(screen.getByText(/is cash\./).textContent).not.toMatch(/should|invest it|consider|advice/i);
     });
 
-    it.each([
-      ['cash is a small share of the total', { netWorth: 500000 }],
-      ['the balance is small', { cashBalance: 900, netWorth: 1000 }],
-      ['no inflation rate is known', { inflationRatePercent: undefined }],
-    ])('shows the currency pills as before when %s', (_why, over) => {
-      idle(over);
+    it('shows the currency pills when there is nothing to say', () => {
+      idle({ idleCash: null });
       expect(screen.queryByText(/is cash\./)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'By currency' })).not.toBeInTheDocument();
       expect(screen.getByText('EUR')).toBeInTheDocument();
@@ -155,7 +149,7 @@ describe('CashBalancesTable Component', () => {
     it('speaks Argentine Spanish when the screen does', () => {
       render(
         <LocaleProvider initial="es-AR">
-          <CashBalancesTable cashBalances={eurOnly} cashBalance={24500} reportingCurrency="EUR" netWorth={200000} inflationRatePercent={2.9} country="Spain" />
+          <CashBalancesTable cashBalances={eurOnly} cashBalance={24500} reportingCurrency="EUR" idleCash={note} country="Spain" />
         </LocaleProvider>
       );
       expect(screen.getByText(/está en efectivo\. Con una inflación del 2,9% \(España\)/)).toBeInTheDocument();

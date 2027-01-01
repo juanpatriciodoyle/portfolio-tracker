@@ -7,7 +7,7 @@ import MotionRoot from '../components/MotionRoot';
 import type { HomeSection, ProfileData, TimelineEntryDto } from '../contracts';
 import { clearPortfolioCache } from '../hooks/usePortfolio';
 import { writeStoredUser } from '../lib/storedUser';
-import { makeEntry, makeProfile } from '../test/fixtures';
+import { makeEntry, makeHistory, makeOverview, makeProfile, transactionPage } from '../test/fixtures';
 import { createMemoryStorage } from '../test/memoryStorage';
 
 /*
@@ -37,29 +37,7 @@ const server = {
   silent: false,
 };
 
-const statsOf = (cash: number) => ({
-  netWorth: cash,
-  realNetWorth: cash,
-  cashBalance: cash,
-  moneyPutIn: cash,
-  openInvestedValue: 0,
-  openMarketValue: 0,
-  soldProfit: 0,
-  openProfit: 0,
-  realSoldProfit: 0,
-  realOpenProfit: 0,
-  dividends: 0,
-  pricesAvailable: true,
-  totalProfit: 0,
-  allTimeRoiPercent: 0,
-  realProfitEuros: 0,
-  realRoiPercent: 0,
-  country: 'Spain',
-  baseCurrency: 'EUR',
-  breakdowns: { regions: [], sectors: [], assetClasses: [] },
-  positions: [],
-  soldAssets: [],
-});
+const statsOf = (cash: number) => makeOverview({ netWorth: cash, realNetWorth: cash, cashBalance: cash, moneyPutIn: cash });
 
 const payoutOf = (cash: number) => {
   const pays = Math.round((cash * 100 * 0.04) / 12);
@@ -87,9 +65,9 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     case 'GET /api/portfolio/stats':
       return json(statsOf(server.cash));
     case 'GET /api/portfolio/history':
-      return json({ realFrom: null, points: [] });
+      return json(makeHistory());
     case 'GET /api/transactions':
-      return json([]);
+      return json(transactionPage([], String(input)));
     case 'POST /api/transactions':
       // What is recorded leaves the person short, which would put the month first on the next visit.
       server.cash = 30000;

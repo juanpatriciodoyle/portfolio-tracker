@@ -1,9 +1,9 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { z } from 'zod';
 import { DocumentRejectedError, ForbiddenError, ResourceNotFoundError, SignInRejectedError } from '../application/errors';
-import { DUPLICATE_BILLING_RECORD, INSUFFICIENT_CASH, INTERNAL_ERROR_MESSAGE, INVALID_REQUEST_MESSAGE, TRANSACTION_REQUIRED_BY_LATER } from '../contracts';
+import { ACCOUNT_LIMIT_REACHED, DUPLICATE_BILLING_RECORD, INSUFFICIENT_CASH, INTERNAL_ERROR_MESSAGE, INVALID_REQUEST_MESSAGE, TRANSACTION_REQUIRED_BY_LATER } from '../contracts';
 import type { ApiErrorResponse, DuplicateBillingRecordErrorResponse, InsufficientCashErrorResponse, PhaseOverlapErrorResponse, TransactionRequiredByLaterErrorResponse, ValidationErrorResponse } from '../contracts';
-import { DuplicateBillingRecordError, InsufficientCashError, InsufficientHoldingsError, InvalidBillingRecordError, InvalidLivingPhaseError, InvalidProfileError, PhaseOverlapError, TransactionRequiredByLaterError } from '../domain/errors';
+import { AccountLimitError, DuplicateBillingRecordError, InsufficientCashError, InsufficientHoldingsError, InvalidBillingRecordError, InvalidLivingPhaseError, InvalidProfileError, PhaseOverlapError, TransactionRequiredByLaterError } from '../domain/errors';
 import { verifyToken, type AuthenticatedRequest } from '../lib/auth';
 import { errorName, log } from '../lib/logger';
 
@@ -96,6 +96,8 @@ export function respondWithError(error: unknown, res: Response): void {
     res.status(403).json({ error: error.message } satisfies ApiErrorResponse);
   } else if (error instanceof ResourceNotFoundError) {
     res.status(404).json({ error: error.message } satisfies ApiErrorResponse);
+  } else if (error instanceof AccountLimitError) {
+    res.status(409).json({ error: error.message, code: ACCOUNT_LIMIT_REACHED } satisfies ApiErrorResponse);
   } else if (error instanceof PhaseOverlapError) {
     res
       .status(409)

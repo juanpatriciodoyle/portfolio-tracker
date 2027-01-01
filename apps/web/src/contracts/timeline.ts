@@ -10,6 +10,22 @@ const signedMinor = z.number().int();
 /** Every category is always present, so the UI never has to guess at a missing key. */
 const amountsByCategory = z.record(fixedCostCategorySchema, signedMinor);
 
+/** What the bills of the last three complete months cost against the three before, when the difference matters. */
+export const costTrend = z.object({
+  direction: z.enum(['rose', 'fell']),
+  /** How much the average month changed, positive, in minor units. */
+  changeMinor: z.number().int(),
+  /** The first month of the recent window, as 'YYYY-MM'. */
+  sinceMonth: z.string(),
+  /** The category that makes up most of the change, when one does. */
+  biggestCategory: fixedCostCategorySchema.nullable(),
+});
+export type CostTrend = z.infer<typeof costTrend>;
+
+/** The share of income kept against the previous home, as fractions: 0.69 for 69%. */
+export const savingsTrend = z.object({ direction: z.enum(['up', 'down']), from: z.number(), to: z.number() });
+export type SavingsTrend = z.infer<typeof savingsTrend>;
+
 export const timelineEntryDto = z.object({
   phaseId: z.string(),
   name: z.string(),
@@ -41,6 +57,13 @@ export const timelineEntryDto = z.object({
   months: z.number().nonnegative(),
   totalIncomeMinor: signedMinor,
   totalFixedCostsMinor: signedMinor,
+  /** Rent plus utilities over income, as a fraction; null with no income. The second is over the average month of the stay. */
+  housingBurden: z.number().nullable(),
+  averageHousingBurden: z.number().nullable(),
+  costTrend: costTrend.nullable(),
+  /** This home against the one before it, by today's income and by the average month. */
+  savingsTrend: savingsTrend.nullable(),
+  averageSavingsTrend: savingsTrend.nullable(),
 });
 export type TimelineEntryDto = z.infer<typeof timelineEntryDto>;
 

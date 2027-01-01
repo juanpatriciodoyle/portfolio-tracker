@@ -398,6 +398,8 @@ export interface PortfolioRepository {
   owner(userId: string): Promise<PortfolioOwner | null>;
   /** Oldest first. */
   transactions(userId: string): Promise<StoredTransaction[]>;
+  /** How many there are, without reading them. */
+  transactionCount(userId: string): Promise<number>;
   positions(userId: string): Promise<StoredPosition[]>;
   /** Newest first. */
   realizedGains(userId: string): Promise<StoredRealizedGain[]>;

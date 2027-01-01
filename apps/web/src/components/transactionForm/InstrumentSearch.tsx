@@ -2,7 +2,8 @@ import type { KeyboardEvent } from 'react';
 import { Search } from 'lucide-react';
 import { dataLabel } from '../../i18n/dataLabels';
 import { useTranslation } from '../../i18n/useTranslation';
-import type { SearchItem, useInstrumentSearch } from './useInstrumentSearch';
+import type { TickerMatchDto } from '../../contracts';
+import type { useInstrumentSearch } from './useInstrumentSearch';
 
 interface InstrumentSearchProps {
   fieldId: string;
@@ -10,7 +11,7 @@ interface InstrumentSearchProps {
   autoFocus: boolean;
   search: ReturnType<typeof useInstrumentSearch>;
   onType: (text: string) => void;
-  onPick: (item: SearchItem) => void;
+  onPick: (item: TickerMatchDto) => void;
 }
 
 /** The symbol of what was bought, with suggestions from the market. It can also be typed by hand. */

@@ -87,7 +87,7 @@ describe('LivingPhaseCard at a glance', () => {
   });
 
   it('leaves the ratios out when there is no income to compare with', () => {
-    const { container } = renderCard({ entry: makeEntry({ savingsRate: null, monthlyIncomeMinor: 0 }) });
+    const { container } = renderCard({ entry: makeEntry({ savingsRate: null, monthlyIncomeMinor: 0, housingBurden: null }) });
 
     expect(container.querySelector('[data-ratio]')).not.toBeInTheDocument();
   });
@@ -102,6 +102,8 @@ describe('LivingPhaseCard at a glance', () => {
         averageMonthlyIncomeMinor: 0,
         averageSavingsCapacityMinor: -150000,
         averageSavingsRate: null,
+        housingBurden: null,
+        averageHousingBurden: null,
       }),
     });
 
@@ -124,6 +126,8 @@ describe('LivingPhaseCard at a glance', () => {
       averageMonthlyIncomeMinor: 200000,
       averageSavingsCapacityMinor: 50000,
       averageSavingsRate: 0.25,
+      housingBurden: 0.35,
+      averageHousingBurden: 0.7,
     });
 
     it('starts on the current rate', () => {
@@ -143,7 +147,6 @@ describe('LivingPhaseCard at a glance', () => {
       expect(screen.getByRole('radio', { name: 'Average of this stay' })).toBeChecked();
       expect(container.querySelector('.phase-card__leftover')).toHaveTextContent('€500 left each month');
       expect(container.querySelector('[data-ratio="saved"]')).toHaveTextContent('Left after fixed costs25%');
-      // €1,400 of rent and utilities over an average income of €2,000
       expect(container.querySelector('[data-ratio="housing"]')).toHaveTextContent('Housing70%');
 
       fireEvent.click(screen.getByRole('radio', { name: 'Today' }));
@@ -334,61 +337,33 @@ describe('LivingPhaseCard phase actions', () => {
 });
 
 describe('LivingPhaseCard trend', () => {
-  const bill = (category: 'INTERNET' | 'GAS', month: string, amountMinor: number) => {
-    const last = new Date(Date.UTC(2026, Number(month.slice(5)), 0)).getUTCDate();
-    return {
-      id: `${category}-${month}`,
-      phaseId: 'p1',
-      category,
-      cadence: 'MONTHLY' as const,
-      periodStart: `${month}-01`,
-      periodEnd: `${month}-${last}`,
-      amountMinor,
-      vendor: 'Vendor',
-      notes: null,
-      currency: 'EUR',
-    };
-  };
-  const billingWith = (records: ReturnType<typeof bill>[]) =>
-    ({ asOf: '2026-11-15', phases: [], recordsFor: () => records, history: [], onAdd: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn() }) as NonNullable<React.ComponentProps<typeof LivingPhaseCard>['billing']>;
-  const earlier = ['2026-05', '2026-06', '2026-07'];
-  const recent = ['2026-08', '2026-09', '2026-10'];
+  const previousEntry = makeEntry({ phaseId: 'p0', name: 'Barcelona' });
+  const kept = { direction: 'up' as const, from: 0.4, to: 0.53 };
 
-  it('says the bills rose, by how much since which month, and what most of it is', () => {
-    const records = [...earlier.map((m) => bill('INTERNET', m, 4000)), ...recent.map((m) => bill('INTERNET', m, 7700))];
-    const { container } = renderCard({ billing: billingWith(records) });
+  it('says the bills rose, by how much since which month, and what most of it is, over the savings line', () => {
+    const entry = makeEntry({ costTrend: { direction: 'rose', changeMinor: 3700, sinceMonth: '2026-08', biggestCategory: 'INTERNET' }, savingsTrend: kept });
+    const { container } = renderCard({ entry, previousEntry });
 
     expect(container.querySelector('.phase-card__trend')).toHaveTextContent('Your bills rose €37 a month since August. Internet is most of it.');
   });
 
-  it('says nothing when the bills hardly moved, or there are too few to say', () => {
-    const steady = [...earlier, ...recent].map((m) => bill('INTERNET', m, 4000));
-    expect(renderCard({ billing: billingWith(steady) }).container.querySelector('.phase-card__trend')).not.toBeInTheDocument();
-    const few = [bill('GAS', '2026-06', 3000), bill('GAS', '2026-09', 9000)];
-    expect(renderCard({ billing: billingWith(few) }).container.querySelector('.phase-card__trend')).not.toBeInTheDocument();
-  });
-
   it('compares what is kept with the previous home when the bills say nothing new', () => {
-    const previousEntry = makeEntry({ phaseId: 'p0', name: 'Barcelona', savingsRate: 0.4, averageSavingsRate: 0.4 });
-    const { container } = renderCard({ previousEntry });
+    const { container } = renderCard({ previousEntry, entry: makeEntry({ savingsTrend: kept }) });
 
     expect(container.querySelector('.phase-card__trend')).toHaveTextContent('You keep 53% after fixed costs, up from 40% in Barcelona.');
   });
 
   it('follows the figures the card shows: the average of the stay when that view is chosen', () => {
-    const previousEntry = makeEntry({ phaseId: 'p0', name: 'Barcelona', savingsRate: 0.5, averageSavingsRate: 0.3 });
-    const entry = makeEntry({ savingsRate: 0.53125, averageSavingsRate: 0.34, averageMonthlyIncomeMinor: 280000, averageSavingsCapacityMinor: 130000 });
+    const entry = makeEntry({ savingsTrend: kept, averageSavingsTrend: null, averageMonthlyIncomeMinor: 280000, averageSavingsCapacityMinor: 130000 });
     const { container } = renderCard({ previousEntry, entry });
 
     fireEvent.click(screen.getByRole('radio', { name: /Average of this stay/ }));
 
-    // 34% against 30% is under 5 points: nothing to say.
     expect(container.querySelector('.phase-card__trend')).not.toBeInTheDocument();
   });
 
-  it('says nothing without income to take a share of', () => {
-    const previousEntry = makeEntry({ phaseId: 'p0', name: 'Barcelona', savingsRate: 0.4 });
-    const { container } = renderCard({ previousEntry, entry: makeEntry({ monthlyIncomeMinor: 0, savingsRate: null, averageSavingsRate: null }) });
+  it('says nothing when there is no trend', () => {
+    const { container } = renderCard({ previousEntry });
 
     expect(container.querySelector('.phase-card__trend')).not.toBeInTheDocument();
   });

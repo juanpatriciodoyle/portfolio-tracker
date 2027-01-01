@@ -34,3 +34,16 @@ describe('a change refused because a later transaction depends on it', () => {
     expect(knownServerMessage({ error: 'x', code: 'TRANSACTION_REQUIRED_BY_LATER' }, translatorFor('en'), 'en')).toBeNull();
   });
 });
+
+describe('the server’s English sentences, in Argentine Spanish', () => {
+  const t = translatorFor('es-AR');
+
+  it('says an account is full, whatever it is full of', () => {
+    const full = { error: 'One account holds at most 50 homes. Delete one you no longer need to add another.', code: 'ACCOUNT_LIMIT_REACHED' };
+    expect(knownServerMessage(full, t, 'es-AR')).toBe('Tu cuenta llegó al máximo que puede guardar. Borrá algo que ya no necesites para agregar otro.');
+  });
+
+  it('asks to wait after too many requests', () => {
+    expect(knownServerMessage({ error: 'Too many requests. Wait a moment and try again.' }, t, 'es-AR')).toBe('Demasiados pedidos seguidos. Esperá un momento y probá de nuevo.');
+  });
+});

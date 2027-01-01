@@ -264,3 +264,27 @@ describe('declared costs next to the costs worked out from bills', () => {
     expect(entry.declaredCostsByCategoryMinor.INTERNET).toBe(entry.fixedCostsByCategoryMinor.INTERNET);
   });
 });
+
+describe('the ratios and trends of each home', () => {
+  const rent = [{ id: 'r', category: 'RENT' as const, cadence: 'MONTHLY' as const, amountMinor: 120000 }];
+  const month = (number: string) => ({ category: 'INTERNET' as const, cadence: 'MONTHLY' as const, periodStart: `2026-${number}-01`, periodEnd: `2026-${number}-28`, vendor: 'Digi' });
+
+  it('gives the housing burden, the bill trend and the share kept against the home before', () => {
+    const bills = [
+      ...['05', '06', '07'].map((number) => ({ ...month(number), amountMinor: 4000 })),
+      ...['08', '09', '10'].map((number) => ({ ...month(number), amountMinor: 8000 })),
+    ];
+    const [first, second] = buildTimeline(
+      [
+        phase({ id: 'b', startDate: '2026-01-01', incomeStreams: salary(400000), fixedCosts: rent, bills }),
+        phase({ id: 'a', startDate: '2022-01-01', endDate: '2025-12-31', incomeStreams: salary(200000), fixedCosts: rent }),
+      ],
+      '2026-11-15'
+    );
+
+    expect(first).toMatchObject({ phaseId: 'a', housingBurden: 0.6, averageHousingBurden: expect.closeTo(0.6, 3), costTrend: null, savingsTrend: null, averageSavingsTrend: null });
+    expect(second).toMatchObject({ housingBurden: 0.3, costTrend: { direction: 'rose', sinceMonth: '2026-08', biggestCategory: 'INTERNET' } });
+    expect(second.savingsTrend).toEqual({ direction: 'up', from: first.savingsRate, to: second.savingsRate });
+    expect(second.averageSavingsTrend).toMatchObject({ direction: 'up' });
+  });
+});

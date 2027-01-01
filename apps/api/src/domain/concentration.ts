@@ -1,3 +1,4 @@
+import type { ConcentrationFinding, SectorShare } from '../contracts/portfolio';
 import { isCrypto, normalizeAssetClass, sectorOf } from './assetClasses';
 
 /** A sector is named when it is over this share of what the person owns (percent). */
@@ -23,20 +24,6 @@ export interface ConcentrationHolding {
   sector: string;
   /** What the holding is worth today, in the person's currency. */
   value: number;
-}
-
-export type ConcentrationFinding =
-  | { kind: 'company'; name: string; percent: number }
-  | { kind: 'sector'; sector: string; percent: number }
-  | { kind: 'crypto'; percent: number }
-  | { kind: 'topHoldings'; count: number; percent: number };
-
-export interface SectorShare {
-  /** A sector, the cash, or what is left over: no sector, or the smaller sectors folded together. */
-  kind: 'sector' | 'cash' | 'other';
-  /** The sector as stored; empty unless `kind` is "sector". */
-  sector: string;
-  percent: number;
 }
 
 const isFund = (holding: ConcentrationHolding): boolean => normalizeAssetClass(holding.assetClass) === 'ETF' || DIVERSIFIED_SECTORS.has(holding.sector);

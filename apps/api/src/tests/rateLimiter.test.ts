@@ -42,6 +42,20 @@ describe('SlidingWindowRateLimiter', () => {
     expect(limiter.tryAcquire('user-1')).toEqual({ allowed: true });
   });
 
+  it('goes through everybody at most once a window, and still counts each person right in between', () => {
+    const { limiter, advance } = build(1);
+    limiter.tryAcquire('first');
+    advance(30_000);
+    limiter.tryAcquire('second');
+    advance(30_000);
+    limiter.tryAcquire('third'); // sweeps: "first" is gone
+    advance(30_000);
+
+    // "second" has expired but is not swept yet; it may still ask again.
+    expect(limiter.trackedKeys()).toBe(2);
+    expect(limiter.tryAcquire('second')).toEqual({ allowed: true });
+  });
+
   it('forgets people who stopped asking, so memory does not grow without bound', () => {
     const { limiter, advance } = build();
     limiter.tryAcquire('user-1');

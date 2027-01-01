@@ -3,7 +3,7 @@ import { BillingRecordService } from '../application/billingRecordService';
 import { ResourceNotFoundError } from '../application/errors';
 import { LivingPhaseService } from '../application/livingPhaseService';
 import { createLivingPhaseRequest, type CreateBillingRecordRequest } from '../contracts';
-import { DuplicateBillingRecordError, InvalidBillingRecordError } from '../domain/errors';
+import { AccountLimitError, DuplicateBillingRecordError, InvalidBillingRecordError } from '../domain/errors';
 import { HmacBillFingerprinter } from '../infrastructure/hmacBillFingerprinter';
 import { AesGcmFieldCipher, FieldCipherError } from '../infrastructure/aesGcmFieldCipher';
 import { InMemoryBillingRecordRepository, InMemoryLivingPhaseRepository } from './support/inMemoryRepositories';
@@ -233,5 +233,16 @@ describe('changing and removing bills', () => {
     await expect(service.updateRecord(OTHER_USER, id, { amountMinor: 1 })).rejects.toBeInstanceOf(ResourceNotFoundError);
     await expect(service.deleteRecord(USER, 'missing')).rejects.toBeInstanceOf(ResourceNotFoundError);
     await expect(service.deleteRecord(OTHER_USER, id)).rejects.toBeInstanceOf(ResourceNotFoundError);
+  });
+});
+
+describe('how many bills an account holds', () => {
+  it('refuses one more than the limit', async () => {
+    const { service, billRepository, phaseId } = await withMadrid();
+    await service.createRecord(USER, electricity(phaseId));
+    const [row] = await billRepository.list(USER);
+    jest.spyOn(billRepository, 'list').mockResolvedValue(Array(1000).fill(row));
+
+    await expect(service.createRecord(USER, electricity(phaseId, { vendor: 'Another' }))).rejects.toBeInstanceOf(AccountLimitError);
   });
 });

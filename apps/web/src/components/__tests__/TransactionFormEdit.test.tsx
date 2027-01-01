@@ -1,16 +1,14 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import * as http from '../../lib/authorizedFetch';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setActiveLocale } from '../../i18n/activeLocale';
 import { LocaleProvider } from '../../i18n/LocaleProvider';
 import type { EditableTransaction } from '../../lib/transactionRows';
 import { openDetails } from '../../test/formHelpers';
 import TransactionForm from '../TransactionForm';
 
-vi.mock('../../lib/authorizedFetch', () => ({ authorizedFetch: vi.fn(), readAuthToken: vi.fn() }));
+const server = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 
-const authorizedFetch = http.authorizedFetch as unknown as Mock<(path: string, init?: RequestInit) => Promise<Response>>;
 const answer = (body: unknown, ok = true, status = ok ? 200 : 400) => Promise.resolve({ ok, status, json: async () => body } as Response);
 
 const buy: EditableTransaction = {
@@ -27,13 +25,13 @@ const buy: EditableTransaction = {
 };
 const deposit: EditableTransaction = { id: 't2', type: 'DEPOSIT', symbol: 'CASH', quantity: 1, amount: 500, fee: 0, currency: 'EUR', date: '2026-01-05T00:00:00.000Z' };
 
-const sent = () => ({ path: authorizedFetch.mock.calls[0][0], init: authorizedFetch.mock.calls[0][1], body: JSON.parse(String(authorizedFetch.mock.calls[0][1]?.body)) });
+const sent = () => ({ path: server.mock.calls[0][0], init: server.mock.calls[0][1], body: JSON.parse(String(server.mock.calls[0][1]?.body)) });
 
 afterEach(() => setActiveLocale('en'));
 
 beforeEach(() => {
-  authorizedFetch.mockReset();
-  globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
+  server.mockReset();
+  vi.stubGlobal('fetch', server);
 });
 
 describe('TransactionForm: money fields carry the currency sign', () => {
@@ -105,7 +103,7 @@ describe('TransactionForm: correcting a transaction', () => {
   });
 
   it('sends only what changed to that transaction, then tells its owner', async () => {
-    authorizedFetch.mockImplementation(() => answer(undefined, true, 204));
+    server.mockImplementation(() => answer(undefined, true, 204));
     const onSuccess = vi.fn();
     render(<TransactionForm editing={buy} currency="EUR" onSuccess={onSuccess} />);
 
@@ -114,7 +112,7 @@ describe('TransactionForm: correcting a transaction', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
-    expect(authorizedFetch).toHaveBeenCalledTimes(1);
+    expect(server).toHaveBeenCalledTimes(1);
     expect(sent().path).toBe('/api/transactions/t1');
     expect(sent().init?.method).toBe('PATCH');
     expect(sent().body).toEqual({ amount: 1850.5, date: '2026-03-04T00:00:00.000Z' });
@@ -122,7 +120,7 @@ describe('TransactionForm: correcting a transaction', () => {
 
   it('saves once however many times the button is pressed', async () => {
     let finish: (value: Response) => void = () => undefined;
-    authorizedFetch.mockImplementation(() => new Promise<Response>((resolve) => (finish = resolve)));
+    server.mockImplementation(() => new Promise<Response>((resolve) => (finish = resolve)));
     render(<TransactionForm editing={buy} currency="EUR" onSuccess={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Broker fee'), { target: { value: '3' } });
     const save = screen.getByRole('button', { name: 'Save changes' });
@@ -131,13 +129,13 @@ describe('TransactionForm: correcting a transaction', () => {
     fireEvent.click(save);
     fireEvent.click(save);
 
-    expect(authorizedFetch).toHaveBeenCalledTimes(1);
+    expect(server).toHaveBeenCalledTimes(1);
     finish({ ok: true, status: 204, json: async () => undefined } as Response);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument());
   });
 
   it('says in plain words which later transaction stops the change, and stays open', async () => {
-    authorizedFetch.mockImplementation(() =>
+    server.mockImplementation(() =>
       answer({ error: 'x', code: 'TRANSACTION_REQUIRED_BY_LATER', dependent: { id: 't9', type: 'SOLD', symbol: 'AAPL', date: '2026-04-01' } }, false, 409),
     );
     const onSuccess = vi.fn();
@@ -152,7 +150,7 @@ describe('TransactionForm: correcting a transaction', () => {
   });
 
   it('says so when the transaction is already gone', async () => {
-    authorizedFetch.mockImplementation(() => answer({ error: 'Transaction not found' }, false, 404));
+    server.mockImplementation(() => answer({ error: 'Transaction not found' }, false, 404));
     render(<TransactionForm editing={buy} currency="EUR" onSuccess={vi.fn()} />);
 
     fireEvent.change(screen.getByLabelText('Broker fee'), { target: { value: '9' } });

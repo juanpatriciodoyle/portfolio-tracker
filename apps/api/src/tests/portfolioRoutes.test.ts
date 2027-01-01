@@ -2,7 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { generateToken } from '../lib/auth';
 import { ResourceNotFoundError } from '../application/errors';
-import { InsufficientCashError, InsufficientHoldingsError, TransactionRequiredByLaterError } from '../domain/errors';
+import { AccountLimitError, InsufficientCashError, InsufficientHoldingsError, TransactionRequiredByLaterError } from '../domain/errors';
 import { createPortfolioRouter, type PortfolioRouterDeps } from '../routes/portfolio';
 
 const ALICE = 'user-alice';
@@ -17,7 +17,14 @@ function build(overrides: Partial<PortfolioRouterDeps> = {}) {
   const deps: PortfolioRouterDeps = {
     overview: record('overview', { totalValue: 1 }),
     history: record('history', []),
-    listTransactions: record('transactions', []),
+    periodReturn: async (userId, from, to) => {
+      calls.push({ action: 'return', userId, input: { from, to } });
+      return { gain: 1, percent: 2 };
+    },
+    listTransactions: async (userId, filter) => {
+      calls.push({ action: 'transactions', userId, input: filter });
+      return { items: [], page: filter.page, pageSize: filter.pageSize, total: 0 };
+    },
     recordTransaction: async (params) => {
       calls.push({ action: 'record', userId: params.userId, input: params });
       return { id: 't1' };
@@ -51,6 +58,7 @@ const bearer = (userId: string) => `Bearer ${generateToken(userId)}`;
 const GUARDED_READS = [
   '/api/portfolio/stats',
   '/api/portfolio/history',
+  '/api/portfolio/return?from=2026-01-01&to=2026-02-01',
   '/api/transactions',
 ];
 
@@ -76,8 +84,8 @@ describe('legacy portfolio routes: who is asking comes from the signed token onl
   it.each(GUARDED_READS)('%s ignores ?userId= and a token in the URL', async (path) => {
     const { app, calls } = build();
 
-    const spoofed = await request(app).get(`${path}?userId=${BOB}`).set('Authorization', bearer(ALICE));
-    const tokenInUrl = await request(app).get(`${path}?token=${generateToken(ALICE)}`);
+    const spoofed = await request(app).get(`${path}${path.includes('?') ? '&' : '?'}userId=${BOB}`).set('Authorization', bearer(ALICE));
+    const tokenInUrl = await request(app).get(`${path}${path.includes('?') ? '&' : '?'}token=${generateToken(ALICE)}`);
 
     expect(spoofed.status).toBe(200);
     expect(calls.map((call) => call.userId)).toEqual([ALICE]);
@@ -281,11 +289,14 @@ describe('correcting and removing a transaction', () => {
   it('answers 404 when the person has no such transaction', async () => {
     const { app } = build({
       deleteTransaction: async () => {
-        throw new ResourceNotFoundError('Transaction not found');
+        throw new ResourceNotFoundError('Transaction');
       },
     });
 
-    expect((await request(app).delete('/api/transactions/nope').set('Authorization', bearer(ALICE))).status).toBe(404);
+    const response = await request(app).delete('/api/transactions/nope').set('Authorization', bearer(ALICE));
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ error: 'Transaction not found' });
   });
 
   it('answers 409 naming the later transaction that depends on this one', async () => {
@@ -313,5 +324,76 @@ describe('correcting and removing a transaction', () => {
 
     expect(response.status).toBe(400);
     expect(response.body).toMatchObject({ code: 'INSUFFICIENT_HOLDINGS', availableUnits: 10 });
+  });
+});
+
+describe('reading with a query', () => {
+  const as = (app: express.Express, path: string) => request(app).get(path).set('Authorization', bearer(ALICE));
+
+  it('asks for one page of the transactions, with the defaults filled in', async () => {
+    const { app, calls } = build();
+
+    await as(app, '/api/transactions');
+    await as(app, '/api/transactions?page=2&pageSize=5&type=SOLD&q=%20tech%20');
+
+    expect(calls.map((call) => call.input)).toEqual([
+      { page: 1, pageSize: 20 },
+      { page: 2, pageSize: 5, type: 'SOLD', q: 'tech' },
+    ]);
+  });
+
+  it('refuses a page or a pair of dates that make no sense', async () => {
+    const { app, calls } = build();
+
+    for (const path of ['/api/transactions?page=0', '/api/transactions?pageSize=101', '/api/transactions?type=GIFT', '/api/portfolio/return?from=2026-01-01', '/api/portfolio/return?from=2026-02-30&to=2026-03-01']) {
+      expect((await as(app, path)).status).toBe(400);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('answers the return between two days', async () => {
+    const { app, calls } = build();
+
+    const response = await as(app, '/api/portfolio/return?from=2026-01-01&to=2026-02-01');
+
+    expect(response.body).toEqual({ gain: 1, percent: 2 });
+    expect(calls[0].input).toEqual({ from: '2026-01-01', to: '2026-02-01' });
+  });
+});
+
+describe('input the portfolio does not know', () => {
+  const post = (app: express.Express, path: string, body: object) => request(app).post(path).set('Authorization', bearer(ALICE)).send(body);
+
+  it('refuses a country or a currency that is not on the list', async () => {
+    const { app, calls } = build();
+
+    expect((await post(app, '/api/user/config', { country: 'Narnia' })).status).toBe(400);
+    expect((await post(app, '/api/user/config', { baseCurrency: 'XXX' })).status).toBe(400);
+    expect((await post(app, '/api/user/sync-inflation', { country: 'Narnia' })).status).toBe(400);
+    expect((await post(app, '/api/transactions', { type: 'DEPOSIT', amount: 5, currency: 'ARS' })).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses a trade of no units, and still counts a deposit or withdrawal as one', async () => {
+    const { app, calls } = build();
+
+    expect((await post(app, '/api/transactions', { type: 'BOUGHT', symbol: 'AAPL', quantity: 0, amount: 5 })).status).toBe(400);
+    await post(app, '/api/transactions', { type: 'DEPOSIT', quantity: 0, amount: 5 });
+    await post(app, '/api/transactions', { type: 'WITHDRAWAL', amount: 5 });
+
+    expect(calls.map((call) => (call.input as { quantity: number }).quantity)).toEqual([1, 1]);
+  });
+
+  it('answers 409 with a code once the account is full', async () => {
+    const { app } = build({
+      recordTransaction: async () => {
+        throw new AccountLimitError(5000, 'transactions');
+      },
+    });
+
+    const response = await post(app, '/api/transactions', { type: 'DEPOSIT', amount: 5 });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({ code: 'ACCOUNT_LIMIT_REACHED', error: 'One account holds at most 5,000 transactions. Delete one you no longer need to add another.' });
   });
 });

@@ -14,6 +14,8 @@ export * from './fixedCost';
 export * from './incomeGaps';
 export * from './inflation';
 export * from './livingPhase';
+export * from './market';
+export * from './portfolio';
 export * from './portfolioHistory';
 export * from './primitives';
 export * from './profile';

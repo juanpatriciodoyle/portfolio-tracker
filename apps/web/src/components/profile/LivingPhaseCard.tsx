@@ -16,8 +16,8 @@ import { summarizeActiveIncome } from './incomeSummary';
 import PhaseBills from './PhaseBills';
 import PhaseDetails from './PhaseDetails';
 import IncomeViewToggle from './IncomeViewToggle';
-import { burnRateMinor, housingBurden, incomeFigures, incomeViewsDiffer, type IncomeView } from './phaseRatios';
-import { costTrend, describeTrend, savingsTrend, type PhaseTrend } from './phaseTrend';
+import { burnRateMinor, incomeFigures, incomeViewsDiffer, type IncomeView } from './phaseRatios';
+import { describeTrend, type PhaseTrend } from './phaseTrend';
 import { intlLocale } from '../../i18n/locale';
 import { useSubmitOnce } from '../../hooks/useSubmitOnce';
 
@@ -75,20 +75,17 @@ export default function LivingPhaseCard({
   const viewsDiffer = entry ? incomeViewsDiffer(entry) : false;
   const shownView: IncomeView = viewsDiffer ? incomeView : 'current';
   const figures = entry ? incomeFigures(entry, shownView) : null;
-  const housing = entry && figures ? housingBurden({ monthlyIncomeMinor: figures.incomeMinor, fixedCostsByCategoryMinor: entry.fixedCostsByCategoryMinor }) : null;
+  const housing = (shownView === 'current' ? entry?.housingBurden : entry?.averageHousingBurden) ?? null;
   const savingsRate = figures?.savingsRate ?? null;
   const burn = figures ? burnRateMinor(figures) : null;
   // The income that counts is the one paying on today; a past home shows its last day, one still ahead its first.
   const incomeDay = incomeReferenceDay(phase, billing?.asOf ?? phase.endDate ?? phase.startDate);
   const incomeSummary = summarizeActiveIncome(phase.incomeStreams, incomeDay, (amountMinor) => formatMinor(amountMinor, phase.currency), (day) => formatCalendarDate(day), t, { past: status === 'past' });
 
-  const records = billing?.recordsFor(phase.id);
-  const asOf = billing?.asOf ?? null;
-  const previousSavingsRate = previousEntry ? incomeFigures(previousEntry, shownView).savingsRate : null;
   // What changed, in one line: the bills say it best; failing that, what is kept against the previous home.
   const previousName = previousEntry?.name ?? null;
-  const costs = records && asOf ? costTrend(records, asOf, phase.currency) : null;
-  const kept = savingsTrend(savingsRate, previousSavingsRate);
+  const costs = entry?.costTrend ?? null;
+  const kept = (shownView === 'current' ? entry?.savingsTrend : entry?.averageSavingsTrend) ?? null;
   const trend: PhaseTrend | null = costs ?? (kept && previousName !== null ? { ...kept, previousName } : null);
 
   // A home already left is one line until it is opened: the one lived in now is what matters.

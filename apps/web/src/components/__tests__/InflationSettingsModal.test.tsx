@@ -1,12 +1,10 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import * as http from '../../lib/authorizedFetch';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import InflationSettingsModal from '../InflationSettingsModal';
 
-vi.mock('../../lib/authorizedFetch', () => ({ authorizedFetch: vi.fn(), readAuthToken: vi.fn() }));
+const server = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 
-const authorizedFetch = http.authorizedFetch as unknown as Mock<(path: string, init?: RequestInit) => Promise<Response>>;
 const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
 
 const PUBLISHED = [
@@ -26,11 +24,12 @@ const rate = () => screen.getByRole('spinbutton', { name: 'Annual Inflation Rate
 const country = () => screen.getByRole('combobox', { name: 'Resident Country' });
 // Submitted directly: the test browser refuses 4 for a step of 0.1 (a floating-point remainder), which real ones allow.
 const save = () => fireEvent.submit(screen.getByRole('button', { name: 'Save Settings' }).closest('form')!);
-const written = () => authorizedFetch.mock.calls.filter(([path]) => path === '/api/user/config').map(([, init]) => JSON.parse(String(init?.body)));
+const written = () => server.mock.calls.filter(([path]) => path === '/api/user/config').map(([, init]) => JSON.parse(String(init?.body)));
 
 beforeEach(() => {
-  authorizedFetch.mockReset();
-  authorizedFetch.mockImplementation((path) => (path === '/api/user/inflation' ? answer({ countries: PUBLISHED }) : answer({})));
+  server.mockReset();
+  vi.stubGlobal('fetch', server);
+  server.mockImplementation((path) => (path === '/api/user/inflation' ? answer({ countries: PUBLISHED }) : answer({})));
   onUpdate.mockReset();
   onClose.mockReset();
 });
@@ -108,7 +107,7 @@ describe('the inflation settings', () => {
   });
 
   it('says so when nothing is published yet, and can still be saved', async () => {
-    authorizedFetch.mockImplementation((path) => (path === '/api/user/inflation' ? answer({ countries: [] }) : answer({})));
+    server.mockImplementation((path) => (path === '/api/user/inflation' ? answer({ countries: [] }) : answer({})));
     open({ currentRate: undefined, published: null });
 
     expect(await screen.findByText('No published figure yet.')).toBeInTheDocument();
@@ -120,7 +119,7 @@ describe('the inflation settings', () => {
   });
 
   it('reads the latest figure of the country shown when asked', async () => {
-    authorizedFetch.mockImplementation((path) =>
+    server.mockImplementation((path) =>
       path === '/api/user/sync-inflation' ? answer({ publishedInflation: { percent: 3.8, month: '2026-12' } }) : answer({ countries: PUBLISHED })
     );
     open();
@@ -129,7 +128,7 @@ describe('the inflation settings', () => {
 
     expect(await screen.findByText('3.8% in the 12 months to Dec 2026 · OECD')).toBeInTheDocument();
     expect(rate()).toHaveValue(3.8);
-    const [, init] = authorizedFetch.mock.calls.find(([path]) => path === '/api/user/sync-inflation')!;
+    const [, init] = server.mock.calls.find(([path]) => path === '/api/user/sync-inflation')!;
     expect(JSON.parse(String(init?.body))).toEqual({ country: 'Spain' });
   });
 });

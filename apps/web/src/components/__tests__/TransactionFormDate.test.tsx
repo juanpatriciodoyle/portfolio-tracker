@@ -3,8 +3,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TransactionForm from '../TransactionForm';
 
-vi.mock('../../lib/authorizedFetch', () => ({ authorizedFetch: vi.fn(), readAuthToken: vi.fn() }));
-
 const field = () => screen.getByLabelText('Transaction date');
 const showPicker = vi.fn();
 

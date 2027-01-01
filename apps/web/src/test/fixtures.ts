@@ -3,6 +3,12 @@ import {
   type BillingRecordDto,
   type FixedCostDto,
   type LivingPhaseDto,
+  type OpenHolding,
+  type PortfolioHistoryResponse,
+  type PortfolioOverviewResponse,
+  type SoldHolding,
+  type TransactionDto,
+  type TransactionPageResponse,
   type CapitalHorizonResponse,
   type CapitalMilestonePacingDto,
   type ProfileData,
@@ -86,6 +92,11 @@ export function makeEntry(overrides: Partial<TimelineEntryDto> = {}): TimelineEn
     months: 14,
     totalIncomeMinor: 4480000,
     totalFixedCostsMinor: 2100000,
+    housingBurden: 0.4375,
+    averageHousingBurden: 0.4375,
+    costTrend: null,
+    savingsTrend: null,
+    averageSavingsTrend: null,
   };
   return { ...entry, ...overrides };
 }
@@ -172,4 +183,108 @@ export function makeCapitalHorizon(overrides: Partial<CapitalHorizonResponse> = 
 /** 48 customers, 30 of whom signed in during the last three months. */
 export function makeUsageAnalytics(overrides: Partial<UsageAnalyticsResponse> = {}): UsageAnalyticsResponse {
   return { registered: 48, active: 30, activePercent: 62.5, activeSince: '2026-08-22', asOf: '2026-11-22', ...overrides };
+}
+
+export function makePosition(overrides: Partial<OpenHolding> = {}): OpenHolding {
+  const held = { id: 'pos-1', symbol: 'AAPL', name: 'Apple Inc.', assetClass: 'Stock', region: 'North America', sector: 'Technology', quantity: 10, investedAmount: 1800 };
+  const merged = { ...held, currentValue: 2200, ...overrides };
+  return {
+    costPerShare: merged.investedAmount / merged.quantity,
+    currentPrice: merged.currentValue / merged.quantity,
+    openProfit: merged.currentValue - merged.investedAmount,
+    priced: true,
+    holdingDays: 120,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    annualisedReturnPercent: null,
+    ...merged,
+  };
+}
+
+export function makeSoldHolding(overrides: Partial<SoldHolding> = {}): SoldHolding {
+  return {
+    id: 's1',
+    symbol: 'TSLA',
+    assetClass: 'Stock',
+    region: 'North America',
+    sector: 'Consumer',
+    investedAmount: 1000,
+    returnedAmount: 1250,
+    soldProfit: 250,
+    soldProfitPercent: 25,
+    holdingInflationPercent: 2.5,
+    realProfitEuros: 225,
+    date: '2024-05-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+/** What `GET /api/portfolio/stats` answers for an account with nothing in it. */
+export function makeOverview(overrides: Partial<PortfolioOverviewResponse> = {}): PortfolioOverviewResponse {
+  return {
+    netWorth: 0,
+    realNetWorth: 0,
+    cashBalance: 0,
+    cashBalances: [],
+    moneyPutIn: 0,
+    openInvestedValue: 0,
+    openMarketValue: 0,
+    soldProfit: 0,
+    openProfit: 0,
+    realSoldProfit: 0,
+    realOpenProfit: 0,
+    dividends: 0,
+    pricesAvailable: true,
+    totalProfit: 0,
+    totalFees: 0,
+    allTimeRoiPercent: 0,
+    realProfitEuros: 0,
+    realRoiPercent: 0,
+    country: 'Spain',
+    baseCurrency: 'EUR',
+    breakdowns: { regions: [], sectors: [], assetClasses: [] },
+    positions: [],
+    soldAssets: [],
+    insights: { concentration: [], sectorShares: [], idleCash: null, profitStory: null },
+    ...overrides,
+  };
+}
+
+/** What `GET /api/portfolio/history` answers; no readings unless given. */
+export function makeHistory(overrides: Partial<PortfolioHistoryResponse> = {}): PortfolioHistoryResponse {
+  const none = { gain: 0, percent: 0 };
+  return { realFrom: null, points: [], returns: { All: none, YTD: none, '1Y': none, '3M': none, '1M': none }, ...overrides };
+}
+
+export function makeTransaction(overrides: Partial<TransactionDto> = {}): TransactionDto {
+  return {
+    id: 't1',
+    type: 'BOUGHT',
+    symbol: 'AAPL',
+    name: null,
+    assetClass: 'Stock',
+    region: 'Europe',
+    sector: 'Technology',
+    quantity: 10,
+    amount: 1800,
+    fee: 0,
+    totalAmount: 1800,
+    currency: 'EUR',
+    notes: null,
+    date: '2026-03-12T10:00:00.000Z',
+    paidWithCash: false,
+    ...overrides,
+  };
+}
+
+/** One page of these rows as `GET /api/transactions` would answer it for `url`: newest first, narrowed by `type` and `q`; past the end is the last page. */
+export function transactionPage(rows: readonly TransactionDto[], url: string): TransactionPageResponse {
+  const params = new URL(url, 'http://localhost').searchParams;
+  const pageSize = Number(params.get('pageSize') ?? 20);
+  const type = params.get('type');
+  const q = (params.get('q') ?? '').toLowerCase();
+  const matching = rows
+    .filter((row) => (!type || row.type === type) && [row.symbol, row.region, row.sector].some((field) => field.toLowerCase().includes(q)))
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  const page = Math.min(Number(params.get('page') ?? 1), Math.max(1, Math.ceil(matching.length / pageSize)));
+  return { items: matching.slice((page - 1) * pageSize, page * pageSize), page, pageSize, total: matching.length };
 }

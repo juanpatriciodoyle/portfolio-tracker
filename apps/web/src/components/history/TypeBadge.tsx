@@ -1,6 +1,6 @@
 import { ArrowDownLeft, ArrowUpRight, MinusCircle, PlusCircle } from 'lucide-react';
 import { useTranslation } from '../../i18n/useTranslation';
-import type { TransactionLog } from '../TransactionHistoryTable';
+import type { TransactionType } from '../../contracts';
 
 const BADGES = {
   BOUGHT: { label: 'tx.type.bought', tone: 'bought', Icon: ArrowUpRight },
@@ -9,10 +9,8 @@ const BADGES = {
   WITHDRAWAL: { label: 'tx.type.withdraw', tone: 'withdraw', Icon: MinusCircle },
 } as const;
 
-export default function TypeBadge({ type }: { type: TransactionLog['type'] }) {
+export default function TypeBadge({ type }: { type: TransactionType }) {
   const { t } = useTranslation();
-  // A kind the server might add is shown as it is named.
-  if (!(type in BADGES)) return <span>{type}</span>;
   const { label, tone, Icon } = BADGES[type];
   return (
     <span className={`tx-badge tx-badge--${tone}`}>

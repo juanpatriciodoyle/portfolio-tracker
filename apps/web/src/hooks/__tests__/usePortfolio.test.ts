@@ -1,15 +1,17 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import * as http from '../../lib/authorizedFetch';
-import { clearPortfolioCache, usePortfolio } from '../usePortfolio';
+import type { DateRange, ReportingPeriod } from '../../lib/period';
+import { makeHistory, makeOverview } from '../../test/fixtures';
+import { clearPortfolioCache, usePeriodReturn, usePortfolio } from '../usePortfolio';
 
-vi.mock('../../lib/authorizedFetch', () => ({ authorizedFetch: vi.fn(), readAuthToken: vi.fn() }));
+vi.mock('../../lib/authorizedFetch', () => ({ readAuthToken: vi.fn() }));
 
 const readAuthToken = http.readAuthToken as unknown as Mock<() => string | null>;
 
-const authorizedFetch = http.authorizedFetch as unknown as Mock<(path: string) => Promise<Response>>;
+const server = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 
-const stats = { netWorth: 1000, cashBalance: 100, country: 'Spain', baseCurrency: 'EUR', positions: [], soldAssets: [] };
+const stats = makeOverview({ netWorth: 1000, cashBalance: 100 });
 const point = (value: number) => ({
   date_time: '2026-01-01T00:00:00.000Z',
   portfolio_value_in_reporting_currency: value,
@@ -18,13 +20,13 @@ const point = (value: number) => ({
   benchmark_value_in_reporting_currency: null,
 });
 /** What `GET /api/portfolio/history` answers: real readings, and the day they begin. */
-const history = (...values: number[]) => ({ realFrom: '2026-01-01', points: values.map(point) });
+const history = (...values: number[]) => makeHistory({ realFrom: '2026-01-01', points: values.map(point) });
 
-const answer = (body: unknown, ok = true) => Promise.resolve({ ok, json: async () => body } as Response);
+const answer = (body: unknown, ok = true) => Promise.resolve({ ok, status: ok ? 200 : 500, json: async () => body } as Response);
 
 /** Answers each endpoint from the maps, so a test can change what the server says between loads. */
 function serve(responses: { stats?: () => Promise<Response>; history?: () => Promise<Response> } = {}) {
-  authorizedFetch.mockImplementation((path) => {
+  server.mockImplementation((path) => {
     if (path === '/api/portfolio/stats') return (responses.stats ?? (() => answer(stats)))();
     if (path === '/api/portfolio/history') return (responses.history ?? (() => answer(history(1000))))();
     throw new Error(`unexpected request ${path}`);
@@ -35,7 +37,8 @@ beforeEach(() => {
   clearPortfolioCache();
   readAuthToken.mockReset();
   readAuthToken.mockReturnValue('token-a');
-  authorizedFetch.mockReset();
+  server.mockReset();
+  vi.stubGlobal('fetch', server);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
@@ -44,7 +47,7 @@ describe('usePortfolio', () => {
     serve();
     const { result } = renderHook(() => usePortfolio(false));
 
-    expect(authorizedFetch).not.toHaveBeenCalled();
+    expect(server).not.toHaveBeenCalled();
     expect(result.current.status).toBe('loading');
     expect(result.current.stats.netWorth).toBe(0);
   });
@@ -66,7 +69,7 @@ describe('usePortfolio', () => {
     await waitFor(() => expect(result.current.status).toBe('failed'));
     expect(result.current.stats.netWorth).toBe(0);
     expect(result.current.stats.baseCurrency).toBe('EUR');
-    expect(result.current.history).toEqual({ realFrom: null, points: [] });
+    expect(result.current.history).toEqual(makeHistory());
   });
 
   it('treats a history that does not match its contract as no answer, rather than drawing from it, and says it failed', async () => {
@@ -74,12 +77,12 @@ describe('usePortfolio', () => {
     const { result } = renderHook(() => usePortfolio(true));
 
     await waitFor(() => expect(result.current.status).toBe('failed'));
-    expect(result.current.history).toEqual({ realFrom: null, points: [] });
+    expect(result.current.history).toEqual(makeHistory());
     expect(result.current.stats.netWorth).toBe(1000);
   });
 
   it('says it failed, and keeps the empty figures, when the network fails', async () => {
-    authorizedFetch.mockRejectedValue(new Error('offline'));
+    server.mockRejectedValue(new Error('offline'));
     const { result } = renderHook(() => usePortfolio(true));
 
     await waitFor(() => expect(result.current.status).toBe('failed'));
@@ -100,7 +103,7 @@ describe('usePortfolio', () => {
 
     serve({ stats: () => answer({}, false), history: () => answer({}, false) });
     act(() => result.current.refresh());
-    await waitFor(() => expect(authorizedFetch).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(4));
 
     expect(result.current.status).toBe('ready');
     expect(result.current.stats.netWorth).toBe(1000);
@@ -169,7 +172,7 @@ describe('usePortfolio', () => {
       const back = renderHook(() => usePortfolio(true));
 
       await waitFor(() => expect(back.result.current.stats.netWorth).toBe(1500));
-      expect(authorizedFetch).toHaveBeenCalledWith('/api/portfolio/stats');
+      expect(server).toHaveBeenCalledWith('/api/portfolio/stats', expect.anything());
     });
 
     it('is not from memory the first time', async () => {
@@ -217,5 +220,37 @@ describe('usePortfolio', () => {
       const back = renderHook(() => usePortfolio(true));
       expect(back.result.current.status).toBe('loading');
     });
+  });
+});
+
+describe('usePeriodReturn', () => {
+  const known = makeHistory({ returns: { ...makeHistory().returns, '1M': { gain: 100, percent: 5 } } });
+  const range = { fromDate: '2026-01-01', toDate: '2026-02-01' };
+  const renderReturn = (period: ReportingPeriod, dates?: DateRange) =>
+    renderHook((props: { period: ReportingPeriod; dates?: DateRange }) => usePeriodReturn(known, props.period, props.dates), { initialProps: { period, dates } });
+
+  it('reads the fixed periods from the history, without asking', () => {
+    const { result } = renderReturn('1M');
+    expect(result.current).toEqual({ gain: 100, percent: 5 });
+    expect(server).not.toHaveBeenCalled();
+  });
+
+  it('asks for the chosen dates, and has no figure until they are answered', async () => {
+    server.mockImplementation(() => answer({ gain: 7, percent: 1 }));
+    const { result } = renderReturn('Custom', range);
+
+    expect(result.current).toBeNull();
+    await waitFor(() => expect(result.current).toEqual({ gain: 7, percent: 1 }));
+    expect(server).toHaveBeenCalledWith('/api/portfolio/return?from=2026-01-01&to=2026-02-01', expect.anything());
+  });
+
+  it('never shows the figure of other dates', async () => {
+    server.mockImplementation(() => answer({ gain: 7, percent: 1 }));
+    const { result, rerender } = renderReturn('Custom', range);
+    await waitFor(() => expect(result.current).not.toBeNull());
+
+    server.mockImplementation(() => new Promise<Response>(() => undefined));
+    rerender({ period: 'Custom', dates: { ...range, toDate: '2026-03-01' } });
+    expect(result.current).toBeNull();
   });
 });

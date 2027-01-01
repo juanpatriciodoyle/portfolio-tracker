@@ -121,6 +121,8 @@ export const shell: Translated<typeof english> = {
   'error.captchaFailed': 'No se completó la verificación de seguridad. Probá de nuevo.',
   'error.captchaUnavailable': 'No se pudo confirmar la verificación de seguridad en este momento. Probá de nuevo en un momento.',
   'error.passkeyFailed': 'No se pudo verificar la passkey. Probá de nuevo o ingresá con Google.',
+  'error.accountLimit': 'Tu cuenta llegó al máximo que puede guardar. Borrá algo que ya no necesites para agregar otro.',
+  'error.tooManyRequests': 'Demasiados pedidos seguidos. Esperá un momento y probá de nuevo.',
   'error.duplicateBill': 'Esta factura ya está registrada.',
   'error.notPdf': 'El archivo no es un documento PDF.',
   'error.pdfTooLarge': 'El PDF pesa más que el límite de 5 MB.',

@@ -2,7 +2,6 @@ import type { PrismaClient } from '@prisma/client';
 import type { InflationService } from '../application/inflationService';
 import type { PortfolioService } from '../application/portfolioService';
 import { createPrismaPortfolioDeps } from '../infrastructure/prismaPortfolioDeps';
-import type { PortfolioSeal } from '../infrastructure/portfolioSeal';
 
 const PUBLISHED = { percent: 4, month: '2026-11' };
 
@@ -10,9 +9,10 @@ function build(user: { country?: string; annualInflationRate?: number; inflation
   const stored = { id: 'u1', country: 'Spain', baseCurrency: 'EUR', annualInflationRate: 2.8, inflationRateTyped: false, ...user };
   const update = jest.fn(async ({ data }: { data: object }) => ({ ...stored, ...data }));
   const prisma = { user: { findUnique: async () => stored, update } } as unknown as PrismaClient;
-  const portfolio = { overview: async () => ({ netWorth: 1, country: stored.country }), cashBalance: async () => 0 } as unknown as PortfolioService;
+  const overview = { netWorth: 1, cashBalance: 0, cashBalances: [], baseCurrency: 'EUR', country: stored.country, insights: {} };
+  const portfolio = { overview: async () => overview } as unknown as PortfolioService;
   const inflation = { latest: async () => latest, refresh: async () => undefined, published: async () => [] } as unknown as InflationService;
-  return { deps: createPrismaPortfolioDeps(prisma, portfolio, {} as PortfolioSeal, inflation), update };
+  return { deps: createPrismaPortfolioDeps(prisma, portfolio, inflation), update };
 }
 
 describe('the inflation a person sees', () => {

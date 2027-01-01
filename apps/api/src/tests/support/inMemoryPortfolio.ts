@@ -26,6 +26,10 @@ export class InMemoryPortfolioRepository implements PortfolioRepository {
     return [...this.of(userId).transactions].sort((a, b) => a.date.getTime() - b.date.getTime());
   }
 
+  async transactionCount(userId: string) {
+    return this.of(userId).transactions.length;
+  }
+
   async positions(userId: string) {
     return [...this.of(userId).positions];
   }

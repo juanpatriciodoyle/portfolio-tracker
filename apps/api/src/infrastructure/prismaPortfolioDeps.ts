@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { InflationService } from '../application/inflationService';
-import { PortfolioService } from '../application/portfolioService';
+import { PortfolioService, withIdleCash } from '../application/portfolioService';
 import type { PriceProvider } from '../application/ports';
 import { inflationCountryOf } from '../domain/inflation';
 import { errorName, log } from '../lib/logger';
@@ -37,9 +37,7 @@ export function createPortfolioService(prisma: PrismaClient, seal: PortfolioSeal
 }
 
 /** Connects the portfolio routes to the use cases and the database. */
-export function createPrismaPortfolioDeps(prisma: PrismaClient, portfolio: PortfolioService, seal: PortfolioSeal, inflation: InflationService): PortfolioRouterDeps {
-  const ledger = new PrismaPortfolioRepository(prisma, seal);
-
+export function createPrismaPortfolioDeps(prisma: PrismaClient, portfolio: PortfolioService, inflation: InflationService): PortfolioRouterDeps {
   /** The person's country and the inflation their figures speak of: their own rate if they typed one, else the published one. */
   const inflationOf = async (user: { country: string; annualInflationRate: number; inflationRateTyped: boolean }) => {
     const publishedInflation = await inflation.latest(user.country);
@@ -56,11 +54,13 @@ export function createPrismaPortfolioDeps(prisma: PrismaClient, portfolio: Portf
     overview: async (userId) => {
       const overview = await portfolio.overview(userId);
       const user = await prisma.user.findUnique({ where: { id: userId } });
-      return user ? { ...overview, ...(await inflationOf(user)) } : overview;
+      if (!user) return overview;
+      const settings = await inflationOf(user);
+      return { ...withIdleCash(overview, settings.annualInflationRate), ...settings };
     },
     history: (userId) => portfolio.history(userId),
-    // Newest first
-    listTransactions: async (userId) => (await ledger.transactions(userId)).reverse(),
+    periodReturn: (userId, from, to) => portfolio.periodReturn(userId, from, to),
+    listTransactions: (userId, filter) => portfolio.transactionPage(userId, filter),
     recordTransaction: (command) => portfolio.recordTransaction(command),
     updateTransaction: (command) => portfolio.updateTransaction(command),
     deleteTransaction: (command) => portfolio.deleteTransaction(command),

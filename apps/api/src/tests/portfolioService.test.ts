@@ -1,7 +1,7 @@
-import { PortfolioService, type RecordTransactionCommand } from '../application/portfolioService';
+import { PortfolioService, withIdleCash, type RecordTransactionCommand } from '../application/portfolioService';
 import type { PriceProvider } from '../application/ports';
 import { ResourceNotFoundError } from '../application/errors';
-import { InsufficientCashError, InsufficientHoldingsError, TransactionRequiredByLaterError } from '../domain/errors';
+import { AccountLimitError, InsufficientCashError, InsufficientHoldingsError, TransactionRequiredByLaterError } from '../domain/errors';
 import { WORLD_INDEX_SYMBOL } from '../domain/portfolioSnapshots';
 import { flatInflation, InMemoryPortfolioRepository, InMemorySnapshotRepository } from './support/inMemoryPortfolio';
 
@@ -237,7 +237,7 @@ describe('readings: the only source of value over time', () => {
     const { service, snapshots } = build();
     await snapshots.save(ALICE, { day: '2026-03-01', currency: 'EUR', totalValue: 10, holdingsValue: 10, cash: 0, moneyPutIn: 10, benchmarkPrice: null });
 
-    expect(await service.history(ALICE)).toEqual({ realFrom: null, points: [] });
+    expect(await service.history(ALICE)).toMatchObject({ realFrom: null, points: [] });
   });
 
   it('builds the line from earlier days plus right now, with the index price of each day', async () => {
@@ -401,5 +401,77 @@ describe('correcting or removing a transaction', () => {
     await service.updateTransaction({ userId: ALICE, id: await idOf(repository, 0), change: { fee: 3 } });
 
     expect(await snapshots.list(ALICE)).toEqual([]);
+  });
+});
+
+describe('the figures worked out for the screens', () => {
+  it('gives each open position its yearly return, only after a full year', async () => {
+    const { service } = build({ AAPL: 121, MSFT: 200 });
+    await service.recordTransaction(buy('AAPL', 10, 1000, { date: '2024-03-10' }));
+    await service.recordTransaction(buy('MSFT', 1, 100));
+
+    const { positions } = await service.overview(ALICE);
+
+    expect(positions.map((position) => position.annualisedReturnPercent)).toEqual([expect.closeTo(10, 1), null]);
+  });
+
+  it('says how concentrated it is and what drove the profit', async () => {
+    const { service } = build({ AAPL: 300, MSFT: 90 });
+    await service.recordTransaction(buy('AAPL', 10, 1000));
+    await service.recordTransaction(buy('MSFT', 10, 1000));
+
+    const { insights } = await service.overview(ALICE);
+
+    expect(insights.concentration[0]).toEqual({ kind: 'company', name: 'AAPL', percent: 77 });
+    expect(insights.sectorShares).toEqual([{ kind: 'sector', sector: 'Technology', percent: 100 }]);
+    expect(insights.profitStory).toMatchObject({ mostlyOne: { symbol: 'AAPL', profit: 2000 }, detractor: { symbol: 'MSFT', profit: -100 }, index: null });
+    expect(insights.idleCash).toBeNull();
+  });
+
+  it('notes idle cash once the inflation rate is known', async () => {
+    const { service } = build();
+    await service.recordTransaction(deposit(5000, { currency: 'USD' }));
+    const overview = await service.overview(ALICE);
+
+    expect(withIdleCash(overview, 4).insights.idleCash).toEqual({ cash: 2500, sharePercent: 100, annualLoss: 100, inflationRatePercent: 4, hasForeignCash: true });
+    expect(withIdleCash(overview, undefined).insights.idleCash).toBeNull();
+  });
+
+  it('answers the returns with the history, which reaches back ten years at most', async () => {
+    const { service, snapshots } = build();
+    const reading = (day: string) => ({ day, currency: 'EUR', totalValue: 100, holdingsValue: 0, cash: 100, moneyPutIn: 100, benchmarkPrice: null });
+    await service.recordTransaction(deposit(150));
+    await snapshots.save(ALICE, reading('2016-03-09'));
+    await snapshots.save(ALICE, reading('2016-03-10'));
+
+    const history = await service.history(ALICE);
+
+    expect(history.realFrom).toBe('2016-03-10');
+    expect(history.points).toHaveLength(2);
+    expect(history.returns.All).toEqual({ gain: 0, percent: 0 });
+    expect(await service.periodReturn(ALICE, '2016-03-10', '2026-03-10')).toEqual({ gain: 0, percent: 0 });
+  });
+
+  it('pages the transactions newest first, filtered by type and by symbol, region or sector', async () => {
+    const { service } = build();
+    await service.recordTransaction(deposit(10, { date: '2026-01-01' }));
+    await service.recordTransaction(buy('AAPL', 1, 1, { date: '2026-01-02', region: 'US' }));
+    await service.recordTransaction(buy('SAN', 1, 1, { date: '2026-01-03', sector: 'Banking' }));
+
+    const symbols = async (filter: Parameters<PortfolioService['transactionPage']>[1]) => (await service.transactionPage(ALICE, filter)).items.map((tx) => tx.symbol);
+
+    expect(await symbols({ page: 1, pageSize: 2 })).toEqual(['SAN', 'AAPL']);
+    expect(await symbols({ page: 2, pageSize: 2 })).toEqual(['DEPOSIT']);
+    expect(await symbols({ page: 1, pageSize: 20, q: 'bank' })).toEqual(['SAN']);
+    expect(await symbols({ page: 1, pageSize: 20, q: 'us', type: 'BOUGHT' })).toEqual(['AAPL']);
+    expect(await service.transactionPage(ALICE, { page: 9, pageSize: 2, type: 'BOUGHT' })).toMatchObject({ page: 1, pageSize: 2, total: 2 });
+  });
+
+  it('refuses a transaction once the account holds as many as one can', async () => {
+    const { service, repository } = build();
+    jest.spyOn(repository, 'transactionCount').mockResolvedValue(5000);
+
+    await expect(service.recordTransaction(deposit(1))).rejects.toBeInstanceOf(AccountLimitError);
+    expect(await repository.transactions(ALICE)).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { transactionRequiredByLaterErrorResponse, type SignInErrorCode } from '../contracts';
+import { ACCOUNT_LIMIT_REACHED, transactionRequiredByLaterErrorResponse, type SignInErrorCode } from '../contracts';
 import { catalogs, type MessageKey } from '../i18n/catalogs';
 import type { Locale } from '../i18n/locale';
 import { activeLocale } from '../i18n/activeLocale';
@@ -42,6 +42,7 @@ const SIGN_IN_MESSAGES = {
 const BY_CODE: Readonly<Record<string, MessageKey>> = {
   ...SIGN_IN_MESSAGES,
   DUPLICATE_BILLING_RECORD: 'error.duplicateBill',
+  [ACCOUNT_LIMIT_REACHED]: 'error.accountLimit',
   NOT_A_PDF: 'error.notPdf',
   DOCUMENT_TOO_LARGE: 'error.pdfTooLarge',
   TOO_MANY_PAGES: 'error.pdfTooManyPages',
@@ -54,7 +55,7 @@ const BY_CODE: Readonly<Record<string, MessageKey>> = {
  * Messages the server words in English and sends without a code. Their text in the English catalog is the
  * server's own, so the message is recognised by it.
  */
-const SERVER_TEXT_KEYS: readonly MessageKey[] = ['error.server', 'error.invalidRequest'];
+const SERVER_TEXT_KEYS: readonly MessageKey[] = ['error.server', 'error.invalidRequest', 'error.tooManyRequests'];
 
 const KEY_BY_SERVER_TEXT = new Map<string, MessageKey>(SERVER_TEXT_KEYS.map((key) => [String(catalogs.en[key]), key]));
 

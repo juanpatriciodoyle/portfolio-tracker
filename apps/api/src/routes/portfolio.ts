@@ -2,18 +2,27 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { handle, noStore, parseRequest, requireUser, userIdOf } from './http';
 import type { AmendTransactionCommand, RecordTransactionCommand, RemoveTransactionCommand } from '../application/portfolioService';
-import { recordTransactionRequest, updateTransactionRequest, type InflationReading } from '../contracts';
+import type { TransactionFilter } from '../domain/transactionPage';
+import {
+  periodReturnQuery,
+  portfolioCurrencySchema,
+  recordTransactionRequest,
+  settingsCountrySchema,
+  transactionListQuery,
+  updateTransactionRequest,
+  type InflationReading,
+} from '../contracts';
 
 const money = z.coerce.number().refine(Number.isFinite, 'must be a number');
 
 const updateSettingsRequest = z.object({
-  country: z.string().trim().min(1).max(80).optional(),
-  baseCurrency: z.string().trim().min(3).max(10).optional(),
+  country: settingsCountrySchema.optional(),
+  baseCurrency: portfolioCurrencySchema.optional(),
   // null goes back to following the published figure.
   annualInflationRate: money.nullable().optional(),
 });
 
-const syncInflationRequest = z.object({ country: z.string().trim().min(1).max(80).default('Spain') });
+const syncInflationRequest = z.object({ country: settingsCountrySchema.default('Spain') });
 
 export interface UserSettings {
   readonly country: string;
@@ -27,7 +36,8 @@ export interface UserSettings {
 export interface PortfolioRouterDeps {
   readonly overview: (userId: string) => Promise<unknown>;
   readonly history: (userId: string) => Promise<unknown>;
-  readonly listTransactions: (userId: string) => Promise<unknown>;
+  readonly periodReturn: (userId: string, from: string, to: string) => Promise<unknown>;
+  readonly listTransactions: (userId: string, filter: TransactionFilter) => Promise<unknown>;
   readonly recordTransaction: (command: RecordTransactionCommand) => Promise<unknown>;
   readonly updateTransaction: (command: AmendTransactionCommand) => Promise<void>;
   readonly deleteTransaction: (command: RemoveTransactionCommand) => Promise<void>;
@@ -46,7 +56,14 @@ export function createPortfolioRouter(deps: PortfolioRouterDeps): Router {
 
   router.get('/portfolio/stats', handle(async (req, res) => void res.json(await deps.overview(userIdOf(req)))));
   router.get('/portfolio/history', handle(async (req, res) => void res.json(await deps.history(userIdOf(req)))));
-  router.get('/transactions', handle(async (req, res) => void res.json(await deps.listTransactions(userIdOf(req)))));
+  router.get(
+    '/portfolio/return',
+    handle(async (req, res) => {
+      const { from, to } = parseRequest(periodReturnQuery, req.query);
+      res.json(await deps.periodReturn(userIdOf(req), from, to));
+    })
+  );
+  router.get('/transactions', handle(async (req, res) => void res.json(await deps.listTransactions(userIdOf(req), parseRequest(transactionListQuery, req.query)))));
 
   router.post(
     '/transactions',

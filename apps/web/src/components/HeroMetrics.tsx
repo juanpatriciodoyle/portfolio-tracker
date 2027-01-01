@@ -17,6 +17,8 @@ interface HeroMetricsProps {
   period: ReportingPeriod;
   periodGain: number;
   periodPercent: number;
+  /** The figure of the chosen dates is not here yet: its place is held, unseen. */
+  periodPending?: boolean;
   currency: string;
   isRealInflationMode: boolean;
   country: string;
@@ -154,6 +156,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
   period,
   periodGain,
   periodPercent,
+  periodPending = false,
   currency,
   isRealInflationMode,
   country,
@@ -166,6 +169,8 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
   const summary = heroSummary({ figures, period, periodGain, periodPercent, isRealInflationMode }, t);
   const money = (amount: number) => formatMoney(amount, currency);
   const { totalValue, gain } = summary;
+  // Hidden rather than removed: nothing moves, and no stand-in figure is read or seen.
+  const pendingStyle: React.CSSProperties | undefined = periodPending && period !== 'All' ? { visibility: 'hidden' } : undefined;
 
   const body = () => {
     if (loading) return <HeroSkeleton />;
@@ -197,13 +202,13 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
 
           <div className={`hero__figure hero__figure--profit hero__enter ${toneClass(gain.amount)}`} style={staggerStyle(1)}>
             <p className="hero__label">{gain.label}</p>
-            <p className="hero__amount">
+            <p className="hero__amount" style={pendingStyle}>
               <Money amount={gain.amount} currency={currency} signed quietCents settled={settled} />
             </p>
             <p className="hero__meta">
               {gain.percent !== null && (
                 <>
-                  <span className="hero__percent">
+                  <span className="hero__percent" style={pendingStyle}>
                     <RollingFigure figure={gainPercentFigure(gain.percent)} settled={settled} />
                   </span>{' '}
                 </>

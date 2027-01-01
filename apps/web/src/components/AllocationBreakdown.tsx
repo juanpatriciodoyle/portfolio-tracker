@@ -1,16 +1,14 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useGlide } from '../hooks/useGlide';
 import { dataLabel } from '../i18n/dataLabels';
 import { useTranslation } from '../i18n/useTranslation';
 import type { Translate } from '../i18n/translate';
-import { concentrationFindings, sectorShares, type ConcentrationFinding, type ConcentrationHolding, type SectorShare } from '../lib/concentration';
-import { holdingValue } from '../lib/holdingsRows';
+import type { ConcentrationFinding, OpenHolding, SectorShare } from '../contracts';
 import { formatFixed } from '../lib/money';
 import { staggerStyle } from '../lib/stagger';
 import AllocationExplorer, { type BreakdownItem } from './allocation/AllocationExplorer';
 import { COLOR_PALETTE } from './allocation/palette';
-import { type PositionItem } from './HoldingsTable';
 import Unfold from './Unfold';
 
 export type { BreakdownItem };
@@ -21,7 +19,10 @@ interface AllocationBreakdownProps {
     regions: BreakdownItem[];
     assetClasses: BreakdownItem[];
   };
-  positions: PositionItem[];
+  /** What is worth knowing about the spread, most telling first, and the parts of the bar: both worked out by the server. */
+  concentration: ConcentrationFinding[];
+  sectorShares: SectorShare[];
+  positions: OpenHolding[];
   cashBalance?: number;
   netWorth: number;
   currency?: string;
@@ -29,17 +30,6 @@ interface AllocationBreakdownProps {
 
 /** One sentence says the most telling thing; a second may follow. More would be a lecture. */
 const MAX_SENTENCES = 2;
-/** The bar names this many sectors; the rest fold into "Other". */
-const MAX_BAR_SECTORS = 5;
-
-const toHolding = (position: PositionItem): ConcentrationHolding => ({
-  symbol: position.symbol,
-  name: position.name || position.symbol,
-  assetClass: position.assetClass,
-  sector: position.sector,
-  value: holdingValue(position),
-});
-
 function sentenceFor(finding: ConcentrationFinding, t: Translate): string {
   switch (finding.kind) {
     case 'company':
@@ -57,15 +47,13 @@ function sentenceFor(finding: ConcentrationFinding, t: Translate): string {
  * What you own (cash included, so every share matches the table and the hero), in one plain sentence and one bar. The four views (sectors, regions, asset classes, holdings)
  * are still there, one tap away under "Explore".
  */
-export const AllocationBreakdown: React.FC<AllocationBreakdownProps> = ({ breakdowns, positions, cashBalance = 0, netWorth, currency = 'EUR' }) => {
+export const AllocationBreakdown: React.FC<AllocationBreakdownProps> = ({ breakdowns, concentration, sectorShares: shares, positions, cashBalance = 0, netWorth, currency = 'EUR' }) => {
   const { t } = useTranslation();
   const [exploring, setExploring] = useState(false);
   const { glide } = useGlide();
   const exploreId = useId();
 
-  const holdings = useMemo(() => positions.map(toHolding), [positions]);
-  const findings = useMemo(() => concentrationFindings(holdings, cashBalance).slice(0, MAX_SENTENCES), [holdings, cashBalance]);
-  const shares = useMemo(() => sectorShares(holdings, MAX_BAR_SECTORS, cashBalance), [holdings, cashBalance]);
+  const findings = concentration.slice(0, MAX_SENTENCES);
   const hasAnything = shares.length > 0 || Object.values(breakdowns).some((items) => items.length > 0);
 
   const nameOf = (share: SectorShare) => (share.kind === 'cash' ? t('cash.title') : share.kind === 'other' ? t('allocation.otherSector') : dataLabel(t, 'sector', share.sector));

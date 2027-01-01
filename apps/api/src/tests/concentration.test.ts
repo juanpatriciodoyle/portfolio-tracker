@@ -1,4 +1,3 @@
-import { describe, it, expect } from 'vitest';
 import {
   COMPANY_SHARE_LIMIT,
   CRYPTO_SHARE_LIMIT,
@@ -9,7 +8,7 @@ import {
   concentrationFindings,
   sectorShares,
   type ConcentrationHolding,
-} from '../concentration';
+} from '../domain/concentration';
 
 const holding = (over: Partial<ConcentrationHolding> & { symbol: string; value: number }): ConcentrationHolding => ({
   name: over.symbol,

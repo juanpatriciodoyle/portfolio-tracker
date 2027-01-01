@@ -26,7 +26,7 @@ import { useFirstRun } from './hooks/useFirstRun';
 import { useProfile } from './hooks/useProfile';
 import { useArrangement } from './hooks/useArrangement';
 import { useSectionOrder } from './hooks/useSectionOrder';
-import { clearPortfolioCache, usePortfolio } from './hooks/usePortfolio';
+import { clearPortfolioCache, usePeriodReturn, usePortfolio } from './hooks/usePortfolio';
 import { filterDataByPeriod, type ReportingPeriod, type DateRange } from './lib/period';
 import { readAuthToken } from './lib/authorizedFetch';
 import { endGuestSession } from './lib/guestSession';
@@ -38,7 +38,6 @@ import AddPasskeyButton from './components/AddPasskeyButton';
 import SkipLink, { MAIN_CONTENT_ID } from './components/SkipLink';
 import type { HomeSection, SignedInUserDto } from './contracts';
 import { availablePeriods } from './lib/periodAvailability';
-import { returnForPeriod } from './lib/returnForPeriod';
 import { getGreetingName, greetingFor } from './lib/greeting';
 import { describePeriodWindow } from './lib/periodWindow';
 import { firstSteps, homeView } from './lib/emptyAccount';
@@ -111,6 +110,11 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
 
   const greetingName = getGreetingName(user);
 
+  // A window is offered only when real readings reach back to its start: one that no longer holds falls back to "All".
+  const windows = availablePeriods(historyData.realFrom, new Date());
+  const activePeriod: ReportingPeriod = windows.includes(period) ? period : 'All';
+  const periodChange = usePeriodReturn(historyData, activePeriod, customRange);
+
   const handleLogout = () => {
     // The guest's reset needs the token: read it first, then drop it so signing out is instant.
     void endGuestSession(user, readAuthToken());
@@ -165,23 +169,14 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
     );
   }
 
-  // A window is offered only when real readings reach back to its start: one that no longer holds falls back to "All".
-  const windows = availablePeriods(historyData.realFrom, new Date());
-  const activePeriod: ReportingPeriod = windows.includes(period) ? period : 'All';
-  const periodChange = returnForPeriod(chartData, activePeriod, customRange);
   const periodWindow = describePeriodWindow(filterDataByPeriod(chartData, activePeriod, customRange), locale);
 
   const story = heroInsights({
-    positions: stats.positions,
-    soldAssets: stats.soldAssets,
-    totalProfit: stats.totalProfit,
-    pricesAvailable: stats.pricesAvailable,
-    history: historyData,
+    story: stats.insights.profitStory,
     isRealInflationMode,
     currency: stats.baseCurrency || 'EUR',
     locale: intlLocale(locale),
     t,
-    today: new Date(),
   });
 
   // Active ROI and Profit Euros based on toggle state
@@ -260,8 +255,7 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
             cashBalances={stats.cashBalances}
             cashBalance={stats.cashBalance}
             reportingCurrency={stats.baseCurrency || 'EUR'}
-            netWorth={stats.netWorth}
-            inflationRatePercent={stats.annualInflationRate}
+            idleCash={stats.insights.idleCash}
             country={stats.country}
           />
 
@@ -271,6 +265,8 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
             <Reveal>
               <AllocationBreakdown
                 breakdowns={stats.breakdowns}
+                concentration={stats.insights.concentration}
+                sectorShares={stats.insights.sectorShares}
                 positions={stats.positions}
                 cashBalance={stats.cashBalance}
                 netWorth={stats.netWorth}
@@ -340,14 +336,15 @@ function Session({ onSignedOut }: { onSignedOut: () => void }) {
               soldProfit: stats.soldProfit,
               realSoldProfit: stats.realSoldProfit,
               dividends: stats.dividends,
-              totalFees: stats.totalFees ?? 0,
+              totalFees: stats.totalFees,
               totalGain: activeProfitEuros,
               totalGainPercent: activeRoiPercent,
               pricesAvailable: stats.pricesAvailable,
             }}
             period={activePeriod}
-            periodGain={periodChange.gain}
-            periodPercent={periodChange.percent}
+            periodGain={periodChange?.gain ?? 0}
+            periodPercent={periodChange?.percent ?? 0}
+            periodPending={periodChange === null}
             currency={stats.baseCurrency || 'EUR'}
             isRealInflationMode={isRealInflationMode}
             country={stats.country}

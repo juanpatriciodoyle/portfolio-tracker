@@ -9,8 +9,9 @@ import { useTranslation } from '../i18n/useTranslation';
 import { NARROW_SCREEN_QUERY } from '../lib/breakpoints';
 import { COLUMN_KEYS, type ColumnKey } from '../lib/holdingsColumns';
 import { EMPTY_FILTERS, matchesHoldingsFilters, type HoldingsFilters } from '../lib/holdingsFilter';
-import { buildHoldingRows, sortHoldingRows, type PositionItem, type SoldAssetItem, type SortDirection, type SortKey } from '../lib/holdingsRows';
+import { buildHoldingRows, sortHoldingRows, type SortDirection, type SortKey } from '../lib/holdingsRows';
 import { matchesHoldingsQuery } from '../lib/holdingsSearch';
+import type { OpenHolding, SoldHolding } from '../contracts';
 import { alongStyle } from '../lib/stagger';
 import { Glides } from './Glide';
 import HelpTip from './HelpTip';
@@ -21,11 +22,9 @@ import HoldingsCards from './holdings/HoldingsCards';
 import HoldingsColumnMenu from './holdings/HoldingsColumnMenu';
 import { SecurityLogo } from './holdings/SecurityLogo';
 
-export type { PositionItem, SoldAssetItem };
-
 interface HoldingsTableProps {
-  positions: PositionItem[];
-  soldAssets: SoldAssetItem[];
+  positions: OpenHolding[];
+  soldAssets: SoldHolding[];
   netWorth: number;
   currency?: string;
   isRealInflationMode?: boolean;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { heroSummary, type HeroFigures, type HeroSummaryInput } from '../heroSummary';
+import { heroSummary, periodPhrase, type HeroFigures, type HeroSummaryInput } from '../heroSummary';
 
 const figures: HeroFigures = {
   netWorth: 559342.51,
@@ -152,5 +152,13 @@ describe('heroSummary: how the gain adds up', () => {
 describe('heroSummary: edge cases', () => {
   it('carries the missing-prices flag so the hero can say values are at cost', () => {
     expect(heroSummary({ ...input, figures: { ...figures, pricesAvailable: false } }).pricesAvailable).toBe(false);
+  });
+});
+
+describe('periodPhrase', () => {
+  it('names every period in plain words', () => {
+    expect(periodPhrase('All')).toBe('since you started');
+    expect(periodPhrase('3M')).toBe('in the past 3 months');
+    expect(periodPhrase('Custom')).toBe('in this period');
   });
 });

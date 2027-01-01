@@ -4,11 +4,10 @@ import SlidingIndicator from '../SlidingIndicator';
 import { dataLabel, type DataKind } from '../../i18n/dataLabels';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useMoreBelow } from '../../hooks/useMoreBelow';
-import { holdingValue } from '../../lib/holdingsRows';
+import type { OpenHolding } from '../../contracts';
 import { formatCurrency, formatFixed } from '../../lib/money';
 import { barScale } from '../../lib/scale';
 import { DONUT_CENTRE, DONUT_HIT_RADIUS, DONUT_SIZE, sliceAngles, slicePath } from '../../lib/donut';
-import { type PositionItem } from '../HoldingsTable';
 import { COLOR_PALETTE } from './palette';
 
 export interface BreakdownItem {
@@ -23,7 +22,7 @@ interface AllocationExplorerProps {
     regions: BreakdownItem[];
     assetClasses: BreakdownItem[];
   };
-  positions: PositionItem[];
+  positions: OpenHolding[];
   cashBalance?: number;
   netWorth: number;
   currency?: string;
@@ -62,7 +61,7 @@ export const AllocationExplorer: React.FC<AllocationExplorerProps> = ({
   // one view to the next.
   const views = useMemo((): Record<TabType, Slice[]> => {
     const held = (name: string, amount: number) => ({ name, amount, percentage: netWorth > 0 ? Math.round((amount / netWorth) * 1000) / 10 : 0 });
-    const holdings = positions.map((position) => held(position.name || position.symbol, holdingValue(position)));
+    const holdings = positions.map((position) => held(position.name || position.symbol, position.currentValue));
     if (cashBalance > 0) holdings.push(held(CASH_NAME, cashBalance));
     return {
       sectors: ranked(breakdowns.sectors || []),

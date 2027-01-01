@@ -1,3 +1,5 @@
+import type { IdleCashNote } from '../contracts/portfolio';
+
 /** Cash is "idle" when it is over this share of everything the person has (percent)... */
 export const IDLE_CASH_SHARE_LIMIT = 10;
 /** ...and over this amount, in the person's currency. A small balance is just a balance. */
@@ -10,18 +12,9 @@ export interface IdleCashInput {
   cash: number;
   /** Everything the person has: holdings and cash. */
   total: number;
-  /** The yearly price rise of the country chosen behind the header chip, in percent. */
+  /** The yearly price rise of the country chosen the person's figures speak of, in percent. */
   inflationRatePercent: number | undefined;
   /** Some of the cash is held in another currency. */
-  hasForeignCash: boolean;
-}
-
-export interface IdleCashNote {
-  cash: number;
-  sharePercent: number;
-  /** About what a year of inflation takes from the cash's buying power. */
-  annualLoss: number;
-  inflationRatePercent: number;
   hasForeignCash: boolean;
 }
 
